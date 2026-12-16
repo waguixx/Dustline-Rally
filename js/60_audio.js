@@ -1,0 +1,217 @@
+'use strict';
+// ---------- sound: everything is synthesised ----------
+const ENGINE_VOICE = {
+  _: { r2: 0.5, r3: 1.505, lr: 0.5, ld: 0.15, fl: 1, q: 2.5 },
+  besouro: { r2: 0.5, r3: 0.752, lr: 0.25, ld: 0.9, fl: 0.75, q: 3.5 }, // air-cooled boxer: a lumpy putter
+  kombosa: { r2: 0.5, r3: 0.748, lr: 0.25, ld: 1, fl: 0.65, q: 3.5 },
+  bugre: { r2: 0.5, r3: 0.755, lr: 0.25, ld: 0.8, fl: 0.85, q: 3 },
+  opalao: { r2: 0.5, r3: 1.5, lr: 0.75, ld: 0.18, fl: 0.9, q: 2 }, // straight six: smooth and deep
+  rebelde: { r2: 0.5, r3: 0.501, lr: 0.5, ld: 1.1, fl: 0.6, q: 4 }, // V8 burble
+  sertanejo: { r2: 0.333, r3: 2.01, lr: 1, ld: 0.7, fl: 0.7, q: 1.5 }, // diesel clatter
+  onca: { r2: 0.5, r3: 0.752, lr: 0.25, ld: 0.6, fl: 1.1, q: 3 },
+  gaivota: { r2: 0.5, r3: 2.0, lr: 0.5, ld: 0.2, fl: 1.25, q: 3 }, // eager little four
+  quadrado: { r2: 0.5, r3: 1.505, lr: 0.5, ld: 0.3, fl: 1, q: 2.5 },
+};
+const Audio2 = (() => {
+  let engLfo, lfoG, ac = null, master, engGain, engFilt, o1, o2, o3, skidGain, skidFilt, rollGain, rollFilt, ambGain, ambFilt, crowdGain, musGain, noiseBuf;
+  let musVol = 0.7, vol = 0.8, musicOn = true, musicTimer = null, musStep = 0, musNext = 0, musWanted = false, ready = false;
+  const A = {};
+  function init() {
+    if (ac) { if (ac.state === 'suspended') ac.resume(); return; }
+    const AC = window.AudioContext || window.webkitAudioContext; if (!AC) return;
+    try { ac = new AC(); } catch (e) { return; }
+    master = ac.createGain(); master.gain.value = vol;
+    const comp = ac.createDynamicsCompressor(); comp.threshold.value = -14; comp.ratio.value = 5;
+    master.connect(comp); comp.connect(ac.destination);
+    noiseBuf = ac.createBuffer(1, ac.sampleRate * 2, ac.sampleRate);
+    const nd = noiseBuf.getChannelData(0); for (let i = 0; i < nd.length; i++) nd[i] = Math.random() * 2 - 1;
+    const noise = () => { const s = ac.createBufferSource(); s.buffer = noiseBuf; s.loop = true; s.start(); return s; };
+    // engine
+    engGain = ac.createGain(); engGain.gain.value = 0; engFilt = ac.createBiquadFilter(); engFilt.type = 'lowpass'; engFilt.frequency.value = 500; engFilt.Q.value = 2.5;
+    o1 = ac.createOscillator(); o1.type = 'sawtooth'; o2 = ac.createOscillator(); o2.type = 'square'; o3 = ac.createOscillator(); o3.type = 'sawtooth';
+    const g1 = ac.createGain(); g1.gain.value = 0.5; const g2 = ac.createGain(); g2.gain.value = 0.35; const g3 = ac.createGain(); g3.gain.value = 0.3;
+    o1.connect(g1); o2.connect(g2); o3.connect(g3); g1.connect(engFilt); g2.connect(engFilt); g3.connect(engFilt); engFilt.connect(engGain); engGain.connect(master);
+    o1.start(); o2.start(); o3.start();
+    engLfo = ac.createOscillator(); engLfo.type = 'square'; lfoG = ac.createGain(); lfoG.gain.value = 0; engLfo.connect(lfoG); lfoG.connect(engGain.gain); engLfo.start();
+    // tyres
+    skidGain = ac.createGain(); skidGain.gain.value = 0; skidFilt = ac.createBiquadFilter(); skidFilt.type = 'bandpass'; skidFilt.frequency.value = 1000; skidFilt.Q.value = 5;
+    noise().connect(skidFilt); skidFilt.connect(skidGain); skidGain.connect(master);
+    rollGain = ac.createGain(); rollGain.gain.value = 0; rollFilt = ac.createBiquadFilter(); rollFilt.type = 'lowpass'; rollFilt.frequency.value = 500;
+    noise().connect(rollFilt); rollFilt.connect(rollGain); rollGain.connect(master);
+    // weather and crowd
+    ambGain = ac.createGain(); ambGain.gain.value = 0; ambFilt = ac.createBiquadFilter(); ambFilt.type = 'highpass'; ambFilt.frequency.value = 2500;
+    noise().connect(ambFilt); ambFilt.connect(ambGain); ambGain.connect(master);
+    crowdGain = ac.createGain(); crowdGain.gain.value = 0; const cf = ac.createBiquadFilter(); cf.type = 'bandpass'; cf.frequency.value = 1100; cf.Q.value = 0.8;
+    const lfo = ac.createOscillator(); lfo.frequency.value = 7; const lg = ac.createGain(); lg.gain.value = 300; lfo.connect(lg); lg.connect(cf.frequency); lfo.start();
+    noise().connect(cf); cf.connect(crowdGain); crowdGain.connect(master);
+    musGain = ac.createGain(); musGain.gain.value = 0.5 * musVol; musGain.connect(comp);
+    ready = true;
+    if (musWanted) A.music(true);
+  }
+  function tone(f, t0, dur, type, g, f2, dest) {
+    if (!ready) return;
+    const o = ac.createOscillator(), gg = ac.createGain(); o.type = type || 'square'; o.frequency.setValueAtTime(f, t0);
+    if (f2) o.frequency.exponentialRampToValueAtTime(f2, t0 + dur);
+    gg.gain.setValueAtTime(0.0001, t0); gg.gain.exponentialRampToValueAtTime(g, t0 + 0.008); gg.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
+    o.connect(gg); gg.connect(dest || master); o.start(t0); o.stop(t0 + dur + 0.02);
+  }
+  function burst(t0, dur, g, type, f, q, f2, dest) {
+    if (!ready) return;
+    const s = ac.createBufferSource(); s.buffer = noiseBuf; s.loop = true;
+    const fl = ac.createBiquadFilter(); fl.type = type; fl.frequency.setValueAtTime(f, t0); if (f2) fl.frequency.exponentialRampToValueAtTime(f2, t0 + dur); fl.Q.value = q || 1;
+    const gg = ac.createGain(); gg.gain.setValueAtTime(g, t0); gg.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
+    s.connect(fl); fl.connect(gg); gg.connect(dest || master); s.start(t0, Math.random()); s.stop(t0 + dur + 0.02);
+  }
+  A.init = () => { init(); };
+  A.setVol = (v) => { vol = v; if (master) master.gain.value = v; };
+  A.setMusVol = (v) => { musVol = v; if (musGain) musGain.gain.value = 0.5 * v; };
+  A.click = () => { if (ready) tone(660, ac.currentTime, 0.05, 'square', 0.06, 880); };
+  A.back = () => { if (ready) tone(520, ac.currentTime, 0.06, 'square', 0.05, 360); };
+  A.deny = () => { if (ready) { tone(160, ac.currentTime, 0.12, 'sawtooth', 0.08); tone(120, ac.currentTime + 0.1, 0.14, 'sawtooth', 0.08); } };
+  A.spray = () => { if (ready) burst(ac.currentTime, 0.7, 0.16, 'highpass', 3500, 0.7, null); };
+  A.wrench = () => { if (!ready) return; const t0 = ac.currentTime; for (let i = 0; i < 9; i++) { tone(95 + (i % 2) * 20, t0 + i * 0.045, 0.04, 'square', 0.05); burst(t0 + i * 0.045, 0.03, 0.06, 'bandpass', 2400, 2, null); } };
+  // a blip of the throttle in the workshop, in the car's own voice, with a backfire as the revs drop
+  A.rev = (id) => { init(); if (!ready) return; const sp = (typeof CAR_BY_ID !== 'undefined' && CAR_BY_ID[id]) || {}, EV = ENGINE_VOICE[id] || ENGINE_VOICE._, base = sp.eng || 56, t0 = ac.currentTime, dur = 1.6;
+    const fl = ac.createBiquadFilter(); fl.type = 'lowpass'; fl.Q.value = EV.q; const g = ac.createGain(); g.gain.value = 0.0001; fl.connect(g); g.connect(master);
+    const fr = (k, r) => base * (1 + k * 2.3) * r;
+    for (const [ty, r, gv] of [['sawtooth', 1, 0.5], ['square', EV.r2, 0.35], ['sawtooth', EV.r3, 0.3]]) { const o = ac.createOscillator(), og = ac.createGain(); o.type = ty; og.gain.value = gv; o.connect(og); og.connect(fl);
+      o.frequency.setValueAtTime(fr(0.08, r), t0); o.frequency.linearRampToValueAtTime(fr(0.9, r), t0 + 0.45); o.frequency.setTargetAtTime(fr(0.08, r), t0 + 0.55, 0.28); o.start(t0); o.stop(t0 + dur + 0.1); }
+    const lf = ac.createOscillator(), lg = ac.createGain(); lf.type = 'square'; lg.gain.value = EV.ld * 0.05; lf.connect(lg); lg.connect(g.gain);
+    lf.frequency.setValueAtTime(fr(0.08, EV.lr), t0); lf.frequency.linearRampToValueAtTime(fr(0.9, EV.lr), t0 + 0.45); lf.frequency.setTargetAtTime(fr(0.08, EV.lr), t0 + 0.55, 0.28); lf.start(t0); lf.stop(t0 + dur + 0.1);
+    fl.frequency.setValueAtTime(380 * EV.fl, t0); fl.frequency.linearRampToValueAtTime(2600 * EV.fl, t0 + 0.45); fl.frequency.setTargetAtTime(380 * EV.fl, t0 + 0.55, 0.3);
+    g.gain.setValueAtTime(0.0001, t0); g.gain.exponentialRampToValueAtTime(0.17, t0 + 0.06); g.gain.setTargetAtTime(0.08, t0 + 0.5, 0.2); g.gain.setTargetAtTime(0.0001, t0 + dur - 0.35, 0.12);
+    burst(t0 + 0.62, 0.09, 0.32, 'lowpass', 900, 1, 180); tone(70, t0 + 0.62, 0.12, 'sine', 0.28, 40); };
+  A.buy = () => { if (ready) [523, 659, 784, 1047].forEach((f, i) => tone(f, ac.currentTime + i * 0.07, 0.16, 'square', 0.07)); };
+  A.beep = (n) => { if (ready) tone(n === 0 ? 880 : 440, ac.currentTime, n === 0 ? 0.5 : 0.16, 'square', 0.12); };
+  A.chime = () => { if (ready) { tone(784, ac.currentTime, 0.12, 'triangle', 0.16); tone(1175, ac.currentTime + 0.09, 0.22, 'triangle', 0.16); } };
+  A.finish = () => { if (ready) [523, 659, 784, 1047, 1319].forEach((f, i) => tone(f, ac.currentTime + i * 0.09, 0.3, 'triangle', 0.14)); };
+  A.medal = (m) => { if (ready) { const b = [392, 440, 523][m - 1] || 392;[1, 1.25, 1.5, 2, 2.5, 3].forEach((k, i) => tone(b * k, ac.currentTime + i * 0.08, 0.35, 'square', 0.06)); } };
+  A.thud = (v) => { if (ready) { tone(110, ac.currentTime, 0.2, 'sine', 0.35 * v + 0.08, 40); burst(ac.currentTime, 0.14, 0.2 * v + 0.04, 'lowpass', 700, 1, 200); } };
+  A.crash = (v) => { if (ready) { burst(ac.currentTime, 0.3, 0.35 * v + 0.1, 'lowpass', 2400, 1, 300); tone(80, ac.currentTime, 0.22, 'sine', 0.4 * v + 0.1, 36); tone(310, ac.currentTime, 0.07, 'square', 0.07, 120); } };
+  A.knock = () => { if (ready) { burst(ac.currentTime, 0.09, 0.2, 'bandpass', 1500, 2, 600); tone(240, ac.currentTime, 0.06, 'square', 0.06, 110); } };
+  A.splash = () => { if (ready) burst(ac.currentTime, 0.5, 0.3, 'bandpass', 2600, 0.7, 700); };
+  A.whoosh = () => { if (ready) burst(ac.currentTime, 0.35, 0.1, 'bandpass', 500, 1.5, 1600); };
+  let crowdNear = 0;
+  A.update = (run, dt, G) => {
+    if (!ready) return;
+    const car = run.car, t = ac.currentTime, quiet = G.state !== 'race';
+    const gainM = quiet ? (G.state === 'attract' ? 0.25 : 0) : 1;
+    const sp = car.spec, rpm = car.rpm;
+    const base = sp.eng || 56;
+    const f = base * (1 + rpm * 2.3) * (car.shiftT > 0 ? 0.9 : 1);
+    const EV = ENGINE_VOICE[sp.id] || ENGINE_VOICE._;
+    o1.frequency.setTargetAtTime(f, t, 0.03); o2.frequency.setTargetAtTime(f * EV.r2, t, 0.03); o3.frequency.setTargetAtTime(f * EV.r3, t, 0.03);
+    engLfo.frequency.setTargetAtTime(f * EV.lr, t, 0.03); lfoG.gain.setTargetAtTime(EV.ld * (0.04 + car.thr * 0.05) * gainM, t, 0.05);
+    engFilt.frequency.setTargetAtTime((260 + rpm * 1500 + car.thr * 900) * EV.fl, t, 0.05); engFilt.Q.value = EV.q;
+    engGain.gain.setTargetAtTime((0.045 + car.thr * 0.075 + rpm * 0.03) * gainM, t, 0.05);
+    const su = SURFS[car.surf] || SURFS[0], slide = car.air ? 0 : clamp((car.slip - 18) / 90, 0, 1);
+    if (su.dust) {
+      skidFilt.frequency.setTargetAtTime(500, t, 0.05); skidFilt.Q.value = 0.7;
+      skidGain.gain.setTargetAtTime(slide * 0.22 * gainM, t, 0.05);
+      rollFilt.frequency.setTargetAtTime(car.surf === SURF.snow ? 300 : 520 + car.speed * 2, t, 0.1);
+      rollGain.gain.setTargetAtTime((car.air ? 0 : clamp(car.speed / 260, 0, 1) * (car.surf === SURF.rough ? 0.3 : 0.17)) * gainM, t, 0.08);
+    } else {
+      skidFilt.frequency.setTargetAtTime(car.surf === SURF.ice ? 2200 : 950 + car.slip * 3, t, 0.05); skidFilt.Q.value = car.surf === SURF.ice ? 1 : 7;
+      skidGain.gain.setTargetAtTime(slide * (car.surf === SURF.ice ? 0.08 : 0.2) * gainM, t, 0.04);
+      rollFilt.frequency.setTargetAtTime(car.surf === SURF.cobble || car.surf === SURF.wood ? 260 : 380, t, 0.1);
+      rollGain.gain.setTargetAtTime((car.air ? 0 : clamp(car.speed / 280, 0, 1) * (car.surf === SURF.cobble || car.surf === SURF.wood ? 0.3 : 0.07)) * gainM, t, 0.08);
+    }
+    const w = run.W.stage.weather;
+    ambFilt.frequency.value = w === 'rain' ? 2600 : 500; ambFilt.type = w === 'rain' ? 'highpass' : 'lowpass';
+    ambGain.gain.setTargetAtTime((w === 'rain' ? 0.05 : w === 'sand' ? 0.12 : w === 'snow' || w === 'fog' ? 0.04 : 0.012) * gainM, t, 0.3);
+    // crowd: loud near the start, finish and fan zones
+    const tr = run.W.track; let near = 0;
+    const fi = car.fi, dz = (i) => clamp(1 - Math.abs(fi - i) / 60, 0, 1);
+    near = Math.max(dz(tr.startI - 6), dz(tr.finishI + 10));
+    for (const z of tr.zones) if (z.t === 'crowd') near = Math.max(near, dz((z.i0 + z.i1) / 2));
+    crowdNear += (near - crowdNear) * Math.min(1, dt * 3);
+    crowdGain.gain.setTargetAtTime(crowdNear * 0.11 * gainM, t, 0.1);
+  };
+  A.tap = () => { init(); if (!ac) return null; const d = ac.createMediaStreamDestination(); master.connect(d); return d.stream; }; // the trailer tool records the game's own sound
+  A.silence = () => { if (!ready) return; const t = ac.currentTime; for (const g of [engGain, skidGain, rollGain, ambGain, crowdGain]) g.gain.setTargetAtTime(0, t, 0.05); };
+  // the menu tune: a sunny Brazilian funk groove in A minor. Am F C G, a hook that comes back, a lift in the middle
+  const HOOK_A = [[[0, 7], [3, 7], [6, 5], [8, 3], [10, 5], [12, 7], [14, 10]], [[0, 12], [3, 10], [6, 7], [10, 5], [12, 3]], [[0, 7], [3, 7], [6, 5], [8, 3], [10, 5], [12, 7], [14, 3]], [[0, 5], [3, 2], [6, -2], [10, 0]]];
+  const HOOK_B = [[[0, 12], [2, 12], [4, 10], [6, 12], [8, 15], [11, 12], [14, 10]], [[0, 8], [3, 7], [6, 5], [8, 3], [10, 5], [12, 7]], [[0, 7], [3, 10], [6, 12], [9, 10], [12, 7]], [[0, 5], [3, 7], [6, 2], [9, 3], [12, 0]]];
+  const CHORDS = [[0, 3, 7], [-4, 0, 3], [3, 7, 10], [-2, 2, 5]]; // Am F C G, semitones from A
+  const ROOTS = [0, -4, 3, -2];
+  function pluck(f, t, dur, g, dest) {
+    if (!ready) return;
+    const o = ac.createOscillator(), o2 = ac.createOscillator(), fl = ac.createBiquadFilter(), gg = ac.createGain();
+    o.type = 'sawtooth'; o2.type = 'square'; o.frequency.setValueAtTime(f, t); o2.frequency.setValueAtTime(f * 1.004, t);
+    fl.type = 'lowpass'; fl.Q.value = 4; fl.frequency.setValueAtTime(f * 7, t); fl.frequency.exponentialRampToValueAtTime(f * 1.4, t + dur);
+    gg.gain.setValueAtTime(0.0001, t); gg.gain.exponentialRampToValueAtTime(g, t + 0.006); gg.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    const g2 = ac.createGain(); g2.gain.value = 0.5; o.connect(fl); o2.connect(g2); g2.connect(fl); fl.connect(gg); gg.connect(dest || master);
+    o.start(t); o2.start(t); o.stop(t + dur + 0.03); o2.stop(t + dur + 0.03);
+  }
+  // the race tune: 140 bpm, E minor, four on the floor, a riff that climbs
+  const RACE_RIFF = [[[0, 7], [2, 7], [4, 10], [6, 7], [8, 12], [10, 10], [12, 7], [14, 5]], [[0, 3], [2, 3], [4, 5], [6, 7], [8, 5], [10, 3], [12, 2], [14, 0]]];
+  const RACE_ROOTS = [7, 7, 3, 5];
+  function raceStep(s, t) {
+    const k = s % 16, bar = Math.floor(s / 16) % 8, root = 82.4 * Math.pow(2, RACE_ROOTS[bar & 3] / 12), g = 0.55;
+    if (k % 4 === 0) tone(120, t, 0.13, 'sine', 0.42 * g, 40, musGain);
+    if (k === 4 || k === 12) burst(t, 0.1, 0.17 * g, 'bandpass', 1800, 0.8, null, musGain);
+    if (k % 2 === 1) burst(t, 0.03, 0.05 * g, 'highpass', 8000, 1, null, musGain);
+    if (k % 2 === 0) bassNote(root * (k % 4 === 2 ? 2 : 1), t, 0.12, 0.22 * g, musGain);
+    if (bar >= 2) for (const [p, n] of RACE_RIFF[bar >> 2 & 1]) if (p === k) pluck(329.6 * Math.pow(2, (n + RACE_ROOTS[bar & 3] - 7) / 12) / 2, t, 0.13, 0.045 * g, musGain);
+  }
+  function bassNote(f, t, dur, g, dest) {
+    if (!ready) return;
+    const o = ac.createOscillator(), fl = ac.createBiquadFilter(), gg = ac.createGain();
+    o.type = 'sawtooth'; o.frequency.setValueAtTime(f, t); fl.type = 'lowpass'; fl.Q.value = 6; fl.frequency.setValueAtTime(900, t); fl.frequency.exponentialRampToValueAtTime(160, t + dur);
+    gg.gain.setValueAtTime(0.0001, t); gg.gain.exponentialRampToValueAtTime(g, t + 0.01); gg.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    o.connect(fl); fl.connect(gg); gg.connect(dest || master); o.start(t); o.stop(t + dur + 0.03);
+  }
+  let musMode = 'menu';
+  A.music = (on, mode) => {
+    musWanted = on;
+    if (!ready) return;
+    mode = mode || 'menu';
+    if (on && musicTimer && mode !== musMode) { clearInterval(musicTimer); musicTimer = null; }
+    musMode = mode;
+    if (on && musicOn && !musicTimer) {
+      musStep = 0;
+      musNext = ac.currentTime + 0.1;
+      musicTimer = setInterval(() => {
+        while (musNext < ac.currentTime + 0.25) {
+          if (musMode === 'race') { raceStep(musStep++, musNext); musNext += 60 / 140 / 4; continue; }
+          const s = musStep++, st = 60 / 118 / 4, k = s % 16, bar = Math.floor(s / 16) % 16, part = bar >> 2, ch = bar & 3;
+          const swing = k % 2 ? st * 0.16 : 0, t = musNext + swing;
+          const A3 = 220, root = A3 * Math.pow(2, ROOTS[ch] / 12) / 2, last = bar === 15;
+          // drums: the tamborzao kick, claps on two and four, busy hats, a fill into the top
+          if (k === 0 || k === 3 || k === 6 || k === 10 || k === 13) tone(130, t, 0.16, 'sine', 0.5, 42, musGain);
+          if (k === 4 || k === 12 || (last && k >= 12)) burst(t, 0.12, last && k > 12 ? 0.14 : 0.2, 'bandpass', 1500, 0.8, null, musGain);
+          if (k % 2 === 0) burst(t, 0.03, k % 4 === 2 ? 0.07 : 0.04, 'highpass', 8000, 1, null, musGain);
+          else burst(t, 0.05, 0.025, 'highpass', 6000, 1, null, musGain);
+          if (k === 14) burst(t, 0.16, 0.05, 'highpass', 7000, 1, null, musGain);
+          if (k === 7 || k === 15) tone(380, t, 0.06, 'triangle', 0.06, 300, musGain); // a little cowbell-ish tick
+          // bass follows the kick, jumping the octave
+          if (k === 0 || k === 3 || k === 6 || k === 10 || k === 13) bassNote(root * (k === 6 || k === 13 ? 2 : 1), t, k === 0 ? 0.24 : 0.16, 0.26, musGain);
+          // offbeat chord stabs
+          if (k === 2 || k === 7 || k === 10) for (const n of CHORDS[ch]) pluck(A3 * Math.pow(2, n / 12), t, 0.12, 0.022, musGain);
+          // the hook (it sits out the first two bars so the groove lands first)
+          if (s >= 32 || bar >= 2) { const H = part === 2 ? HOOK_B : HOOK_A; for (const [p, n] of H[ch]) if (p === k) pluck(440 * Math.pow(2, n / 12), t, part === 2 ? 0.26 : 0.2, 0.06, musGain); }
+          musNext += st;
+        }
+      }, 60);
+    } else if ((!on || !musicOn) && musicTimer) { clearInterval(musicTimer); musicTimer = null; }
+  };
+  A.setMusic = (on) => { musicOn = !!on; A.music(musWanted); };
+  A.suspend = (s) => { if (ac) { if (s) ac.suspend(); else ac.resume(); } };
+  // corner cues instead of a voice: three quick high beeps for a hairpin, a square corner or a 1; two for a 2; one low blip for a crest or water
+  A.setLang = () => { };
+  A.call = (keys) => {
+    if (!ready || !Save.d.set.cues && Save.d.set.cues != null) return;
+    let k = 0; const t0 = ac.currentTime + 0.02;
+    for (const x of keys) {
+      if (x === 'into' || x === 'finish' || x === 'bridge' || x === 'wrong' || /^done/.test(x)) continue;
+      if (x === 'crest' || x === 'water') { tone(300, t0 + k * 0.32, 0.12, 'triangle', 0.16, 220); k++; continue; }
+      const m = /^[lr](hp|sq|1|2)/.exec(x); if (!m) continue;
+      const n = m[1] === '2' ? 2 : 3, f = x[0] === 'l' ? 1250 : 1500; // left a little lower than right
+      for (let i = 0; i < n; i++) tone(f, t0 + k * 0.32 + i * 0.09, 0.05, 'square', 0.1);
+      k++;
+    }
+  };
+  return A;
+})();
+
+// (the co-driver voice was removed)
