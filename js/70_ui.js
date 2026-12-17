@@ -2,8 +2,8 @@
 // ---------- menus, HUD, input ----------
 // painted backdrops (assets/bg/): one per country on the loading screen, and the workshop behind the Garage car
 const LOAD_BG = { fi: 'fi', it: 'it', ke: 'ke', se: 'se', wa: 'wa', ma: 'ma', jp: 'jp', br: 'br-vila' };
-const LOAD_BG_STAGE = { bra2: 'br-serra', bra4: 'br-serra' };
-function loadBgOf(st) { return st ? (LOAD_BG_STAGE[st.id] || LOAD_BG[st.country && st.country.id] || 'br-vila') : 'br-serra'; }
+const LOAD_BG_STAGE = { bra1: 'br-fazenda', bra2: 'br-garoa', bra4: 'br-serra', br0: 'br-vale', br0s: 'br-vale', br0n: 'br-vale' };
+function loadBgOf(st) { return (st && (LOAD_BG_STAGE[st.id] || LOAD_BG[st.country && st.country.id])) || 'br-vila'; }
 const LOAD_SHADE = 'linear-gradient(180deg,rgba(17,19,26,.15) 0%,rgba(17,19,26,.35) 40%,rgba(17,19,26,.92) 72%,#11131a 100%)';
 function setLoadBg(key) { const el = document.getElementById('loading'); if (el) el.style.backgroundImage = LOAD_SHADE + ",url('assets/bg/" + key + ".webp')"; } // inline, so the path is relative to index.html
 const GARAGE_BG = new Image(); let garageBgOk = false;
@@ -509,7 +509,7 @@ const UI = (() => {
       $('l-blurb').textContent = pt ? 'Começa fácil no Brasil e passa pelos 8 países, ficando cada vez mais difícil. Fuja da poeira, aproveite os portões bônus e arcos de reparo.' : 'Starts easy in Brazil and tours all 8 countries, getting harder every kilometre. Outrun the dust, hit bonus gates and repair arches.';
     }
     $('l-perk').textContent = perkLine(Save.d.car, null);
-    $('l-bar').style.width = '0'; setLoadBg(fuga ? 'br-vila' : 'br-serra'); $('loading').hidden = false; Audio2.music(false); Audio2.silence();
+    $('l-bar').style.width = '0'; setLoadBg(fuga ? 'fuga' : 'sem-fim'); $('loading').hidden = false; Audio2.music(false); Audio2.silence();
     loadStage(st.id, Save.d.car, Save.d.paint[Save.d.car] || 0, {}).then(() => {
       G.run.end = E; G.run.mode = 'endless';
       if (fuga && typeof fugaInitLeg === 'function') fugaInitLeg(E, G.W.track, G.W);
