@@ -87,7 +87,7 @@ const OLD_CAR = { pikku: 'besouro', volpe: 'gaivota', tundra: 'sertanejo', kestr
 const CAR_BY_ID = {}; CARS.forEach(c => CAR_BY_ID[c.id] = c);
 
 function rimCol(base, rim) {
-  return rim === 1 ? 0xff3b30 : rim === 2 ? 0xffcf40 : rim === 3 ? 0x707884 : base; // sport: bright red rim, gold rally rims, high-contrast gunmetal off-road
+  return rim === 1 ? 0xff3b30 : rim === 2 ? 0xffcf40 : rim === 3 ? 0x707884 : rim === 4 ? 0xb8963a : base; // sport: bright red rim, gold rally rims, high-contrast gunmetal off-road, prestige matte gold
 }
 
 function buildCarVox(sp, pt, o) {
@@ -386,9 +386,9 @@ function carModel(id, paintIdx, dmg, cu, up) {
 const CUST_ROWS = () => {
   const pt = LANG === 'pt';
   const rows = [
-    ['rim', pt ? 'Rodas' : 'Wheels', [[0, 'Original'], [1, pt ? 'Esportivas' : 'Sport'], [2, pt ? 'Douradas' : 'Gold'], [3, 'Off-road']]],
+    ['rim', pt ? 'Rodas' : 'Wheels', [[0, 'Original'], [1, pt ? 'Esportivas' : 'Sport'], [2, pt ? 'Douradas' : 'Gold'], [3, 'Off-road'], [4, pt ? '★ Ouro Fosco' : '★ Matte Gold']]],
     ['stripe', pt ? 'Faixas' : 'Stripes', [['auto', 'Original'], ['none', pt ? 'Sem' : 'None'], ['center', pt ? 'Central' : 'Centre'], ['twin', pt ? 'Dupla' : 'Twin'], ['side', pt ? 'Lateral' : 'Side']]],
-    ['sticker', pt ? 'Adesivo' : 'Sticker', [[0, pt ? 'Nenhum' : 'None'], [1, pt ? 'Número' : 'Number'], [2, pt ? 'Bandeira' : 'Flag'], [3, pt ? 'Chamas' : 'Flames']]],
+    ['sticker', pt ? 'Adesivo' : 'Sticker', [[0, pt ? 'Nenhum' : 'None'], [1, pt ? 'Número' : 'Number'], [2, pt ? 'Bandeira' : 'Flag'], [3, pt ? 'Chamas' : 'Flames'], [4, pt ? '★ Brasil Campeão' : '★ Brazil Champion'], [5, pt ? '★ Estrela Fuga' : '★ Outlaw Star']]],
   ];
   return rows;
 };
@@ -471,21 +471,42 @@ function perkHere(id, st) { // true when this stage's ground suits the car's per
   return true;
 }
 function perkLine(id, st) { const pt = LANG === 'pt', c = CAR_BY_ID[id]; return '★ ' + (c ? c.name + ': ' : '') + perkOf(id) + (st && perkHere(id, st) ? (pt ? ' · bônus ativo nesta etapa' : ' · perk active on this stage') : ''); }
-const CUST_PRICE = { paint: 1500, rim: [0, 400, 700, 600], stripe: { auto: 0, none: 300, center: 800, twin: 800, side: 800 }, sticker: [0, 900, 1200, 1500], food: [0, 3000] };
+const CUST_PRICE = { paint: 1500, rim: [0, 400, 700, 600, 0], stripe: { auto: 0, none: 300, center: 800, twin: 800, side: 800 }, sticker: [0, 900, 1200, 1500, 0, 0], food: [0, 3000] };
 const crFmt = (n) => Math.round(n).toLocaleString(LANG === 'pt' ? 'pt-BR' : 'en-GB');
+// prestige cosmetics: free, but only unlocked by achievements. Returns the requirement while locked, '' once earned (or for normal options)
+function custLock(k, v) {
+  if (typeof Save === 'undefined' || !Save.d) return '';
+  const pt = LANG === 'pt', d = Save.d;
+  if (k === 'rim' && +v === 4) {
+    const ok = typeof COUNTRIES !== 'undefined' && COUNTRIES.some(c => { const core = typeof coreStages === 'function' ? coreStages(c) : c.stages.filter(s => !s.bonus); return core.length && core.every(s => d.best[s.id] && (d.best[s.id].medal || 0) >= 3); });
+    return ok ? '' : (pt ? '3 ouros em 1 país' : '3 golds in 1 country');
+  }
+  if (k === 'sticker' && +v === 4) {
+    const ok = typeof COUNTRIES !== 'undefined' && typeof rallyPos === 'function' && rallyPos(COUNTRIES[0]) === 1;
+    return ok ? '' : (pt ? 'Vença o Rali Brasil' : 'Win Rali Brasil');
+  }
+  if (k === 'sticker' && +v === 5) {
+    const ok = ((d.fuga || {}).bestEvaded || 0) >= 5 || !!(d.ach && d.ach.fuga5);
+    return ok ? '' : (pt ? '5 viaturas no Fuga' : '5 cruisers in Chase');
+  }
+  return '';
+}
 function custPrice(k, v) { if (k === 'paint') return +v >= 2 ? CUST_PRICE.paint : 0; const t = CUST_PRICE[k]; if (!t) return 0; return (Array.isArray(t) ? t[+v] : t[String(v)]) || 0; }
 function custOwned(id, k, v) {
+  if (custLock(k, v)) return false;
   if (!custPrice(k, v)) return true;
   if (k === 'paint' ? (Save.d.paint[id] || 0) === +v : String(custOf(id)[k]) === String(v)) return true; // already on the car from an older save
   return !!((Save.d.custOwn || {})[id + ':' + k + ':' + v]);
 }
 function custBuy(id, k, v) { // true when the option can be used now
+  const lock = custLock(k, v);
+  if (lock) { Audio2.deny(); if (typeof hasUI !== 'undefined' && hasUI) UI.toast('🔒 ' + lock); return false; }
   if (custOwned(id, k, v)) return true;
   const c = custPrice(k, v);
   if (Save.d.credits < c) { Audio2.deny(); if (typeof hasUI !== 'undefined' && hasUI) UI.toast((LANG === 'pt' ? 'Faltam ' : 'Short by ') + crFmt(c - Save.d.credits) + ' CR'); return false; }
   Save.d.credits -= c; Save.d.custOwn = Save.d.custOwn || {}; Save.d.custOwn[id + ':' + k + ':' + v] = 1; Save.store(); document.querySelectorAll('.bar .credits').forEach(e => { e.innerHTML = crFmt(Save.d.credits) + '<small>CR</small>'; }); Audio2.buy(); if (typeof hasUI !== 'undefined' && hasUI) UI.toast((LANG === 'pt' ? 'Comprado: −' : 'Bought: −') + crFmt(c) + ' CR'); return true;
 }
-function custTag(id, k, v) { return custOwned(id, k, v) ? '' : '<small class="cpr">' + crFmt(custPrice(k, v)) + '</small>'; }
+function custTag(id, k, v) { const lock = custLock(k, v); if (lock) return '<small class="cpr lockreq">🔒 ' + lock + '</small>'; return custOwned(id, k, v) ? '' : '<small class="cpr">' + crFmt(custPrice(k, v)) + '</small>'; }
 function custPanel(id, flat) {
   const cu = custOf(id), pt = LANG === 'pt', rows = CUST_ROWS();
   if (id === 'kombosa') rows.push(['food', 'Food truck', [[0, pt ? 'Não' : 'No'], [1, pt ? 'Sim' : 'Yes']]]);

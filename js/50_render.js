@@ -306,6 +306,19 @@ function renderFrame(G, dt) {
     ch.used = V.frame;
     ctx.drawImage(ch.cv, ch.x0, ch.y0);
   }
+  if (world.puddles && world.puddles.length) {
+    const night = world.stage.tod === 'night', dusk = world.stage.tod === 'sunset';
+    const baseCol = night ? 'rgba(18,30,48,0.62)' : dusk ? 'rgba(54,48,66,0.52)' : 'rgba(34,54,78,0.48)';
+    const rimCol = night ? 'rgba(110,150,210,0.28)' : dusk ? 'rgba(255,196,136,0.34)' : 'rgba(188,220,248,0.36)';
+    for (let i = 0; i < world.puddles.length; i++) {
+      const p = world.puddles[i], sx = scrX(p.x, p.y), sy = scrY(p.x, p.y);
+      if (sx < -40 || sx > W + 40 || sy < -40 || sy > H + 40) continue;
+      ctx.save(); ctx.translate(p.x, p.y); ctx.rotate(p.a);
+      ctx.fillStyle = baseCol; ctx.beginPath(); ctx.ellipse(0, 0, p.rx, p.ry, 0, 0, TAU); ctx.fill();
+      ctx.fillStyle = rimCol; ctx.beginPath(); ctx.ellipse(-p.rx * 0.14, -p.ry * 0.18, p.rx * 0.58, p.ry * 0.34, 0, 0, TAU); ctx.fill();
+      ctx.restore();
+    }
+  }
   ctx.setTransform(1, 0, 0, 1, 0, 0);
   if ((V.frame & 127) === 0) trimChunks(world, V.frame, 260);
   if (G.cue && run && !G.attract && G.cue.i > run.car.fi + 4) drawCue(ctx, world, G.cue, run.car);
@@ -394,9 +407,21 @@ function renderFrame(G, dt) {
       }
     } else if (o === -2) {
       const g = G.ghost;
-      ctx.globalAlpha = g.solid ? 1 : 0.42;
-      drawStackLive(ctx, g.model, _dx[i], _dy[i], g.a + cam.phi, { outline: !!g.solid });
+      ctx.globalAlpha = g.solid ? 1 : 0.48;
+      if (!g.solid && g.model && g.model.bake) drawBaked(ctx, g.model, _dx[i], _dy[i], g.a + cam.phi);
+      else drawStackLive(ctx, g.model, _dx[i], _dy[i], g.a + cam.phi, { outline: !!g.solid });
       ctx.globalAlpha = 1;
+      if (g.medal && !g.solid) {
+        const pt = LANG === 'pt';
+        const lbl = g.medal === 3 ? (pt ? 'OURO' : 'GOLD') : g.medal === 2 ? (pt ? 'PRATA' : 'SILVER') : 'BRONZE';
+        const col = g.medal === 3 ? '#ffd23f' : g.medal === 2 ? '#dce4ee' : '#e09a5a';
+        ctx.save();
+        ctx.font = '700 8px sans-serif'; ctx.textAlign = 'center';
+        ctx.lineWidth = 2.5; ctx.strokeStyle = 'rgba(13,15,21,0.85)'; ctx.fillStyle = col;
+        ctx.strokeText(lbl, Math.round(_dx[i]), Math.round(_dy[i]) - 15);
+        ctx.fillText(lbl, Math.round(_dx[i]), Math.round(_dy[i]) - 15);
+        ctx.restore();
+      }
     } else {
       const d = debris[-3 - o];
       if (d.life < 0.5 && (V.frame & 1)) continue;
@@ -439,6 +464,17 @@ function renderFrame(G, dt) {
     const bx = csx - Math.cos(car.a + cam.phi) * 13, by = csy - car.z - Math.sin(car.a + cam.phi) * 13 * SQ - 4, px = -Math.sin(car.a + cam.phi) * 5, py = Math.cos(car.a + cam.phi) * 5 * SQ;
     ctx.save(); ctx.globalCompositeOperation = 'lighter'; ctx.fillStyle = 'rgba(255,40,20,0.45)'; ctx.beginPath(); ctx.arc(bx, by, 12, 0, TAU); ctx.fill();
     ctx.fillStyle = '#ff3a24'; for (const e of [-1, 1]) { ctx.beginPath(); ctx.arc(bx + px * e, by + py * e, 3, 0, TAU); ctx.fill(); } ctx.restore(); }
+  if (run.state === 'done' && !run.wrecked && !run.end && !G.attract && !world.free && V.cv) {
+    const z = 1 + 0.18 * smooth(clamp((run.doneT || 0) / 1.2, 0, 1));
+    if (z > 1.002) {
+      const bw = V.cv.width, bh = V.cv.height, sx = bw / W, sy = bh / H;
+      const fx = clamp(csx, W / (2 * z), W - W / (2 * z)), fy = clamp(csy - car.z, H / (2 * z), H - H / (2 * z));
+      const sw = bw / z, sh = bh / z;
+      ctx.save(); ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.imageSmoothingEnabled = false;
+      ctx.drawImage(V.cv, fx * sx - sw / 2, fy * sy - sh / 2, sw, sh, 0, 0, bw, bh);
+      ctx.restore();
+    }
+  }
   drawWeather(ctx, frozen ? 0 : dt, G.time, car);
   // v11: thin speed lines at the sides of the screen, only through the 0.4 s PERFECT boost
   if (car._boost > 0 && !G.attract) {
@@ -589,6 +625,18 @@ function carEffects(G, dt) {
     return;
   }
   car._mkOn = false;
+  if (car.puddle && sp > 30) {
+    const wn = Math.floor(2.2 * step) + (Math.random() < (2.2 * step) % 1 ? 1 : 0);
+    for (let k = 0; k < wn; k++) {
+      const side = (k & 1) ? 5.5 : -5.5;
+      spawnP(1, rx - sa * side, ry + ca * side, 2, car.vx * 0.35 + (Math.random() - 0.5) * 60, car.vy * 0.35 + (Math.random() - 0.5) * 60, 40 + Math.random() * 65, 0.36, 1, 0, Math.random() < 0.5 ? '#e6f5ff' : '#96c8e8');
+    }
+  }
+  if (car._wetT > 0 && sp > 25 && car.on && (V.frame & 1)) {
+    const wa = (0.12 + 0.14 * clamp(car._wetT / 1.6, 0, 1)).toFixed(2);
+    const wcss = 'rgba(14,26,42,' + wa + ')';
+    for (const side of [-5.5, 5.5]) stampGround(world, rx - sa * side, ry + ca * side, 2, wcss);
+  }
   // marks on the ground
   if ((sliding || wheelspin || car.hb || (car.brk > 0.5 && sp > 60)) && sp > 15) {
     const css = tarm ? 'rgba(18,18,22,0.35)' : car.surf === SURF.snow ? 'rgba(110,140,180,0.32)' : car.surf === SURF.ice ? 'rgba(255,255,255,0.4)' : 'rgba(40,24,14,0.26)';

@@ -172,6 +172,7 @@ function endCleanup(E) {
   E = E || (typeof G !== 'undefined' && G.run && G.run.end) || null;
   if (typeof G !== 'undefined') G.extra = null;
   if (typeof Audio2 !== 'undefined' && Audio2.siren) Audio2.siren(0, 0);
+  if (typeof Audio2 !== 'undefined' && Audio2.chopper) Audio2.chopper(0);
   if (!E) return;
   if (E.next && E.next.W2 && E.next.W2.chunks) {
     for (const ch of E.next.W2.chunks.values()) ch.cv.width = 0;
@@ -530,6 +531,7 @@ function fugaStep(run, dt, fx) {
   E.bustT = trapped ? Math.min(3.0, (E.bustT || 0) + dt) : Math.max(0, (E.bustT || 0) - dt * 0.85);
   G.extra = E.cops;
   if (typeof Audio2 !== 'undefined' && Audio2.siren) Audio2.siren(run.state === 'run' && E.cops.length ? clamp(1 - minDist / 260, 0.12, 1) : 0, dt);
+  if (typeof Audio2 !== 'undefined' && Audio2.chopper) Audio2.chopper(run.state === 'run' && E.heli ? clamp(1 - Math.hypot(E.heli.x - car.x, E.heli.y - car.y) / 220, 0.28, 1) : 0);
   if (E.bustT >= 3.0) {
     if (typeof Audio2 !== 'undefined' && Audio2.busted) Audio2.busted();
     endCrash(run, fx, 'busted');

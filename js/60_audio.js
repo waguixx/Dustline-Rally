@@ -13,7 +13,7 @@ const ENGINE_VOICE = {
   quadrado: { r2: 0.5, r3: 1.505, lr: 0.5, ld: 0.3, fl: 1, q: 2.5 },
 };
 const Audio2 = (() => {
-  let engLfo, lfoG, ac = null, master, comp, engGain, engFilt, o1, o2, o3, skidGain, skidFilt, rollGain, rollFilt, ambGain, ambFilt, crowdGain, musGain, noiseBuf, sirOsc, sirFilt, sirGain, sirPhase = 0;
+  let engLfo, lfoG, ac = null, master, comp, engGain, engFilt, o1, o2, o3, skidGain, skidFilt, rollGain, rollFilt, ambGain, ambFilt, crowdGain, musGain, noiseBuf, sirOsc, sirFilt, sirGain, sirPhase = 0, chopGain, chopLfo, chopMod;
   let musVol = 0.7, vol = 0.8, musicOn = true, musicTimer = null, musStep = 0, musNext = 0, musWanted = false, ready = false, activeRev = null;
   const A = {};
   function init() {
@@ -51,6 +51,13 @@ const Audio2 = (() => {
     sirGain = ac.createGain(); sirGain.gain.value = 0;
     sirOsc.connect(sirFilt); sirFilt.connect(sirGain); sirGain.connect(master);
     sirOsc.start();
+    // 5* police helicopter rotor (Modo Fuga): lowpass noise pulsed at ~11 Hz
+    const chF = ac.createBiquadFilter(); chF.type = 'lowpass'; chF.frequency.value = 165; chF.Q.value = 2.2;
+    chopGain = ac.createGain(); chopGain.gain.value = 0;
+    chopLfo = ac.createOscillator(); chopLfo.type = 'sine'; chopLfo.frequency.value = 11.5;
+    chopMod = ac.createGain(); chopMod.gain.value = 0;
+    chopLfo.connect(chopMod); chopMod.connect(chopGain.gain); chopLfo.start();
+    noise().connect(chF); chF.connect(chopGain); chopGain.connect(master);
     musGain = ac.createGain(); musGain.gain.value = 0.5 * musVol; musGain.connect(comp);
     ready = true;
     if (musWanted) A.music(true);
@@ -116,19 +123,23 @@ const Audio2 = (() => {
   A.ping = (prox) => { if (!ready) return; const p = clamp(prox || 0, 0, 1); tone(520 + p * 660, ac.currentTime, 0.075, 'sine', 0.045 + p * 0.045, 620 + p * 740); };
   A.splash = () => { if (ready) burst(ac.currentTime, 0.5, 0.3, 'bandpass', 2600, 0.7, 700); };
   A.whoosh = () => { if (ready) burst(ac.currentTime, 0.35, 0.1, 'bandpass', 500, 1.5, 1600); };
-  let crowdNear = 0, prevThr = 0, prevGear = 1, crackleCd = 0;
+  let crowdNear = 0, prevThr = 0, prevGear = 1, crackleCd = 0, sputCd = 0, surfCd = 0;
   A.update = (run, dt, G) => {
     if (!ready) return;
     const car = run.car, t = ac.currentTime, quiet = G.state !== 'race';
     const gainM = quiet ? (G.state === 'attract' ? 0.25 : 0) : 1;
     const sp = car.spec, rpm = car.rpm;
     const base = sp.eng || 56;
-    const f = base * (1 + rpm * 2.3) * (car.shiftT > 0 ? 0.9 : 1);
+    const lowHp = !quiet && car.hp != null && car.hp < 25 && (run.state === 'run' || run.state === 'free');
+    const sput = lowHp && (Math.sin(t * 27) * Math.sin(t * 11.3) > 0.35) ? 0.55 : 1;
+    const f = base * (1 + rpm * 2.3) * (car.shiftT > 0 ? 0.9 : 1) * (lowHp ? 0.92 + 0.08 * sput : 1);
     const EV = ENGINE_VOICE[sp.id] || ENGINE_VOICE._;
     o1.frequency.setTargetAtTime(f, t, 0.03); o2.frequency.setTargetAtTime(f * EV.r2, t, 0.03); o3.frequency.setTargetAtTime(f * EV.r3, t, 0.03);
     engLfo.frequency.setTargetAtTime(f * EV.lr, t, 0.03); lfoG.gain.setTargetAtTime(EV.ld * (0.04 + car.thr * 0.05) * gainM, t, 0.05);
     engFilt.frequency.setTargetAtTime((260 + rpm * 1500 + car.thr * 900) * EV.fl, t, 0.05); engFilt.Q.value = EV.q;
-    engGain.gain.setTargetAtTime((0.045 + car.thr * 0.075 + rpm * 0.03) * gainM, t, 0.05);
+    engGain.gain.setTargetAtTime((0.045 + car.thr * 0.075 + rpm * 0.03) * gainM * sput, t, 0.04);
+    if (sputCd > 0) sputCd -= dt;
+    if (lowHp && sput < 0.7 && sputCd <= 0) { sputCd = 0.22 + Math.random() * 0.35; burst(t, 0.045, 0.11, 'lowpass', 640, 1.2, 150); }
     // exhaust crackle / turbo flutter on throttle lift for upgraded engines (lv >= 2) + gear shift blip
     if (crackleCd > 0) crackleCd -= dt;
     if (!quiet && (run.state === 'run' || run.state === 'free')) {
@@ -151,6 +162,17 @@ const Audio2 = (() => {
     }
     prevThr = car.thr; prevGear = car.gear;
     const su = SURFS[car.surf] || SURFS[0], slide = car.air ? 0 : clamp((car.slip - 18) / 90, 0, 1);
+    // surface micro-textures: cobble rhythmic bumps & gravel/dirt wheel-arch stone pings
+    if (surfCd > 0) surfCd -= dt;
+    if (!quiet && !car.air && car.speed > 45 && (run.state === 'run' || run.state === 'free') && surfCd <= 0) {
+      if (car.surf === SURF.cobble) {
+        surfCd = clamp(0.135 - car.speed * 0.00034, 0.045, 0.13);
+        tone(92 + Math.random() * 28, t, 0.03, 'triangle', 0.036, 52);
+      } else if (car.surf === SURF.gravel || car.surf === SURF.dirt) {
+        surfCd = clamp((slide > 0.25 ? 0.06 : 0.14) + Math.random() * 0.11, 0.05, 0.25);
+        burst(t, 0.022, 0.038 + slide * 0.03, 'bandpass', 2400 + Math.random() * 1400, 3.2, 1500);
+      }
+    }
     if (su.dust) {
       skidFilt.frequency.setTargetAtTime(500, t, 0.05); skidFilt.Q.setTargetAtTime(0.7, t, 0.015);
       skidGain.gain.setTargetAtTime(slide * 0.22 * gainM, t, 0.05);
@@ -188,6 +210,12 @@ const Audio2 = (() => {
     sirFilt.frequency.setTargetAtTime(f * 1.15, t, 0.04);
     sirGain.gain.setTargetAtTime(lvl * 0.085, t, 0.08);
   };
+  A.chopper = (near) => {
+    if (!ready || !chopGain) return;
+    const t = ac.currentTime, lvl = clamp(near || 0, 0, 1);
+    chopGain.gain.setTargetAtTime(lvl * 0.14, t, 0.1);
+    if (chopMod) chopMod.gain.setTargetAtTime(lvl * 0.11, t, 0.1);
+  };
   A.busted = () => {
     if (!ready) return;
     const t0 = ac.currentTime;
@@ -195,7 +223,7 @@ const Audio2 = (() => {
     tone(220, t0 + 0.22, 0.42, 'sawtooth', 0.14, 110);
   };
   A.tap = () => { init(); if (!ac || !comp) return null; const d = ac.createMediaStreamDestination(); comp.connect(d); return d.stream; }; // the trailer tool records the game's own sound
-  A.silence = () => { if (!ready) return; const t = ac.currentTime; for (const g of [engGain, lfoG, skidGain, rollGain, ambGain, crowdGain, sirGain]) if (g) g.gain.setTargetAtTime(0, t, 0.05); };
+  A.silence = () => { if (!ready) return; const t = ac.currentTime; for (const g of [engGain, lfoG, skidGain, rollGain, ambGain, crowdGain, sirGain, chopGain, chopMod]) if (g) g.gain.setTargetAtTime(0, t, 0.05); };
   // the menu tune: a sunny Brazilian funk groove in A minor. Am F C G, a hook that comes back, a lift in the middle
   const HOOK_A = [[[0, 7], [3, 7], [6, 5], [8, 3], [10, 5], [12, 7], [14, 10]], [[0, 12], [3, 10], [6, 7], [10, 5], [12, 3]], [[0, 7], [3, 7], [6, 5], [8, 3], [10, 5], [12, 7], [14, 3]], [[0, 5], [3, 2], [6, -2], [10, 0]]];
   const HOOK_B = [[[0, 12], [2, 12], [4, 10], [6, 12], [8, 15], [11, 12], [14, 10]], [[0, 8], [3, 7], [6, 5], [8, 3], [10, 5], [12, 7]], [[0, 7], [3, 10], [6, 12], [9, 10], [12, 7]], [[0, 5], [3, 7], [6, 2], [9, 3], [12, 0]]];

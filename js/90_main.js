@@ -140,8 +140,17 @@ function loadStage(stageId, carId, paint, opts) {
           while (k < list.length && performance.now() - t1 < 14) { getChunk(W, list[k][0], list[k][1], true); k++; }
           prog(0.75 + 0.25 * k / list.length, 'Painting the ground');
           if (k < list.length) return setTimeout(gen, 0);
-          G.ghost = null; G.ghostRec = null;
+          G.ghost = null; G.ghostRec = null; G.ghostBot = null;
           if (opts.ghost) { const rec = unpackGhost(opts.ghost.data); if (rec) { G.ghostRec = rec; G.ghost = { x: rec[0] / 2, y: rec[1] / 2, a: rec[2] / 100, model: carModel(opts.ghost.car || carId, opts.ghost.paint || 0) }; } }
+          else if (opts.medalGhost && !opts.attract && !stage.free && !stage.endless && typeof medalTimes === 'function') {
+            const mt = medalTimes(stage), tgtT = mt[opts.medalGhost - 1] || 70;
+            const gr = makeRun(W, carId, paint, 'race', { stock: true });
+            gr.state = 'run'; gr.count = 0;
+            const m = carModel(carId, paint);
+            if (typeof bakeModel === 'function') bakeModel(m, 48);
+            G.ghostBot = { run: gr, inp: { steer: 0, thr: 0, brk: 0, hb: false }, medal: opts.medalGhost, tgtT, skill: opts.medalGhost === 3 ? 0.94 : opts.medalGhost === 2 ? 0.84 : 0.74 };
+            G.ghost = { x: gr.car.x, y: gr.car.y, a: gr.car.a, model: m, medal: opts.medalGhost };
+          }
           G.state = opts.attract ? 'attract' : 'race';
           resolve(W);
         };

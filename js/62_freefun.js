@@ -261,6 +261,15 @@ function stepGame(dt) {
     if (FF.rc && FF.rc.st === 'count') { inp.thr = 0; inp.brk = 0; inp.steer = 0; inp.hb = false; }
     if (G.attract && run.state === 'count') run.count = Math.min(run.count, 0.5);
     stepRun(run, inp, FX);
+    if (G.ghostBot && run.state === 'run' && G.ghostBot.run.state === 'run') {
+      const gb = G.ghostBot, gr = gb.run, gc = gr.car, tr = run.W.track;
+      if ((run.tick % 6) === 0 || gb.inp.steer == null) botDrive(gr, gb.skill, gb.inp);
+      const expFi = lerp(tr.startI, tr.finishI, clamp(run.t / Math.max(1, gb.tgtT), 0, 1.05));
+      const ahead = gc.fi - expFi;
+      if (ahead > 10) { gb.inp.thr *= clamp(1 - (ahead - 10) / 35, 0.25, 1); if (ahead > 38) gb.inp.brk = Math.max(gb.inp.brk || 0, 0.35); }
+      stepRun(gr, gb.inp, null);
+      if (G.ghost) { G.ghost.x = gc.x; G.ghost.y = gc.y; G.ghost.a = gc.a; }
+    }
     if (run.cpHit) break;
     if (run.state === 'free' && !G.attract && hasUI) freeStep(run, DT);
     if (hasUI && !G.attract) { const dk = driftK(run.car); if (dk > 0.5 && !(run._dkOn)) { run._dkOn = 1; UI.haptic(16); } else if (dk < 0.25) run._dkOn = 0; }

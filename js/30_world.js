@@ -710,6 +710,17 @@ function placeScenery(W) {
       }
     }
   }
+  if (W.stage.weather === 'rain') {
+    const pud = [];
+    for (let i = tr.startI + 22; i < tr.finishI - 22; i += 72 + ((rnd() * 68) | 0)) {
+      const sf = tr.surf[i];
+      if (sf === SURF.wood || sf === SURF.water) continue;
+      const lat = (rnd() - 0.5) * tr.w[i] * 0.92;
+      const nx = -Math.sin(tr.a[i]), ny = Math.cos(tr.a[i]);
+      pud.push({ fi: i, x: tr.x[i] + nx * lat, y: tr.y[i] + ny * lat, a: tr.a[i], rx: 16 + rnd() * 14, ry: 9 + rnd() * 6 });
+    }
+    W.puddles = pud;
+  }
   if (W.stage.stitch) endStitch(W, mIdx); // v10o: the scenery round the checkpoint is the old world's, object for object
   // freeze into typed arrays + grid
   const n = W.ox.length;

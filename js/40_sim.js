@@ -20,7 +20,7 @@ function placeCar(W, car, fi, resetHp) {
   car.x = P.x; car.y = P.y; car.a = P.a; car.vx = car.vy = car.w = car.z = car.vz = 0; car.fi = fi; car.air = false; car.sink = 0; car.steer = 0; car.slip = 0;
   car.speed = 0; car.vf = 0; car.vl = 0; car._pvf = 0; car._pfi = fi; car.slide = 0; car.bite = 0; car.roll = 0; car.pitch = 0; car.squash = 0; car.bump = 0;
   car._rev = 0; car._stuck = 0; car._px = null; car._py = null; car._pa = null; car._lerp = false; car._mkOn = false;
-  car._spin = 0; car._boost = 0; car._blk = 0; car._contact = 0; car._ht = 0; car._hd = 0; car._shx = 0; car._shy = 0; car._revDir = 0; car._overLock = 0; car.hairT = 0; car.beta = 0;
+  car._spin = 0; car._boost = 0; car._blk = 0; car._contact = 0; car._ht = 0; car._hd = 0; car._shx = 0; car._shy = 0; car._revDir = 0; car._overLock = 0; car.hairT = 0; car.beta = 0; car.puddle = false; car._wetT = 0;
   if (resetHp) { car.hp = 100; car.hpHitT = 0; }
 }
 
@@ -80,6 +80,19 @@ function stepCar(run, car, inp, dt, fx) {
   if (run.wet && S.surf === SURF.cobble) { lat *= 0.74; }
   car.water = S.water;
   if (S.water === 1) { drag += 1.1; }
+  car.puddle = false;
+  if (W.puddles && W.puddles.length && !car.air) {
+    for (let i = 0; i < W.puddles.length; i++) {
+      const p = W.puddles[i];
+      if (Math.abs(p.fi - car.fi) > 22) continue;
+      const dx = car.x - p.x, dy = car.y - p.y, ca0 = Math.cos(-p.a), sa0 = Math.sin(-p.a);
+      const lx = dx * ca0 - dy * sa0, ly = dx * sa0 + dy * ca0;
+      if ((lx * lx) / (p.rx * p.rx) + (ly * ly) / (p.ry * p.ry) <= 1.05) {
+        car.puddle = true; car._wetT = 1.6; lat *= 0.88; drag += 0.22; break;
+      }
+    }
+  }
+  if (!car.puddle && car._wetT > 0) car._wetT = Math.max(0, car._wetT - dt);
   { const pk = sp.id; // the cars' strong points
     if (pk === 'gaivota' && (S.surf === SURF.tarmac || S.surf === SURF.cobble)) { lat *= 1.07; trac *= 1.05; }
     else if (pk === 'sertanejo' && (S.surf === SURF.mud || S.surf === SURF.rough || S.water)) drag *= 0.5;
