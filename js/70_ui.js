@@ -1,5 +1,13 @@
 'use strict';
 // ---------- menus, HUD, input ----------
+// painted backdrops (assets/bg/): one per country on the loading screen, and the workshop behind the Garage car
+const LOAD_BG = { fi: 'fi', it: 'it', ke: 'ke', se: 'se', wa: 'wa', ma: 'ma', jp: 'jp', br: 'br-vila' };
+const LOAD_BG_STAGE = { bra2: 'br-serra', bra4: 'br-serra' };
+function loadBgOf(st) { return st ? (LOAD_BG_STAGE[st.id] || LOAD_BG[st.country && st.country.id] || 'br-vila') : 'br-serra'; }
+const LOAD_SHADE = 'linear-gradient(180deg,rgba(17,19,26,.15) 0%,rgba(17,19,26,.35) 40%,rgba(17,19,26,.92) 72%,#11131a 100%)';
+function setLoadBg(key) { const el = document.getElementById('loading'); if (el) el.style.backgroundImage = LOAD_SHADE + ",url('assets/bg/" + key + ".webp')"; } // inline, so the path is relative to index.html
+const GARAGE_BG = new Image(); let garageBgOk = false;
+GARAGE_BG.onload = () => { garageBgOk = true; }; GARAGE_BG.src = 'assets/bg/garagem.webp';
 const UI = (() => {
   const $ = (id) => document.getElementById(id);
   const U = {};
@@ -323,6 +331,15 @@ const UI = (() => {
     const g = c.createRadialGradient(cx, H * 0.6, H * 0.3, cx, H * 0.6, W * 0.7); g.addColorStop(0, 'rgba(0,0,0,0)'); g.addColorStop(1, 'rgba(0,0,0,.55)'); c.fillStyle = g; c.fillRect(0, 0, W, H);
     return (_garBg = cv);
   }
+  // over the painted workshop (assets/bg/garagem.webp, shown by CSS behind the canvas) only the lamp's pool of light and the dark edges are drawn
+  let _garLight = null;
+  function garLight(W, H) {
+    if (_garLight && _garLight.width === W && _garLight.height === H) return _garLight;
+    const cv = makeCanvas(W, H), c = cv.getContext('2d'), cx = W / 2, cy = H * 0.64;
+    for (let r = 5; r >= 1; r--) { c.fillStyle = 'rgba(255,236,190,' + (0.04 + (5 - r) * 0.012).toFixed(3) + ')'; c.beginPath(); c.ellipse(cx, cy, r * 10, r * 10 * 0.42, 0, 0, TAU); c.fill(); }
+    const g = c.createRadialGradient(cx, H * 0.6, H * 0.3, cx, H * 0.6, W * 0.7); g.addColorStop(0, 'rgba(0,0,0,0)'); g.addColorStop(1, 'rgba(0,0,0,.5)'); c.fillStyle = g; c.fillRect(0, 0, W, H);
+    return (_garLight = cv);
+  }
   // a quick burst when something is bought: sparks for parts, a mist in the new colour for paint
   function garBurst(kind, col) {
     const cv = $('turn'), W = cv ? cv.width : 96, H = cv ? cv.height : 62, cx = W / 2, cy = H * 0.64;
@@ -335,7 +352,7 @@ const UI = (() => {
   }
   function drawGarage(cv, dt) {
     const c = cv.getContext('2d'), W = cv.width, H = cv.height, id = CARS[garageIdx].id; c.imageSmoothingEnabled = false;
-    c.drawImage(garBg(W, H), 0, 0);
+    if (garageBgOk) { c.clearRect(0, 0, W, H); c.drawImage(garLight(W, H), 0, 0); } else c.drawImage(garBg(W, H), 0, 0);
     if (garDrag > 0) garDrag -= dt; else garAng += dt * 0.7;
     garFx.pulse = Math.max(0, garFx.pulse - dt);
     const rv0 = garFx.rev; garFx.rev = Math.max(0, rv0 - dt);
@@ -447,7 +464,7 @@ const UI = (() => {
     $('hud').classList.toggle('free', !!st.free);
     const stag = st.bonus ? T('BONUS') : 'SS' + (st.si + 1);
     $('l-ss').textContent = st.free ? T('Free roam') + ' · ' + T('No clock') : T(st.country.rally) + ' · ' + stag + ' · ' + fmt1(kmOf(miniOf(st).len)) + ' km · ' + T(TOD_NAME[st.tod]) + ' · ' + T(WX_NAME[st.weather]);
-    $('l-name').textContent = st.name; $('l-blurb').textContent = T(st.blurb); $('l-perk').textContent = perkLine(Save.d.car, st); $('l-bar').style.width = '0'; $('loading').hidden = false;
+    $('l-name').textContent = st.name; $('l-blurb').textContent = T(st.blurb); $('l-perk').textContent = perkLine(Save.d.car, st); $('l-bar').style.width = '0'; setLoadBg(loadBgOf(st)); $('loading').hidden = false;
     Audio2.music(false); Audio2.silence();
     const curMedal = (Save.d.best[id] && Save.d.best[id].medal) || 0;
     const g = set().ghost && curMedal >= 3 ? Save.ghost(id) : null;
@@ -492,7 +509,7 @@ const UI = (() => {
       $('l-blurb').textContent = pt ? 'Começa fácil no Brasil e passa pelos 8 países, ficando cada vez mais difícil. Fuja da poeira, aproveite os portões bônus e arcos de reparo.' : 'Starts easy in Brazil and tours all 8 countries, getting harder every kilometre. Outrun the dust, hit bonus gates and repair arches.';
     }
     $('l-perk').textContent = perkLine(Save.d.car, null);
-    $('l-bar').style.width = '0'; $('loading').hidden = false; Audio2.music(false); Audio2.silence();
+    $('l-bar').style.width = '0'; setLoadBg(fuga ? 'br-vila' : 'br-serra'); $('loading').hidden = false; Audio2.music(false); Audio2.silence();
     loadStage(st.id, Save.d.car, Save.d.paint[Save.d.car] || 0, {}).then(() => {
       G.run.end = E; G.run.mode = 'endless';
       if (fuga && typeof fugaInitLeg === 'function') fugaInitLeg(E, G.W.track, G.W);

@@ -27,6 +27,8 @@ css/style.css           todo o visual dos menus e do HUD
 css/fonts.css           @font-face das fontes locais
 fonts/                  Barlow Semi Condensed, Saira Extra Condensed, Silkscreen (licença SIL OFL)
 assets/cover.jpg        arte de capa (imagem de compartilhamento)
+assets/bg/              fundos pintados (WebP 1280x720): tela de carregamento por país (LOAD_BG em js/70_ui.js) e oficina da Garagem
+assets/promo/           arte de divulgação (loja, redes); não entra no APK
 js/                     código do jogo, um arquivo por módulo
 capacitor.config.json   configuração do app Android
 package.json            dependências do Capacitor e atalhos (npm run build/sync/open)
