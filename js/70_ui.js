@@ -452,7 +452,7 @@ const UI = (() => {
     $('l-bar').style.width = '0'; $('loading').hidden = false; Audio2.music(false); Audio2.silence();
     loadStage(st.id, Save.d.car, Save.d.paint[Save.d.car] || 0, {}).then(() => {
       G.run.end = E; G.run.mode = 'endless';
-      if (fuga && typeof fugaInitLeg === 'function') fugaInitLeg(E, G.W.track);
+      if (fuga && typeof fugaInitLeg === 'function') fugaInitLeg(E, G.W.track, G.W);
       $('loading').hidden = true; $('hud').hidden = false;
       if (set().rmus) setTimeout(() => { if (G.state === 'race' && screen === '') Audio2.music(true, 'race'); }, 300);
       endLegUI(st); applySettings(); G.W.bakedAll = true; stuckT = 0; if (steerMode() === 'tilt') an.tiltZero = an.tiltRaw; wake(true);
@@ -737,7 +737,14 @@ const UI = (() => {
   U.finish = (run) => { if (G.attract) return; wake(false); results = bankRun(run); $('h-notes').innerHTML = ''; noteKey = ''; toast('Finish'); Audio2.call([results.medal === 3 ? 'done_gold' : results.newBest && results.prev != null ? 'done_best' : results.medal === 2 ? 'done_silver' : results.medal === 1 ? 'done_bronze' : 'done_ok']); };
   function toast(t) { const e = $('toast'); e.textContent = T(t); e.classList.add('on'); toastT = 1.8; }
   U.toast = toast;
-  U.haptic = (ms) => { if (set().vib && touchMode && navigator.vibrate) { try { navigator.vibrate(ms); } catch (e) { /* no haptics */ } } };
+  let _lastVib = 0;
+  U.haptic = (pat, minGap) => {
+    if (!set().vib || !touchMode || !navigator.vibrate) return;
+    const now = performance.now();
+    if (minGap && now - _lastVib < minGap) return;
+    _lastVib = now;
+    try { navigator.vibrate(pat); } catch (e) { /* no haptics */ }
+  };
   U.loading = (p, t) => { $('l-bar').style.width = Math.round(p * 100) + '%'; $('l-text').textContent = T(t); };
   U.resize = () => { };
 

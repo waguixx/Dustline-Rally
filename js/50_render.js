@@ -208,13 +208,33 @@ function drawWeather(ctx, dt, t, car) {
 function drawWeather0(ctx, dt, t, car) {
   const W = V.W, H = V.H, kind = wx.kind;
   if (kind === 'fog') {
-    const light = !!(typeof G !== 'undefined' && G.run && G.run.W && G.run.W.stage && G.run.W.stage.fogLight);
+    const st = typeof G !== 'undefined' && G.run && G.run.W ? G.run.W.stage : null;
+    const light = !!(st && st.fogLight);
+    let topA = light ? 0.44 : 0.88, midA = light ? 0.18 : 0.44, botA = light ? 0.04 : 0.1, sun = 0;
+    if (st && st.fogLight && st.cliffSide && G.run && G.run.W && G.run.W.track) {
+      const tr = G.run.W.track, prog = clamp((car.fi - tr.startI) / Math.max(1, tr.finishI - tr.startI), 0, 1);
+      const dens = prog < 0.25 ? lerp(0.45, 0.92, prog / 0.25)
+        : prog < 0.78 ? 0.92 + 0.07 * Math.sin(t * 0.45 + prog * 12)
+        : lerp(0.92, 0.14, (prog - 0.78) / 0.22);
+      topA = 0.78 * dens; midA = 0.36 * dens; botA = 0.08 * dens;
+      sun = smooth(clamp((prog - 0.72) / 0.24, 0, 1));
+    }
     const g = ctx.createLinearGradient(0, 0, 0, V.ay);
-    g.addColorStop(0, light ? 'rgba(216,226,232,0.44)' : 'rgba(216,224,228,0.88)');
-    g.addColorStop(0.55, light ? 'rgba(216,226,232,0.18)' : 'rgba(216,224,228,0.44)');
-    g.addColorStop(1, light ? 'rgba(216,226,232,0.04)' : 'rgba(216,224,228,0.1)');
+    g.addColorStop(0, 'rgba(216,226,232,' + topA.toFixed(3) + ')');
+    g.addColorStop(0.55, 'rgba(216,226,232,' + midA.toFixed(3) + ')');
+    g.addColorStop(1, 'rgba(216,226,232,' + botA.toFixed(3) + ')');
     ctx.fillStyle = g; ctx.fillRect(0, 0, W, V.ay);
-    ctx.fillStyle = light ? 'rgba(216,226,232,0.04)' : 'rgba(216,224,228,0.1)'; ctx.fillRect(0, V.ay, W, H - V.ay);
+    ctx.fillStyle = 'rgba(216,226,232,' + botA.toFixed(3) + ')'; ctx.fillRect(0, V.ay, W, H - V.ay);
+    if (sun > 0.01) {
+      ctx.save();
+      ctx.globalCompositeOperation = 'lighter';
+      const sg = ctx.createRadialGradient(W * 0.82, H * 0.08, 6, W * 0.82, H * 0.08, Math.max(W, H) * 0.68);
+      sg.addColorStop(0, 'rgba(255,232,162,' + (0.34 * sun).toFixed(3) + ')');
+      sg.addColorStop(0.42, 'rgba(255,196,110,' + (0.16 * sun).toFixed(3) + ')');
+      sg.addColorStop(1, 'rgba(255,168,80,0)');
+      ctx.fillStyle = sg; ctx.fillRect(0, 0, W, H);
+      ctx.restore();
+    }
     return;
   }
   if (!wx.n) return;
@@ -484,9 +504,26 @@ function carEffects(G, dt) {
   if (car.gear > (car._lg || 9) && car.thr > 0.5 && car.speed > 60 && POPCARS[car.spec.id]) backfire(car, false);
   car._lg = car.gear;
   if (car._boost > 0 && !G.attract && Math.random() < prob(0.8)) spawnP(1, ex + (Math.random() - 0.5) * 3, ey + (Math.random() - 0.5) * 3, 3, -ca * 60 + (Math.random() - 0.5) * 20, -sa * 60 + (Math.random() - 0.5) * 20, 10, 0.22, 2, 0, Math.random() < 0.5 ? '#ffb030' : '#ff6a20');
+  // low integrity visual feedback: continuous hood smoke below 40% HP, sparks below 20% HP
+  if (!world.free && car.hp != null && car.hp < 40) {
+    const hx = car.x + ca * 9, hy = car.y + sa * 9, sev = clamp((40 - car.hp) / 40, 0, 1);
+    if (Math.random() < prob(0.28 + 0.55 * sev)) {
+      const col = car.hp < 20 ? '#2b2d34' : car.hp < 30 ? '#4e525c' : '#8a8e96';
+      spawnP(0, hx + (Math.random() - 0.5) * 4, hy + (Math.random() - 0.5) * 4, 6, car.vx * 0.25 + (Math.random() - 0.5) * 18, car.vy * 0.25 + (Math.random() - 0.5) * 18, 24 + Math.random() * 18, 0.55 + Math.random() * 0.4, 2.5 + sev * 1.5, 7 + sev * 4, col);
+    }
+    if (car.hp < 20 && Math.random() < prob(0.22 + 0.25 * (20 - car.hp) / 20)) {
+      const a = Math.random() * TAU, sv = 25 + Math.random() * 65;
+      spawnP(1, hx + (Math.random() - 0.5) * 4, hy + (Math.random() - 0.5) * 4, 6, car.vx * 0.3 + Math.cos(a) * sv, car.vy * 0.3 + Math.sin(a) * sv, 45 + Math.random() * 45, 0.22 + Math.random() * 0.16, 1, 0, Math.random() < 0.5 ? '#ffd23f' : '#ff7a28');
+    }
+  }
   const su = SURFS[car.surf];
   const rx = car.x - ca * 11, ry = car.y - sa * 11;
   const sp = car.speed;
+  // differentiated mobile surface haptics: cobblestone rumble & kerb/shoulder bumps
+  if (!G.attract && typeof hasUI !== 'undefined' && hasUI && UI.haptic && run.state === 'run' && sp > 45) {
+    if (car.surf === SURF.cobble) UI.haptic([8, 42, 8], 260);
+    else if (car.shoulder) UI.haptic(10, 180);
+  }
   const wheelspin = car.thr > 0.5 && sp < 120 && run.state !== 'count';
   const sliding = car.slip > 26;
   const loose = su.dust;

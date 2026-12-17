@@ -203,13 +203,40 @@ const END_SAFE_M = 150, END_SAFE_T = 4;
 function endSafe(run) { return endDist(run) < END_SAFE_M || run.t < END_SAFE_T; } // a fair start: the first 150 m or 4 s forgive a knock
 function fugaWanted(dist) { return dist < 500 ? 1 : dist < 1250 ? 2 : dist < 2250 ? 3 : dist < 3500 ? 4 : 5; }
 function fugaTargetCops(dist) { return clamp(1 + Math.floor(Math.max(0, dist) / 500), 1, 8); }
-function fugaInitLeg(E, tr) {
+function fugaClearShortcut(E, W) {
+  const sc = E && E.shortcut;
+  if (!sc || sc.cleared || !W || !W.track || !W.gstart || !W.ggw) return;
+  const tr = W.track, P = { x: 0, y: 0, a: 0 }, fi0 = Math.max(1, sc.fi0 - 6), fi1 = Math.min(tr.n - 2, sc.fi1 + 6);
+  for (let fi = fi0; fi <= fi1; fi += 2) {
+    const u = clamp((fi - sc.fi0) / Math.max(1, sc.fi1 - sc.fi0), 0, 1);
+    const arch = Math.sin(u * Math.PI);
+    const hw = tr.w[fi | 0];
+    trackPoint(tr, fi, sc.side * (hw + 4 + arch * sc.off), P);
+    const gx0 = Math.max(0, Math.floor((P.x - 24 - W.gx0) / W.GC));
+    const gx1 = Math.min(W.ggw - 1, Math.floor((P.x + 24 - W.gx0) / W.GC));
+    const gy0 = Math.max(0, Math.floor((P.y - 24 - W.gy0) / W.GC));
+    const gy1 = Math.min(W.ggh - 1, Math.floor((P.y + 24 - W.gy0) / W.GC));
+    for (let gy = gy0; gy <= gy1; gy++) for (let gx = gx0; gx <= gx1; gx++) {
+      const c = gy * W.ggw + gx;
+      for (let j = W.gstart[c]; j < W.gstart[c + 1]; j++) {
+        const o = W.gitems[j], fl = W.ofl[o];
+        if ((fl & OB_GONE) || !(fl & 3)) continue;
+        const rr = 20 + (W.or[o] || 4), dx = W.ox[o] - P.x, dy = W.oy[o] - P.y;
+        if (dx * dx + dy * dy < rr * rr) W.ofl[o] |= OB_GONE;
+      }
+    }
+  }
+  sc.cleared = true;
+}
+function fugaInitLeg(E, tr, W) {
   const span = tr.finishI - tr.startI;
   const fi0 = Math.round(tr.startI + span * (0.34 + (E.rng ? E.rng() * 0.24 : 0.12)));
   const len = 46 + (E.rng ? ((E.rng() * 18) | 0) : 8);
   const fi1 = Math.min(tr.finishI - 30, fi0 + len);
   const side = E.rng && E.rng() < 0.5 ? -1 : 1;
-  E.shortcut = { fi0, fi1, side, off: 26, used: false };
+  E.shortcut = { fi0, fi1, side, off: 26, used: false, cleared: false };
+  E.cones = [];
+  if (W) fugaClearShortcut(E, W);
 }
 function fugaInShortcut(E, tr, car) {
   const sc = E && E.shortcut;
@@ -267,13 +294,40 @@ function fugaHitObstacle(W, p) {
   }
   return false;
 }
+function fugaSpawnRoadblock(E, run, idx) {
+  const tr = run.W.track, car = run.car, P = { x: 0, y: 0, a: 0 };
+  const fi = Math.min(tr.n - 5, car.fi + 104);
+  const hw = tr.w[clamp(Math.round(fi), 0, tr.n - 1)];
+  const gapSide = (E.rng ? (E.rng() < 0.5 ? -1 : 1) : 1);
+  // Two crossed cruisers parked across the road leaving a passable gap lined with breakable cones
+  const offs = [-hw * 0.52, hw * 0.52];
+  for (let k = 0; k < 2; k++) {
+    const side = k === 0 ? -1 : 1;
+    const off = offs[k] - gapSide * hw * 0.12;
+    trackPoint(tr, fi + k * 2, off, P);
+    const a = P.a + side * 1.25;
+    E.cops.push({
+      police: true, model: policeCarModel(), block: true, mode: 'block',
+      x: P.x, y: P.y, a, vx: 0, vy: 0, speed: 0, fi: fi + k * 2, off, side,
+      flank: side * 12, phase: (idx + k) * 1.9 + Math.random() * 2, stunT: 0, hitCd: 0,
+    });
+  }
+  E.cones = E.cones || [];
+  for (let c = -2; c <= 2; c++) {
+    const off = clamp(gapSide * hw * 0.15 + c * 6.5, -hw * 0.82, hw * 0.82);
+    trackPoint(tr, fi - 2, off, P);
+    E.cones.push({ x: P.x, y: P.y, fi: fi - 2, hit: false });
+  }
+}
 const _fp = { x: 0, y: 0, a: 0 }, _fq = { i: -1, fi: 0, d: 0, ad: 1e9 };
 function fugaStep(run, dt, fx) {
   const E = run.end, tr = run.W.track, car = run.car, W = run.W, pt = LANG === 'pt';
-  const d = endDist(run), target = fugaTargetCops(d);
+  const d = endDist(run), wanted = fugaWanted(d), target = fugaTargetCops(d);
   if (!E.cops) E.cops = [];
-  if (!E.shortcut) fugaInitLeg(E, tr);
+  if (!E.shortcut) fugaInitLeg(E, tr, W);
+  else if (!E.shortcut.cleared) fugaClearShortcut(E, W);
   if (E.lostT > 0) E.lostT = Math.max(0, E.lostT - dt);
+  if (E.rbCd > 0) E.rbCd = Math.max(0, E.rbCd - dt);
   if (car._shx || car._shy) { // a cruiser's shove, fading out in about half a second
     car.x += car._shx * dt; car.y += car._shy * dt;
     const k = Math.exp(-5 * dt); car._shx *= k; car._shy *= k;
@@ -293,16 +347,58 @@ function fugaStep(run, dt, fx) {
       if (typeof Audio2 !== 'undefined' && Audio2.chime) Audio2.chime();
     }
   }
+  // 4*+ double-cruiser roadblocks with breakable cones
+  if (wanted >= 4 && !(E.rbCd > 0) && E.cops.length <= target - 2 && car.fi + 115 < tr.finishI) {
+    const idx = E.cops.length + (E.evaded || 0);
+    fugaSpawnRoadblock(E, run, idx);
+    E.rbCd = 16; E.spawnCd = 2.4;
+    if (fx && fx.msg) fx.msg(pt ? 'Bloqueio policial à frente!' : 'Police roadblock ahead!');
+  }
   // spawn police up to target count (1 at start, +1 every 500 m, max 8)
   if (E.cops.length < target && E.spawnCd <= 0 && run.t > 0.4) {
     const first = E.cops.length === 0 && (E.evaded || 0) === 0;
     const idx = E.cops.length + (E.evaded || 0);
-    E.cops.push(fugaSpawnCop(E, run, idx, !first && fugaWanted(d) >= 2 && idx % 3 === 2 && car.fi + 110 < tr.finishI));
+    E.cops.push(fugaSpawnCop(E, run, idx, !first && wanted >= 2 && idx % 3 === 2 && car.fi + 110 < tr.finishI));
     E.spawnCd = 1.6;
     if (!first && E.cops.length > (E.maxSeen || 1)) {
       E.maxSeen = E.cops.length;
       if (fx && fx.msg) fx.msg(pt ? 'Reforço policial! ' + E.cops.length + ' viaturas' : 'Police backup! ' + E.cops.length + ' cruisers');
     }
+  }
+  // breakable roadblock cones collision & pruning
+  if (E.cones && E.cones.length) {
+    for (let i = E.cones.length - 1; i >= 0; i--) {
+      const cn = E.cones[i];
+      if (cn.hit || cn.fi < car.fi - 30) { E.cones.splice(i, 1); continue; }
+      const dx = car.x - cn.x, dy = car.y - cn.y;
+      if (!car.air && dx * dx + dy * dy < 11 * 11) {
+        cn.hit = true;
+        E.cones.splice(i, 1);
+        car.vx *= 0.985; car.vy *= 0.985;
+        if (typeof spawnP === 'function') for (let k = 0; k < 7; k++) {
+          const a = Math.random() * TAU, s = 35 + Math.random() * 85;
+          spawnP(1, cn.x, cn.y, 3, car.vx * 0.5 + Math.cos(a) * s, car.vy * 0.5 + Math.sin(a) * s, 60 + Math.random() * 60, 0.45, k % 2 ? 2 : 1, 0, k % 3 === 0 ? '#ffffff' : '#ff6a1a');
+        }
+        if (typeof Audio2 !== 'undefined' && Audio2.knock) Audio2.knock();
+        if (typeof hasUI !== 'undefined' && hasUI && UI.haptic) UI.haptic([10, 14, 8], 60);
+      }
+    }
+  }
+  // 5* helicopter spotlight chasing the player
+  if (wanted >= 5) {
+    if (!E.heli) {
+      E.heli = { x: car.x, y: car.y };
+      if (!E.heliSaid) {
+        E.heliSaid = true;
+        if (fx && fx.msg) fx.msg(pt ? '5★ · Helicóptero na área!' : '5★ · Police chopper overhead!');
+      }
+    }
+    const sway = E.lostT > 0 ? 58 : 20;
+    const tx = car.x + Math.cos(run.t * 1.45) * sway, ty = car.y + Math.sin(run.t * 1.95) * sway;
+    const k = Math.min(1, dt * (E.lostT > 0 ? 1.4 : 3.2));
+    E.heli.x += (tx - E.heli.x) * k; E.heli.y += (ty - E.heli.y) * k;
+  } else {
+    E.heli = null;
   }
   const agg = clamp(0.45 + d / 3200, 0.45, 1.0);
   // cruisers run on the same clock as the player's car: stepCar slows its own dt by TEMPO, so match it here
@@ -514,7 +610,7 @@ function endNext(run) {
   const shift = W2.track.startI - tr.finishI; car.fi += shift; if (car._pfi != null) car._pfi += shift;
   if (E.fuga) {
     if (E.cops) for (const p of E.cops) p.fi = Math.max(1, p.fi + shift);
-    fugaInitLeg(E, W2.track);
+    fugaInitLeg(E, W2.track, W2);
   }
   if (W2.stitchMap) { const sm = W2.stitchMap; for (let k = 0; k < sm.length; k += 2) W2.ofl[sm[k]] = run.W.ofl[sm[k + 1]]; }
   // repair arch heals +35% HP, repairs visual damage and pushes storm back; regular checkpoint patches 45% visual damage
@@ -554,7 +650,7 @@ function endNext(run) {
   if (hasUI) UI.endLeg(r2, 0, st);
 }
 // roadside boards for the rivals' best distances, bonus gate line, dirt shortcuts (Fuga), and a glowing line across the road at your own record
-let _endFont = null, _dustSprites = null;
+let _endFont = null, _dustSprites = null, _heliSprite = null;
 function dustCloudSprite(surge) {
   if (!_dustSprites) {
     _dustSprites = ['176,128,80', '205,112,56'].map(rgb => {
@@ -566,6 +662,18 @@ function dustCloudSprite(surge) {
     });
   }
   return _dustSprites[surge ? 1 : 0];
+}
+function heliSpotlightSprite() {
+  if (_heliSprite) return _heliSprite;
+  const sz = 144, cv = makeCanvas(sz, sz), c = cv.getContext('2d'), r = sz / 2;
+  const g = c.createRadialGradient(r, r, 4, r, r, r);
+  g.addColorStop(0, 'rgba(255,252,228,0.52)');
+  g.addColorStop(0.58, 'rgba(220,240,255,0.28)');
+  g.addColorStop(0.84, 'rgba(180,220,255,0.12)');
+  g.addColorStop(1, 'rgba(180,220,255,0)');
+  c.fillStyle = g; c.fillRect(0, 0, sz, sz);
+  _heliSprite = cv;
+  return _heliSprite;
 }
 function drawEndMarks(ctx, world, run) {
   const E = run.end, tr = world.track, legLen = (tr.finishI - tr.startI) * STEP / 7.5, pt = LANG === 'pt';
@@ -580,6 +688,29 @@ function drawEndMarks(ctx, world, run) {
           const x = scrX(P.x, P.y), y = scrY(P.x, P.y), r = (surge ? 40 : 34) + 10 * Math.sin(t * 1.3 + j + k * 2); ctx.drawImage(sp, x - r, y - r, r * 2, r * 2); }
       }
       ctx.restore(); }
+  }
+  // 4*+ breakable roadblock cones & 5* helicopter spotlight in Modo Fuga
+  if (E.fuga && E.cones && E.cones.length) {
+    ctx.save();
+    for (const cn of E.cones) {
+      if (cn.hit) continue;
+      const sx = Math.round(scrX(cn.x, cn.y)), sy = Math.round(scrY(cn.x, cn.y));
+      ctx.fillStyle = 'rgba(0,0,0,0.35)'; ctx.fillRect(sx - 3, sy - 1, 6, 3);
+      ctx.fillStyle = '#ff6218'; ctx.fillRect(sx - 3, sy - 3, 6, 3);
+      ctx.fillStyle = '#ffffff'; ctx.fillRect(sx - 2, sy - 5, 4, 2);
+      ctx.fillStyle = '#ff6218'; ctx.fillRect(sx - 1, sy - 7, 2, 2);
+    }
+    ctx.restore();
+  }
+  if (E.fuga && E.heli) {
+    const sx = scrX(E.heli.x, E.heli.y), sy = scrY(E.heli.x, E.heli.y);
+    const pulse = 1 + 0.06 * Math.sin(performance.now() / 160), r = 68 * pulse;
+    ctx.save();
+    ctx.globalCompositeOperation = 'lighter';
+    ctx.drawImage(heliSpotlightSprite(), sx - r, sy - r * SQ, r * 2, r * 2 * SQ);
+    ctx.strokeStyle = 'rgba(255,250,220,0.36)'; ctx.lineWidth = 1.5;
+    ctx.beginPath(); ctx.ellipse ? ctx.ellipse(sx, sy, r * 0.72, r * 0.72 * SQ, 0, 0, TAU) : ctx.arc(sx, sy, r * 0.65, 0, TAU); ctx.stroke();
+    ctx.restore();
   }
   // dirt shortcut alongside the road in Modo Fuga
   if (E.fuga && E.shortcut) {

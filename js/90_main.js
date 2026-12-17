@@ -32,14 +32,14 @@ const FX = {
           car.vx * 0.45 + Math.cos(a) * s, car.vy * 0.45 + Math.sin(a) * s, 55 + Math.random() * 75,
           0.55 + Math.random() * 0.4, k % 3 === 0 ? 2 : 1, 0, cols[k % cols.length]);
       }
-      if (!G.attract) (Audio2.crunch ? Audio2.crunch() : Audio2.knock());
+      if (!G.attract) { (Audio2.crunch ? Audio2.crunch() : Audio2.knock()); if (hasUI) UI.haptic(8, 80); }
       cam.shake = Math.min(1, cam.shake + 0.06);
       return;
     }
     const a = Math.random() * TAU;
     debris.push({ m, x: ox, y: oy, z: 1, vx: car.vx * 0.9 + Math.cos(a) * 40, vy: car.vy * 0.9 + Math.sin(a) * 40, vz: 90 + Math.random() * 80, rot: W.orot[o], w: (Math.random() - 0.5) * 14, life: 2.2 });
     if (debris.length > 24) debris.shift();
-    if (!G.attract) Audio2.knock();
+    if (!G.attract) { Audio2.knock(); if (hasUI) UI.haptic([14, 18, 10], 80); }
     cam.shake = Math.min(1, cam.shake + 0.15);
   },
   crash(car, imp, x, y, mi, glance) {
@@ -47,7 +47,7 @@ const FX = {
     const m = mi >= 0 ? G.W.models[mi] : null, leafy = m && /pine|spruce|birch|oak|sitka|cedar|sakura|maple|olive|cypress|acacia|palm|bush|hedge|poplar|bamboo/.test(m.name);
     for (let k = 0; k < 8; k++) { const a = Math.random() * TAU, s = 30 + Math.random() * 70; spawnP(1, x, y, 4 + Math.random() * 8, Math.cos(a) * s, Math.sin(a) * s, 60 + Math.random() * 60, 0.7, 1, 0, leafy ? (m.name.startsWith('sakura') ? '#f5b5cc' : m.name.startsWith('snow') ? '#ffffff' : '#4f8a45') : (k % 2 ? '#f6c62c' : '#d8d8d8')); }
     if (!leafy && imp > 30) sparks(x, y, car.vx, car.vy, 6 + Math.min(14, imp / 12 | 0)); // v11: metal on wall, rail or rock
-    if (!G.attract) { Audio2.crash(Math.min(1, imp / 180)); if (hasUI) UI.haptic(40); }
+    if (!G.attract) { Audio2.crash(Math.min(1, imp / 180)); if (hasUI) UI.haptic(imp >= 90 ? [45, 30, 65] : (imp >= 50 ? 36 : 22)); }
     const mult = car.spec.id === 'besouro' ? 0.6 : 1;
     if (!G.attract && car.dmg != null) { car.dmg += imp * mult; const lv = car.dmg > 520 ? 3 : car.dmg > 260 ? 2 : car.dmg > 90 ? 1 : 0; if (lv > car.dmgLvl) { car.dmgLvl = lv; car.model = carModel(car.spec.id, car.paintIdx, lv, car._cu); } }
     this.hurt(car, (glance ? imp * 0.16 : imp * 0.42) * mult);
