@@ -101,7 +101,7 @@ function drawCue(ctx, world, cue, car) {
   ctx.save(); ctx.translate(x, y); ctx.rotate(ang); ctx.globalAlpha = pulse; ctx.fillStyle = '#ff5a1f'; ctx.strokeStyle = '#fff'; ctx.lineWidth = 2;
   for (const o of [-9, 7]) { ctx.beginPath(); ctx.moveTo(o + 10, 0); ctx.lineTo(o - 4, -11); ctx.lineTo(o - 4, -5); ctx.lineTo(o + 3, 0); ctx.lineTo(o - 4, 5); ctx.lineTo(o - 4, 11); ctx.closePath(); ctx.fill(); ctx.stroke(); }
   ctx.restore();
-  if (cue.hp && car.speed > 95 * spdK() / SPD_BASE * 0.85) { ctx.save(); ctx.globalAlpha = 0.6 + 0.4 * Math.sin(performance.now() / 90); if (!_cueFont) _cueFont = '700 13px ' + (getComputedStyle(document.body).fontFamily || 'sans-serif'); ctx.font = _cueFont; ctx.textAlign = 'center'; ctx.lineWidth = 3; ctx.strokeStyle = '#15171c'; ctx.fillStyle = '#ff5a1f';
+  if (cue.hp && (typeof Save === 'undefined' || (Save.d.set.stab | 0) === 0) && car.speed > 110 * spdK() / SPD_BASE) { ctx.save(); ctx.globalAlpha = 0.6 + 0.4 * Math.sin(performance.now() / 90); if (!_cueFont) _cueFont = '700 13px ' + (getComputedStyle(document.body).fontFamily || 'sans-serif'); ctx.font = _cueFont; ctx.textAlign = 'center'; ctx.lineWidth = 3; ctx.strokeStyle = '#15171c'; ctx.fillStyle = '#ff5a1f';
     const tx = LANG === 'pt' ? 'FREIE' : 'BRAKE'; ctx.strokeText(tx, Math.round(x), Math.round(y) - 18); ctx.fillText(tx, Math.round(x), Math.round(y) - 18); ctx.restore(); }
 }
 

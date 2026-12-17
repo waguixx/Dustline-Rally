@@ -515,10 +515,13 @@ function endNext(run) {
     fugaInitLeg(E, W2.track);
   }
   if (W2.stitchMap) { const sm = W2.stitchMap; for (let k = 0; k < sm.length; k += 2) W2.ofl[sm[k]] = run.W.ofl[sm[k + 1]]; }
-  // repair arch heals more damage and pushes storm back; regular checkpoint patches 45%
+  // repair arch heals +35% HP, repairs visual damage and pushes storm back; regular checkpoint patches 45% visual damage
   const repairKeep = st.repairArch ? 0.2 : 0.55;
   if (car.dmg) { car.dmg *= repairKeep; const lv = car.dmg > 520 ? 3 : car.dmg > 260 ? 2 : car.dmg > 90 ? 1 : 0; if (lv < car.dmgLvl) { car.dmgLvl = lv; car.model = carModel(car.spec.id, car.paintIdx, lv, car._cu); } }
-  if (st.repairArch && !E.fuga) E.dust = Math.max(E.dust - 35, E.base - 380);
+  if (st.repairArch) {
+    car.hp = Math.min(100, (car.hp != null ? car.hp : 100) + 35);
+    if (!E.fuga) E.dust = Math.max(E.dust - 35, E.base - 380);
+  }
   // free the old leg: its ground, and the scenery models only it used
   debris.length = 0;
   if (G.W) {

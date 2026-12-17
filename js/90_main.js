@@ -43,7 +43,6 @@ const FX = {
     cam.shake = Math.min(1, cam.shake + 0.15);
   },
   crash(car, imp, x, y, mi, glance) {
-    if (!G.attract && G.run && G.run.end && G.run.car === car && G.run.state === 'run' && (!glance || imp >= 60)) endCrash(G.run, this, 'crash');
     cam.shake = Math.min(1, cam.shake + imp / 200);
     const m = mi >= 0 ? G.W.models[mi] : null, leafy = m && /pine|spruce|birch|oak|sitka|cedar|sakura|maple|olive|cypress|acacia|palm|bush|hedge|poplar|bamboo/.test(m.name);
     for (let k = 0; k < 8; k++) { const a = Math.random() * TAU, s = 30 + Math.random() * 70; spawnP(1, x, y, 4 + Math.random() * 8, Math.cos(a) * s, Math.sin(a) * s, 60 + Math.random() * 60, 0.7, 1, 0, leafy ? (m.name.startsWith('sakura') ? '#f5b5cc' : m.name.startsWith('snow') ? '#ffffff' : '#4f8a45') : (k % 2 ? '#f6c62c' : '#d8d8d8')); }
@@ -53,12 +52,18 @@ const FX = {
     if (!G.attract && car.dmg != null) { car.dmg += imp * mult; const lv = car.dmg > 520 ? 3 : car.dmg > 260 ? 2 : car.dmg > 90 ? 1 : 0; if (lv > car.dmgLvl) { car.dmgLvl = lv; car.model = carModel(car.spec.id, car.paintIdx, lv, car._cu); } }
     this.hurt(car, (glance ? imp * 0.16 : imp * 0.42) * mult);
   },
-  // rally stages only: knocks take a bite out of the car's health, and at zero the car is wrecked
+  // rally, endless and fuga: knocks take a bite out of the car's health, and at zero the car is wrecked
   hurt(car, loss) {
-    if (G.attract || !G.run || G.run.end || G.run.mode === 'free' || G.run.car !== car || G.run.state !== 'run' || !(loss > 0)) return;
+    if (G.attract || !G.run || G.run.mode === 'free' || G.run.car !== car || G.run.state !== 'run' || !(loss > 0)) return;
     car.hp = Math.max(0, (car.hp != null ? car.hp : 100) - loss);
     car.hpHitT = performance.now();
     if (car.hp <= 0) {
+      if (G.run.end) {
+        if (typeof endSafe === 'function' && endSafe(G.run)) { car.hp = 1; endCrash(G.run, this, 'crash'); return; }
+        for (let k = 0; k < 14; k++) { const a = Math.random() * TAU, s = 20 + Math.random() * 70; spawnP(0, car.x, car.y, 4, Math.cos(a) * s, Math.sin(a) * s, 26, 0.9, 4, 12, k % 3 === 0 ? '#ff6a28' : '#2a2c32'); }
+        endCrash(G.run, this, 'crash');
+        return;
+      }
       G.run.wrecked = true; G.run.state = 'done'; G.run.doneT = 0; G.run.finishT = G.run.t;
       for (let k = 0; k < 14; k++) { const a = Math.random() * TAU, s = 20 + Math.random() * 70; spawnP(0, car.x, car.y, 4, Math.cos(a) * s, Math.sin(a) * s, 26, 0.9, 4, 12, k % 3 === 0 ? '#ff6a28' : '#2a2c32'); }
       if (hasUI && UI.wrecked) UI.wrecked(G.run);

@@ -87,14 +87,14 @@ const UI = (() => {
   const SCREENS = {
     title() {
       achCheck(false);
-      const ns = nextStage(), mc = medalCount(), drove = Object.keys(Save.d.best).length;
+      const ns = nextStage(), mc = medalCount(), coreAll = STAGES.filter(s => !s.bonus), drove = coreAll.filter(s => Save.d.best[s.id]).length;
       return '<section class="screen clear" id="s-title"><div class="logo"><h1>Dustline</h1><div class="dust"><i></i><i></i><i></i><i></i><span class="plate">RALLY</span></div>' +
         '<p>Eight countries, twenty-four stages, nine Brazilian classics. Every tree, house and car is a stack of flat pixel slices.</p></div>' +
         '<div class="tmenu"><button type="button" class="btn go" data-a="drive" data-v="' + esc(ns.id) + '">' + (drove ? 'Continue' : 'Start rally') + '<small>' + (ns.bonus ? 'BONUS' : 'SS' + (ns.si + 1)) + ' ' + esc(ns.name) + ' · ' + esc(ns.country.name) + '</small></button>' +
         '<button type="button" class="btn endb" data-a="endless">' + (LANG === 'pt' ? 'Estrada Sem Fim' : 'Endless Road') + '<small>' + ((Save.d.inf && Save.d.inf.best) ? (LANG === 'pt' ? 'Seu recorde: ' : 'Your record: ') + (Save.d.inf.best / 1000).toFixed(2).replace('.', LANG === 'pt' ? ',' : '.') + ' km' : (LANG === 'pt' ? 'Até onde você chega?' : 'How far can you go?')) + '</small></button>' +
         '<button type="button" class="btn fugab" data-a="fuga">' + (LANG === 'pt' ? 'Fuga' : 'Chase') + '<small>' + ((Save.d.fuga && Save.d.fuga.best) ? (LANG === 'pt' ? 'Recorde: ' : 'Record: ') + (Save.d.fuga.best / 1000).toFixed(2).replace('.', LANG === 'pt' ? ',' : '.') + ' km' : (LANG === 'pt' ? 'Escape das viaturas!' : 'Outrun the police!')) + '</small></button>' +
         '<div class="row"><button type="button" class="btn sm" data-a="rallies">Rallies</button><button type="button" class="btn sm" data-a="garage">Garage</button><button type="button" class="btn sm" data-a="free">Free roam</button><button type="button" class="btn sm" data-a="profile">Profile</button><button type="button" class="btn sm" data-a="settings">Settings</button></div>' + dailyPanel() +
-        '<div class="tstat"><span><b>' + drove + '</b>/' + STAGES.length + ' stages</span><span><b>' + mc.n + '</b> medals</span><span><b>' + fmtCr(Save.d.credits) + '</b> credits</span>' + (Save.ok ? '' : '<span style="color:var(--bad)">' + (window.Capacitor ? 'Saves are blocked on this device' : 'This browser is blocking saves') + '</span>') + '<button type="button" class="langbtn" data-a="lang">' + (LANG === 'pt' ? 'Idioma: Português' : 'Language: English') + '</button></div></div></section>';
+        '<div class="tstat"><span><b>' + drove + '</b>/' + coreAll.length + ' stages</span><span><b>' + mc.n + '</b> medals</span><span><b>' + fmtCr(Save.d.credits) + '</b> credits</span>' + (Save.ok ? '' : '<span style="color:var(--bad)">' + (window.Capacitor ? 'Saves are blocked on this device' : 'This browser is blocking saves') + '</span>') + '<button type="button" class="langbtn" data-a="lang">' + (LANG === 'pt' ? 'Idioma: Português' : 'Language: English') + '</button></div></div></section>';
     },
     profile() { achCheck(true); return '<section class="screen">' + bar(LANG === 'pt' ? 'Perfil' : 'Profile', 'title') + '<div class="scroll"><div class="wrap">' + profileHtml() + '</div></div></section>'; },
     freepick() {
@@ -123,7 +123,7 @@ const UI = (() => {
         const m = miniOf(s), mt = medalTimes(s), bs = b[s.id], open = stageUnlocked(s);
         const tag = s.bonus ? 'BONUS' : 'SS' + (si + 1);
         h += '<div class="panel stg' + (open ? '' : ' locked') + '"><canvas width="152" height="152" data-mini="' + esc(s.id) + '"></canvas><div class="mid"><span class="pix ss">' + tag + ' · ' + fmt1(kmOf(m.len)) + ' km</span><b>' + esc(s.name) + '</b><div class="meta">' + (open ? TOD_NAME[s.tod] + ' · ' + WX_NAME[s.weather] + ' · ' + esc(s.blurb) : 'Finish Rali Brasil to unlock') + '</div>' +
-          '<div class="best num">' + (bs ? medalDot(bs.medal) + fmtTime(bs.t) : '<span style="color:var(--mute)">' + (open ? 'Not driven' : 'Locked') + '</span>') + '</div>' +
+          '<div class="best num">' + (bs ? medalDot(bs.medal) + fmtTime(bestTime(bs)) : '<span style="color:var(--mute)">' + (open ? 'Not driven' : 'Locked') + '</span>') + '</div>' +
           '<div class="tg num"><span>' + medalDot(3) + ' ' + fmtTime(mt[2]) + '</span><span>' + medalDot(2) + ' ' + fmtTime(mt[1]) + '</span><span>' + medalDot(1) + ' ' + fmtTime(mt[0]) + '</span></div></div>' +
           (open ? '<button type="button" class="btn go sm" data-a="drive" data-v="' + esc(s.id) + '">Drive</button>' : '<button type="button" class="btn sm" data-a="lockedb">Locked</button>') + '</div>';
       });
@@ -368,10 +368,10 @@ const UI = (() => {
       case 'resume': resume(); break;
       case 'pause': if (settingsFrom === 'pause') { show('pause'); } break;
       case 'restart': if (G.run && G.run.end) startEndless(!!G.run.end.fuga); else startStage(G.W.stage.id); break;
-      case 'quit': wake(false); clearDust(); if (typeof endCleanup === 'function') endCleanup(); $('hud').classList.remove('endless', 'fuga'); if (G.run && G.run.end) show('title'); else if (G.W.stage.free) show('title'); else show('rally', G.W.stage.ci); break;
+      case 'quit': wake(false); clearDust(); if (typeof endCleanup === 'function') endCleanup(); $('hud').classList.remove('endless', 'fuga'); if (G.run && G.run.end) show('title'); else if (G.W.stage.free) show('freepick'); else show('rally', G.W.stage.ci); break;
       case 'profile': Audio2.click(); show('profile'); break;
-      case 'free': // one open map only: Vale do Sol, straight in
-      case 'freego': v = 'br0'; Audio2.click(); if (!Save.d.seen.help4) { helpFrom = 'title'; show('help', v); } else startStage(v); break;
+      case 'free': Audio2.click(); show('freepick'); break;
+      case 'freego': Audio2.click(); v = v || 'br0'; if (!Save.d.seen.help4) { helpFrom = 'freepick'; show('help', v); } else startStage(v); break;
       case 'champ': Audio2.medal(3); show('champ'); break;
     }
   }
@@ -460,7 +460,7 @@ const UI = (() => {
   }
   function endLegUI(st) {
     noteIdx = 0; saidTo = -1; voiced = -1; noteKey = ''; lastSurf = -1; surfT = 0; deltaT = 0;
-    $('h-notes').innerHTML = ''; $('h-delta').hidden = true; $('h-wrong').hidden = true; $('h-reset').hidden = true; if ($('h-hp')) $('h-hp').hidden = true; $('h-prog').querySelectorAll('b').forEach(b => b.remove());
+    $('h-notes').innerHTML = ''; $('h-delta').hidden = true; $('h-wrong').hidden = true; $('h-reset').hidden = true; $('h-prog').querySelectorAll('b').forEach(b => b.remove());
     for (const k in _mini) if (/^end\d+$/.test(k) && k !== st.id) delete _mini[k];
     const S = 84, hm = $('h-map'); hm.width = hm.height = S; hm.style.width = hm.style.height = S + 'px'; mapBase = makeCanvas(S, S); mapBase.info = drawMini(mapBase, st, 8, 2); mapBase.S = S;
   }
@@ -472,7 +472,7 @@ const UI = (() => {
       Audio2.chime && Audio2.chime();
       U.haptic(25);
     } else if (st.repairArch) {
-      toast(pt ? 'Arco de reparo! Carro consertado' : 'Repair arch! Car patched up');
+      toast(pt ? 'Arco de reparo! +35% integridade' : 'Repair arch! +35% integrity');
       Audio2.buy && Audio2.buy();
     } else if (E.lastLook !== st.sub) {
       if (E.lastLook) toast(st.sub);
@@ -696,10 +696,10 @@ const UI = (() => {
       const cx = clamp(inf.ox + (car.x - inf.m.x0) * inf.sc, 4, S - 4), cy = clamp(inf.oy + (car.y - inf.m.y0) * inf.sc, 4, S - 4);
       c.fillStyle = '#ff5a1f'; c.strokeStyle = '#fff'; c.lineWidth = 1.5; c.beginPath(); c.arc(cx, cy, 3.5, 0, TAU); c.fill(); c.stroke();
     }
-    // car integrity bar in rally stages: always on, flashes red when a knock takes health
+    // car integrity bar in rally, endless and fuga: always on, flashes red when a knock takes health
     const hpEl = $('h-hp');
     if (hpEl) {
-      const showHp = !run.end && !run.W.free && car.hp != null;
+      const showHp = !run.W.free && car.hp != null;
       hpEl.classList.toggle('hit', !!(car.hpHitT && performance.now() - car.hpHitT < 450));
       hpEl.hidden = !showHp;
       if (showHp) {
@@ -824,6 +824,7 @@ const UI = (() => {
         if (e.pointerType === 'mouse' && e.button !== 0) return;
         if (e.target.closest && e.target.closest('button,.screen,a,input,#h-map')) return;
         e.preventDefault(); Audio2.init();
+        try { stage.setPointerCapture(e.pointerId); } catch (_) {}
         const dir = e.clientX < window.innerWidth / 2 ? -1 : 1;
         holdIds[e.pointerId] = { x: e.clientX, y: e.clientY, dir };
         holdN = Object.keys(holdIds).length;
@@ -831,6 +832,7 @@ const UI = (() => {
       };
       const move = (e) => {
         const h = holdIds[e.pointerId]; if (!h) return;
+        if (e.pointerType === 'mouse' && e.buttons === 0) { up(e); return; }
         h.x = e.clientX; h.y = e.clientY; h.dir = e.clientX < window.innerWidth / 2 ? -1 : 1;
         fl.style.left = h.x + 'px'; fl.style.top = h.y + 'px';
       };

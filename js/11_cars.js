@@ -87,7 +87,7 @@ const OLD_CAR = { pikku: 'besouro', volpe: 'gaivota', tundra: 'sertanejo', kestr
 const CAR_BY_ID = {}; CARS.forEach(c => CAR_BY_ID[c.id] = c);
 
 function rimCol(base, rim) {
-  return rim === 1 ? 0xc8302a : rim === 2 ? 0xe0b238 : rim === 3 ? 0x4e525a : base; // sport: black with a red rim, gold rally rims, wide off-road
+  return rim === 1 ? 0xff3b30 : rim === 2 ? 0xffcf40 : rim === 3 ? 0x707884 : base; // sport: bright red rim, gold rally rims, high-contrast gunmetal off-road
 }
 function applyRide(v, sp, ride) {
   if (!ride) return v;
@@ -529,7 +529,7 @@ function perkHere(id, st) { // true when this stage's ground suits the car's per
   return true;
 }
 function perkLine(id, st) { const pt = LANG === 'pt', c = CAR_BY_ID[id]; return '★ ' + (c ? c.name + ': ' : '') + perkOf(id) + (st && perkHere(id, st) ? (pt ? ' · bônus ativo nesta etapa' : ' · perk active on this stage') : ''); }
-const CUST_PRICE = { paint: 1500, rim: [0, 1500, 2500, 2000], stripe: { auto: 0, none: 300, center: 800, twin: 800, side: 800 }, sticker: [0, 900, 1200, 1500], food: [0, 3000] };
+const CUST_PRICE = { paint: 1500, rim: [0, 400, 700, 600], stripe: { auto: 0, none: 300, center: 800, twin: 800, side: 800 }, sticker: [0, 900, 1200, 1500], food: [0, 3000] };
 const crFmt = (n) => Math.round(n).toLocaleString(LANG === 'pt' ? 'pt-BR' : 'en-GB');
 function custPrice(k, v) { if (k === 'paint') return +v >= 2 ? CUST_PRICE.paint : 0; const t = CUST_PRICE[k]; if (!t) return 0; return (Array.isArray(t) ? t[+v] : t[String(v)]) || 0; }
 function custOwned(id, k, v) {
