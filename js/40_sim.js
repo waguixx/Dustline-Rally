@@ -116,7 +116,13 @@ function stepCar(run, car, inp, dt, fx) {
     const DP = DRIFTP, prof = inp.prof || DP_PROF[2], vs = SK / SPD_BASE;
     let spd = Math.hypot(vf, vl), beta = Math.atan2(vl, Math.max(vf, 0.001));
     // a tight bend the player is holding into (see HAIRP)
-    const hT = car.on || car.edge < 20 ? hairpinT(tr, car.fi, Math.abs(car.steer) > 0.08 ? sign(car.steer) : 0) : 0;
+    // v11c: how far the car is already turned past the road just ahead, toward the side being held (radians).
+    // The hairpin help stops once the car points down the road again, and (except in Pro) the car will not keep
+    // spinning on the spot when the thumb stays down: past about 30 degrees the turn eases off.
+    const sDir = Math.abs(car.steer) > 0.08 ? sign(car.steer) : 0;
+    const over = sDir && car.speed > 20 ? angDiff(Math.atan2(car.vy, car.vx), tr.a[clamp(Math.round(car.fi) + 4, 0, tr.n - 1)]) * sDir : 0;
+    const hT = (car.on || car.edge < 20 ? hairpinT(tr, car.fi, sDir) : 0) * clamp((0.25 - over) / 0.45, 0, 1);
+    const noDonut = !prof.spin && (car.on || car.edge < 30) ? Math.max(0.3, 1 - clamp((over - 0.5) / 0.7, 0, 1) * 0.7) : 1;
     car.hairT = hT;
     // drive along the path: a slide does not take the push away
     if (car.thr > 0 && run.state !== 'count') {
@@ -146,7 +152,7 @@ function stepCar(run, car, inp, dt, fx) {
     if (car.brk > 0) k *= 1.25; // braking tightens the line
     k = lerp(DP.kGrip, k, dF);
     // steering: a steady turn rate that does not fade with speed, softer for the first moment of a press
-    const yawMax = DP.yaw * (1 + HAIRP.yaw * hT) * sp.steer * clamp(spd / (55 * vs), 0, 1);
+    const yawMax = DP.yaw * (1 + HAIRP.yaw * hT) * noDonut * sp.steer * clamp(spd / (55 * vs), 0, 1);
     let wt = car.steer * yawMax * (0.6 + 0.4 * ramp);
     if (!held) wt += beta * DP.align * dF; // let go: the nose swings back to where the car is going
     if (car._spin > 0) { car._spin -= dt; k = 1.2; } // Pro only: a slide pushed far past the limit spins the car
