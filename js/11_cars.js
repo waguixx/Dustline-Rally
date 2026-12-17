@@ -89,29 +89,11 @@ const CAR_BY_ID = {}; CARS.forEach(c => CAR_BY_ID[c.id] = c);
 function rimCol(base, rim) {
   return rim === 1 ? 0xff3b30 : rim === 2 ? 0xffcf40 : rim === 3 ? 0x707884 : base; // sport: bright red rim, gold rally rims, high-contrast gunmetal off-road
 }
-function applyRide(v, sp, ride) {
-  if (!ride) return v;
-  const L = v.sx, W = v.sy;
-  if (ride > 0) {
-    const out = new Vox(L, W, v.sz + 1);
-    for (let z = 0; z < v.sz; z++) for (let y = 0; y < W; y++) for (let x = 0; x < L; x++) {
-      const fl = v.get(x, y, z); if (!fl) continue;
-      const onWheel = (y === 0 || y === W - 1) && ((x >= sp.wr && x < sp.wr + 5) || (x >= sp.wf && x < sp.wf + 5));
-      if (z === 0 && onWheel) out.set(x, y, 0, v.col(x, y, 0), fl);
-      out.set(x, y, z + 1, v.col(x, y, z), fl);
-    }
-    return out;
-  }
-  // lowered: add subtle dark ground-effects skirt between wheels at z=0
-  for (let x = sp.wr + 5; x < sp.wf; x++) { v.set(x, 0, 0, 0x25252d); v.set(x, W - 1, 0, 0x25252d); }
-  return v;
-}
 
 function buildCarVox(sp, pt, o) {
   o = o || {};
   const TY = 0x16161b, RIM = rimCol(0x9a9aa6, o.rim), DK = 0x25252d, GL = 0x27364f, GLF = 0x3b5578, HEAD = 0xfff2b0, TAIL = 0xe0262c;
   const B = pt.body, L = sp.L, W = sp.W;
-  if (sp.buggy) return buildBuggyVox(sp, pt, o);
   if (sp.beetle) return buildBeetleVox(sp, pt, o);
   if (sp.kombi) return buildKombiVox(sp, pt, o);
   if (sp.bugre) return buildBugreVox(sp, pt, o);
@@ -217,48 +199,6 @@ function buildCarVox(sp, pt, o) {
   return v;
 }
 
-function buildBuggyVox(sp, pt, o) {
-  o = o || {};
-  const TY = 0x16161b, RIM = rimCol(0xb0b0ba, o.rim), DK = 0x25252d, FR = 0x33333c, B = pt.body, L = sp.L, W = sp.W;
-  const v = new Vox(L, W, 13);
-  const cy = (W - 1) / 2;
-  // tub
-  v.box(3, 3, 2, L - 2, W - 3, 5, B);
-  v.box(L - 6, 4, 2, L, W - 4, 4, B);
-  v.box(L - 2, 5, 2, L, W - 5, 3, pt.acc);
-  // seats and driver
-  v.box(8, 4, 5, 11, W - 4, 7, DK);
-  v.box(11, 5, 5, 13, 7, 8, 0x3b5578); v.set(12, 6, 8, 0xf0ede4); v.set(12, 5, 8, 0xf0ede4);
-  // engine at the back
-  v.box(1, 4, 2, 6, W - 4, 6, 0x55555f);
-  v.box(2, 5, 6, 5, W - 5, 7, 0x8a8a96);
-  v.set(0, 5, 4, 0x8a8a96); v.set(0, W - 6, 4, 0x8a8a96);
-  // roll cage
-  for (const y of [3, W - 4]) {
-    v.line(7, y, 5, 8, y, 10, FR); v.line(15, y, 5, 13, y, 10, FR); v.line(8, y, 10, 13, y, 10, FR); v.line(8, y, 10, 3, y, 6, FR);
-  }
-  v.line(8, 3, 10, 8, W - 4, 10, FR); v.line(13, 3, 10, 13, W - 4, 10, FR);
-  v.box(9, 4, 10, 13, W - 4, 11, pt.acc);
-  // lamps on the cage
-  for (const y of [4, 6, W - 7, W - 5]) v.set(13, y, 11, 0xfffbe0, 2);
-  // big wheels outside the body
-  for (const wx of [sp.wr, sp.wf]) for (const y of [0, W - 2]) {
-    v.box(wx + 1, y, 0, wx + 5, y + 2, 1, TY);
-    v.box(wx, y, 1, wx + 6, y + 2, 4, TY);
-    v.box(wx + 1, y, 4, wx + 5, y + 2, 5, TY);
-    const yo = y === 0 ? 0 : W - 1;
-    v.set(wx + 2, yo, 2, RIM); v.set(wx + 3, yo, 2, RIM);
-    // suspension arms
-    v.box(wx + 2, y === 0 ? 2 : W - 3, 2, wx + 4, y === 0 ? 3 : W - 2, 3, FR);
-  }
-  v.set(0, 4, 3, 0xe0262c, 2); v.set(0, W - 5, 3, 0xe0262c, 2);
-  v.set(L - 1, 5, 3, 0xfff2b0, 2); v.set(L - 1, W - 6, 3, 0xfff2b0, 2);
-  // number board
-  v.box(5, 5, 7, 6, W - 5, 10, 0xf7f5ee); v.set(5, 7, 8, DK);
-  return applyRide(v, sp, o.ride);
-}
-
-
 // round-backed beetle: built from blobs instead of boxes
 function buildBeetleVox(sp, pt, o) {
   o = o || {};
@@ -294,7 +234,7 @@ function buildBeetleVox(sp, pt, o) {
   for (let x = 2; x <= 4; x++) for (let y = 4; y <= W - 5; y += 2) if (v.get(x, y, 5)) v.set(x, y, 5, shadeCol(B, 0.75)); // engine lid vents
   for (const y of [0, W - 1]) for (let x = 9; x <= 11; x++) for (let z = 3; z <= 5; z++) v.set(x, y, z, z === 4 && x === 10 ? 0x22222a : 0xf7f5ee); // number plate
   for (const y of [1, W - 2]) v.set(14, y, 6, DK); // mirrors
-  return applyRide(v, sp, o.ride);
+  return v;
 }
 // bread-loaf van, two tone with the V on the nose
 function buildKombiVox(sp, pt, o) {
@@ -327,7 +267,7 @@ function buildKombiVox(sp, pt, o) {
   for (let y = 1; y < W - 1; y++) { v.set(L - 1, y, 2, CHR); v.set(0, y, 2, CHR); }
   for (let z = 3; z <= 8; z++) v.set(13, W - 1, z, shadeCol(B, 0.8)); // sliding door line
   for (const y of [0, W - 1]) v.set(L - 3, y, 8, DK);
-  return applyRide(v, sp, o.ride);
+  return v;
 }
 
 // Brazilian beach buggy: open fibreglass tub, roll bar, spare wheel on the nose
@@ -355,7 +295,7 @@ function buildBugreVox(sp, pt, o) {
   for (const y of [3, W - 4]) v.set(L - 1, y, 3, 0xfff2b0, 2);
   v.set(0, 3, 3, 0xe0262c, 2); v.set(0, W - 4, 3, 0xe0262c, 2);
   v.paint((x, y, z, c, top, side) => (c === B && side && !top && z === 2) ? pt.acc : null);
-  return applyRide(v, sp, o.ride);
+  return v;
 }
 
 const _carModelCache = {};
@@ -471,6 +411,8 @@ const DAILY_POOL = [
   ['stage', 2, 'Termine 2 etapas', 'Finish 2 stages'], ['gate', 5, 'Passe por 5 portões de derrapagem', 'Slide through 5 drift gates'], ['racha', 1, 'Ganhe um racha', 'Win a street race'],
   ['jump', 1, 'Faça um salto nota 6 ou mais', 'Score 6 or more on a jump'], ['radar', 1, 'Passe no radar da praia acima de 110 km/h', 'Hit the beach radar above 110 km/h'],
   ['medal', 1, 'Ganhe uma medalha de ouro', 'Win a gold medal'], ['drift', 3, 'Faça 3 combos de derrapagem x5', 'Land 3 drift combos of x5'],
+  ['end2', 1, 'Percorra 2 km na Estrada Sem Fim', 'Drive 2 km on the Endless Road'], ['evade', 2, 'Despiste 2 viaturas no Modo Fuga', 'Evade 2 cruisers in Chase mode'],
+  ['perfect', 5, 'Acerte 5 saídas PERFECT', 'Land 5 PERFECT drift exits'],
 ];
 function dayKey() { const d = new Date(); return d.getFullYear() + '-' + (d.getMonth() + 1) + '-' + d.getDate(); }
 function dailyGoals() {
@@ -566,7 +508,8 @@ function policeCarModel() {
     if (lx + 1 < L) v.set(lx + 1, y, lz, col, 2);
   }
   const m = v.toModel({ noGround: true });
-  m.name = 'police'; m.live = true;
+  m.name = 'police';
+  if (typeof bakeModel === 'function') bakeModel(m, 48);
   _policeModel = m;
   return _policeModel;
 }

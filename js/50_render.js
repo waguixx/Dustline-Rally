@@ -19,7 +19,8 @@ function resizeView(cssW, cssH, dpr) {
   V.ctx = cv.getContext('2d', { alpha: false }); V.ctx.imageSmoothingEnabled = false;
   if (!V.sh) V.sh = makeCanvas(W, H); else { V.sh.width = W; V.sh.height = H; }
   V.shx = V.sh.getContext('2d'); V.shx.imageSmoothingEnabled = false;
-  if (!V.lt) V.lt = makeCanvas(W, H); else { V.lt.width = W; V.lt.height = H; }
+  const lw = (W + 1) >> 1, lh = (H + 1) >> 1;
+  if (!V.lt) V.lt = makeCanvas(lw, lh); else { V.lt.width = lw; V.lt.height = lh; }
   V.ltx = V.lt.getContext('2d');
   V.scale = k / dpr;
   cam.fx = cam.fy = NaN;
@@ -327,7 +328,7 @@ function renderFrame(G, dt) {
     const sx2 = V.shx; sx2.setTransform(1, 0, 0, 1, 0, 0); sx2.clearRect(0, 0, W, H);
     for (let i = 0; i < nObj; i++) { const o = _item[i]; drawBakedShadow(sx2, models[om[o]], _dx[i], _dy[i], world.orot[o] + cam.phi); }
     for (let i = 0; i < debris.length; i++) { const d = debris[i]; if (d.life < 0.5 && (V.frame & 1)) continue; drawBakedShadow(sx2, d.m, scrX(d.x, d.y) + d.z * SH_DX, scrY(d.x, d.y) + d.z * SH_DY, d.rot + cam.phi); }
-    if (G.extra) for (let k = 0; k < G.extra.length; k++) { const g = G.extra[k]; drawStackShadowLive(sx2, g.model, scrX(g.x, g.y), scrY(g.x, g.y), g.a + cam.phi, 0); }
+    if (G.extra) for (let k = 0; k < G.extra.length; k++) { const g = G.extra[k]; if (g.model && g.model.bake) drawBakedShadow(sx2, g.model, scrX(g.x, g.y), scrY(g.x, g.y), g.a + cam.phi); else drawStackShadowLive(sx2, g.model, scrX(g.x, g.y), scrY(g.x, g.y), g.a + cam.phi, 0); }
     if (G.ghost && G.ghost.solid) { const g = G.ghost; drawStackShadowLive(sx2, g.model, scrX(g.x, g.y), scrY(g.x, g.y), g.a + cam.phi, 0); }
     if (car.sink < 0.2) drawStackShadowLive(sx2, car.model, csx, csy, car.a + cam.phi, car.z);
     ctx.globalAlpha = dark ? 0.16 : (world.stage.weather === 'fog' || world.stage.weather === 'rain' ? 0.2 : 0.3);
@@ -357,7 +358,9 @@ function renderFrame(G, dt) {
       drawStackLive(ctx, car.model, csx, csy - car.z - carJig, car.a + cam.phi, { roll: car.roll, pitch: carPitch, spread: carSpread });
       carQ = q;
     } else if (o <= -1000) {
-      const g = G.extra[-1000 - o]; drawStackLive(ctx, g.model, _dx[i], _dy[i], g.a + cam.phi, { outline: true });
+      const g = G.extra[-1000 - o];
+      if (g.model && g.model.bake) drawBaked(ctx, g.model, _dx[i], _dy[i], g.a + cam.phi);
+      else drawStackLive(ctx, g.model, _dx[i], _dy[i], g.a + cam.phi, { outline: true });
       if (g.police) {
         const ang = g.a + cam.phi, px = -Math.sin(ang) * 3.5, py = Math.cos(ang) * 3.5 * SQ;
         const fl = Math.sin(G.time * 16 + (g.phase || 0)) >= 0;
@@ -383,13 +386,14 @@ function renderFrame(G, dt) {
   drawParticles(ctx);
   // the car shows faintly through whatever stands in front of it
   if (hidden && car.sink < 0.2) { ctx.globalAlpha = 0.3; drawStackLive(ctx, car.model, csx, csy - car.z - carJig, car.a + cam.phi, { roll: car.roll, pitch: carPitch, spread: carSpread, outline: false }); ctx.globalAlpha = 1; }
-  // --- light ---
+  // --- light (half-resolution V.lt for 75% less fillrate on mobile) ---
   const tod = world.tod;
   if (tod.amb) {
-    const lx = V.ltx;
+    const lx = V.ltx, lw = V.lt.width, lh = V.lt.height;
     lx.setTransform(1, 0, 0, 1, 0, 0); lx.globalCompositeOperation = 'source-over';
-    lx.fillStyle = 'rgb(' + tod.amb[0] + ',' + tod.amb[1] + ',' + tod.amb[2] + ')'; lx.fillRect(0, 0, W, H);
+    lx.fillStyle = 'rgb(' + tod.amb[0] + ',' + tod.amb[1] + ',' + tod.amb[2] + ')'; lx.fillRect(0, 0, lw, lh);
     if (tod.lights) {
+      lx.setTransform(0.5, 0, 0, 0.5, 0, 0);
       lx.globalCompositeOperation = 'lighter';
       const gs = glowSprite();
       for (let i = 0; V.quality > 0 && i < nObj; i++) {
@@ -400,14 +404,14 @@ function renderFrame(G, dt) {
       // headlights lie on the ground
       if (car.sink < 0.2) {
         const cs = Math.cos(car.a), sn = Math.sin(car.a);
-        lx.setTransform(cam.a * cs + cam.c * sn, cam.b * cs + cam.d * sn, -cam.a * sn + cam.c * cs, -cam.b * sn + cam.d * cs, csx, csy);
+        lx.setTransform((cam.a * cs + cam.c * sn) * 0.5, (cam.b * cs + cam.d * sn) * 0.5, (-cam.a * sn + cam.c * cs) * 0.5, (-cam.b * sn + cam.d * cs) * 0.5, csx * 0.5, csy * 0.5);
         { const hd = car.dmgLvl || 0, fk = Math.sin(G.time * 37.3 + Math.sin(G.time * 13.7) * 2.1); if (hd >= 3) lx.globalAlpha = (G.time * 7 | 0) % 5 ? 0.75 : 0.5; else if (hd >= 1) lx.globalAlpha = fk > (hd >= 2 ? 0.55 : 0.85) ? (hd >= 2 ? 0.55 : 0.75) : 1; const cn = coneSprite(); if (hd >= 3) lx.drawImage(cn, 8, -75, cn.width * 0.75, cn.height * 0.75); else lx.drawImage(cn, 8, -100); lx.globalAlpha = 1; }
-        lx.setTransform(1, 0, 0, 1, 0, 0);
+        lx.setTransform(0.5, 0, 0, 0.5, 0, 0);
         lx.globalAlpha = 0.55; lx.drawImage(gs, csx - 40, csy - 36, 80, 64); lx.globalAlpha = 1;
         if (car.brk > 0.1) { lx.globalAlpha = 0.5; lx.fillStyle = '#ff3020'; lx.beginPath(); lx.arc(csx - Math.cos(car.a + cam.phi) * 16, csy - Math.sin(car.a + cam.phi) * 16 * SQ, 14, 0, TAU); lx.fill(); lx.globalAlpha = 1; }
       }
     }
-    ctx.globalCompositeOperation = 'multiply'; ctx.drawImage(V.lt, 0, 0); ctx.globalCompositeOperation = 'source-over';
+    ctx.globalCompositeOperation = 'multiply'; ctx.imageSmoothingEnabled = true; ctx.drawImage(V.lt, 0, 0, W, H); ctx.imageSmoothingEnabled = false; ctx.globalCompositeOperation = 'source-over';
     if (tod.glow) { const g = ctx.createLinearGradient(0, 0, W, H * 0.6); g.addColorStop(0, 'rgba(' + tod.glow[0] + ',' + tod.glow[1] + ',' + tod.glow[2] + ',' + tod.glow[3] + ')'); g.addColorStop(1, 'rgba(255,120,60,0)'); ctx.fillStyle = g; ctx.fillRect(0, 0, W, H); }
     if (tod.lights && tod.dark >= 1 && world.country.id === 'se') drawAurora(ctx, G.time);
   }

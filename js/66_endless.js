@@ -1,7 +1,7 @@
 'use strict';
 // Estrada Sem Fim "Volta ao Mundo": começa fácil e vai ficando cada vez mais difícil,
 // passando pelos 8 países do campeonato a cada ~2,5 km com eventos dinâmicos.
-const END_CP_M = 500; function endStart() { return Math.round(57 * (PACE_PAR[PACE] || 1)); }
+const END_CP_M = 500;
 const END_RIVALS = [[2.0, 'H. Sato', 'jp'], [3.5, 'Y. Benali', 'ma'], [5.5, 'G. Pryce', 'wa'], [8.0, 'E. Lindqvist', 'se'], [11.0, 'K. Odhiambo', 'ke'], [15.0, 'L. Moretti', 'it'], [20.0, 'A. Virtanen', 'fi']];
 const END_PRE = 1500, END_TAIL = 1300, END_STITCH_R = 1000;
 const END_TOUR = ['br', 'fi', 'it', 'ke', 'se', 'wa', 'ma', 'jp'];
@@ -181,7 +181,7 @@ function endCleanup(E) {
 }
 // the next leg is laid out while you drive this one; its scenery and the ground round the checkpoint are prepared a little at a time
 function endPrebuild(run) {
-  const E = run.end, tr = run.W.track; if (E.next || E.building || run.state !== 'run' || run.car.fi - tr.startI < (tr.finishI - tr.startI) * 0.3) return;
+  const E = run.end, tr = run.W.track; if (E.next || E.building || run.state !== 'run' || run.car.fi - tr.startI < (tr.finishI - tr.startI) * 0.15) return;
   E.building = true; const n = E.legs + 1;
   setTimeout(() => {
     if (G.run !== run || run.state !== 'run' || !E.building) { E.building = false; return; }
@@ -410,6 +410,7 @@ function fugaStep(run, dt, fx) {
       E.cops.splice(i, 1);
       E.evaded = (E.evaded || 0) + 1;
       E.spawnCd = Math.max(E.spawnCd || 0, 2.2);
+      if (typeof dailyHit === 'function') dailyHit('evade');
       if (fx && fx.msg) fx.msg(pt ? 'Viatura despistada!' : 'Cruiser evaded!');
       if (typeof Audio2 !== 'undefined' && Audio2.chime) Audio2.chime();
     }
@@ -451,6 +452,7 @@ function endDustStep(run, dt, fx) {
   }
   // dynamic event 2: periodic dust-storm surge (starts after 2 km, more frequent at higher levels)
   if (km >= 2.0) {
+    if (!E._d2Hit) { E._d2Hit = true; if (typeof dailyHit === 'function') dailyHit('end2'); }
     if (E.surgeT > 0) {
       E.surgeT = Math.max(0, E.surgeT - dt);
     } else {
@@ -504,7 +506,7 @@ function endNext(run) {
   const E = run.end, tr = run.W.track, car = run.car, prevCountry = run.W.country;
   run.cpHit = false;
   E.base += (tr.finishI - tr.startI) * STEP / 7.5; E.legs++; E._gateDone = false;
-  const km = E.base / 1000, bonus = Math.round(clamp(38 - km * 1.55, 19, 38) * (PACE_PAR[PACE] || 1)); E.lastBonus = 0;
+  E.lastBonus = 0;
   const pre = E.next && E.next.st.id === 'end' + E.legs ? E.next : endBuild(E, E.legs, run); E.next = null; E.building = false;
   const st = pre.st, W2 = pre.W2; STAGE_BY_ID[st.id] = st; delete STAGE_BY_ID['end' + (E.legs - 2)];
   for (const m of W2.models) bakeModel(m, m.Nang);
@@ -549,20 +551,34 @@ function endNext(run) {
   if (wx.kind !== st.weather || wx.next) wx.next = st.weather;
   for (let cy = -2; cy <= 2; cy++) for (let cx = -2; cx <= 2; cx++) getChunk(W2, Math.floor(car.x / CS) + cx, Math.floor(car.y / CS) + cy, true);
   G.chunkBoost = 1.2;
-  if (hasUI) UI.endLeg(r2, bonus, st);
+  if (hasUI) UI.endLeg(r2, 0, st);
 }
 // roadside boards for the rivals' best distances, bonus gate line, dirt shortcuts (Fuga), and a glowing line across the road at your own record
-let _endFont = null;
+let _endFont = null, _dustSprites = null;
+function dustCloudSprite(surge) {
+  if (!_dustSprites) {
+    _dustSprites = ['176,128,80', '205,112,56'].map(rgb => {
+      const sz = 96, cv = makeCanvas(sz, sz), c = cv.getContext('2d'), r = sz / 2;
+      const g = c.createRadialGradient(r, r, 0, r, r, r);
+      g.addColorStop(0, 'rgba(' + rgb + ',1)'); g.addColorStop(1, 'rgba(' + rgb + ',0)');
+      c.fillStyle = g; c.fillRect(0, 0, sz, sz);
+      return cv;
+    });
+  }
+  return _dustSprites[surge ? 1 : 0];
+}
 function drawEndMarks(ctx, world, run) {
   const E = run.end, tr = world.track, legLen = (tr.finishI - tr.startI) * STEP / 7.5, pt = LANG === 'pt';
   if (!_endFont) _endFont = (typeof getComputedStyle === 'function' && document.body ? getComputedStyle(document.body).fontFamily : '') || 'sans-serif';
   const at = (m) => tr.startI + (m - E.base) * 7.5 / STEP, P = {}, Q = {};
   if (!E.fuga) {
     const fd = at(E.dust); // the dust storm
-    if (fd > run.car.fi - 140 && fd > 1) { ctx.save(); const t = performance.now() / 600, surge = E.surgeT > 0;
-      const rgb = surge ? '205,112,56' : '176,128,80';
-      for (let j = 0; j < 8; j++) for (let k = -3; k <= 3; k++) { const fi = Math.max(0, fd - j * 5), w = tr.w[Math.min(tr.n - 1, fi | 0)] * 1.7; trackPoint(tr, fi, k / 3 * w + Math.sin(t + j * 1.7 + k) * 8, P);
-        const x = scrX(P.x, P.y), y = scrY(P.x, P.y), r = (surge ? 40 : 34) + 10 * Math.sin(t * 1.3 + j + k * 2), g = ctx.createRadialGradient(x, y, 0, x, y, r); g.addColorStop(0, 'rgba(' + rgb + ',' + (j ? 0.56 : 0.36) + ')'); g.addColorStop(1, 'rgba(' + rgb + ',0)'); ctx.fillStyle = g; ctx.fillRect(x - r, y - r, r * 2, r * 2); }
+    if (fd > run.car.fi - 140 && fd > 1) { ctx.save(); const t = performance.now() / 600, surge = E.surgeT > 0, sp = dustCloudSprite(surge);
+      for (let j = 0; j < 8; j++) {
+        ctx.globalAlpha = j ? 0.56 : 0.36;
+        for (let k = -3; k <= 3; k++) { const fi = Math.max(0, fd - j * 5), w = tr.w[Math.min(tr.n - 1, fi | 0)] * 1.7; trackPoint(tr, fi, k / 3 * w + Math.sin(t + j * 1.7 + k) * 8, P);
+          const x = scrX(P.x, P.y), y = scrY(P.x, P.y), r = (surge ? 40 : 34) + 10 * Math.sin(t * 1.3 + j + k * 2); ctx.drawImage(sp, x - r, y - r, r * 2, r * 2); }
+      }
       ctx.restore(); }
   }
   // dirt shortcut alongside the road in Modo Fuga

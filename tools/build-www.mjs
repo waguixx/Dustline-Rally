@@ -1,5 +1,5 @@
 // Copia os arquivos do jogo para www/, a pasta que o Capacitor empacota no app Android.
-import { cpSync, existsSync, mkdirSync, readFileSync, rmSync } from 'node:fs';
+import { cpSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { basename, dirname, join } from 'node:path';
 
@@ -14,10 +14,16 @@ if (existsSync(uiPath) && /\bTEST_ALL_CARS\s*=\s*true\b/.test(readFileSync(uiPat
 }
 rmSync(out, { recursive: true, force: true });
 mkdirSync(out);
-const filter = (src) => !basename(src).startsWith('.');
+const EXCLUDE = new Set(['99_gallery.js', '95_cover.js', 'cover.jpg']);
+const filter = (src) => { const b = basename(src); return !b.startsWith('.') && !EXCLUDE.has(b); };
 for (const item of ['index.html', 'css', 'js', 'fonts', 'assets']) {
   const src = join(root, item);
   if (!existsSync(src)) { console.warn(`Skipping missing path: ${item}`); continue; }
   cpSync(src, join(out, item), { recursive: true, filter });
+}
+const outHtml = join(out, 'index.html');
+if (existsSync(outHtml)) {
+  const html = readFileSync(outHtml, 'utf8').replace(/\s*<script src="js\/(95_cover|99_gallery)\.js"><\/script>/g, '');
+  writeFileSync(outHtml, html, 'utf8');
 }
 console.log('Jogo copiado para www/');
