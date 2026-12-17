@@ -313,6 +313,22 @@ const Audio2 = (() => {
       k++;
     }
   };
+  let lastEdgeTick = 0;
+  A.combo = (n) => {
+    if (!ready || !(n > 1)) return;
+    const notes = [0, 2, 4, 7, 9, 12, 14], st = notes[Math.min(notes.length - 1, (n | 0) - 2)];
+    const f = 392 * Math.pow(2, st / 12), t = ac.currentTime;
+    tone(f, t, 0.09, 'triangle', 0.14, f * 1.03);
+    if (n >= 5) tone(f * 1.5, t + 0.04, 0.11, 'sine', 0.1, f * 1.54);
+  };
+  A.edgeTick = (em) => {
+    if (!ready || em < 4) return;
+    const now = performance.now();
+    if (now - lastEdgeTick < 420) return;
+    lastEdgeTick = now;
+    const f = em >= 5 ? 980 : 780;
+    tone(f, ac.currentTime, 0.045, 'triangle', 0.09, f * 1.12);
+  };
   return A;
 })();
 

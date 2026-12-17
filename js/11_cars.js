@@ -129,7 +129,7 @@ function buildCarVox(sp, pt, o) {
     v.box(wx, y, 1, wx + 5, y + 1, h, TY);
     v.box(wx + 1, y, h, wx + 4, y + 1, h + 1, TY);
     v.set(wx + 2, y, 1 + (lift ? 1 : 0), RIM);
-    if (o.rim === 1 || o.rim === 2) v.set(wx + 2, y, lift ? 1 : 2, RIM);
+    if (o.rim === 1 || o.rim === 2 || o.rim === 4) v.set(wx + 2, y, lift ? 1 : 2, RIM);
     if (o.rim === 3) { v.set(wx, y, 0, TY); v.set(wx + 4, y, 0, TY); }
     const yi = y === 0 ? 1 : W - 2;
     v.box(wx + 1, yi, 0, wx + 4, yi + 1, 1, TY);
@@ -213,6 +213,7 @@ function buildBeetleVox(sp, pt, o) {
   for (const wx of [sp.wr, sp.wf]) for (const y of [0, W - 1]) {
     v.box(wx + 1, y, 0, wx + 4, y + 1, 1, TY); v.box(wx, y, 1, wx + 5, y + 1, 2, TY); v.box(wx + 1, y, 2, wx + 4, y + 1, 3, TY);
     v.set(wx + 2, y, 1, RIM);
+    if (o.rim === 1 || o.rim === 2 || o.rim === 4) v.set(wx + 2, y, 2, RIM);
     if (o.rim === 3) { v.set(wx, y, 0, TY); v.set(wx + 4, y, 0, TY); }
   }
   // glass: side windows with a pillar, windscreen and rear window

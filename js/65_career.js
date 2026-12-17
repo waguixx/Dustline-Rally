@@ -9,7 +9,8 @@ function defaultSave() {
   return {
     v: 1, credits: 0, owned: { besouro: 1 }, car: 'besouro', up: {}, paint: {}, best: {}, paidMedal: {}, paidRally: {}, seen: {}, scoreV: 3, brRally: 1, open: 0,
     cust: {}, custOwn: {}, free: { flags: {} }, inf: { best: 0, byCar: {}, hist: [] }, fuga: { best: 0, bestEvaded: 0, byCar: {}, hist: [] },
-    set: { lang: null, vol: 0.8, music: 1, notes: 1, cam: 'chase', camV: 3, auto: null, vib: 1, gfx: 1, mph: 0, ghost: 1, steer: 'buttons', assist: 1 },
+    dailyRun: { lastDay: '', day: '', bestT: 0, medal: 0, paid: 0, streak: 0, bestStreak: 0, car: '', par: 0 },
+    set: { lang: null, vol: 0.8, music: 1, notes: 1, cam: 'chase', camV: 3, auto: null, vib: 1, gfx: 1, mph: 0, ghost: 'medal', steer: 'buttons', assist: 1 },
     stats: { runs: 0, dist: 0, air: 0, hits: 0, time: 0 }, stamp: 0,
   };
 }
@@ -66,6 +67,13 @@ const Save = {
     d.fuga.bestEvaded = Math.max(0, Math.floor(num(d.fuga.bestEvaded, 0)));
     if (!isObj(d.fuga.byCar)) d.fuga.byCar = {};
     if (!Array.isArray(d.fuga.hist)) d.fuga.hist = [];
+    if (!isObj(d.dailyRun)) d.dailyRun = { lastDay: '', day: '', bestT: 0, medal: 0, paid: 0, streak: 0, bestStreak: 0, car: '', par: 0 };
+    d.dailyRun.streak = Math.max(0, Math.floor(num(d.dailyRun.streak, 0)));
+    d.dailyRun.bestStreak = Math.max(d.dailyRun.streak, Math.floor(num(d.dailyRun.bestStreak, 0)));
+    d.dailyRun.bestT = Math.max(0, num(d.dailyRun.bestT, 0));
+    d.dailyRun.medal = Math.max(0, Math.floor(num(d.dailyRun.medal, 0)));
+    d.dailyRun.paid = Math.max(0, Math.floor(num(d.dailyRun.paid, 0)));
+    d.dailyRun.par = Math.max(0, num(d.dailyRun.par, 0));
     d.credits = Math.max(0, num(d.credits, 0));
     d.open = Math.max(0, Math.floor(num(d.open, 0)));
     d.stamp = Math.max(0, num(d.stamp, 0));
@@ -154,7 +162,7 @@ function custVox(v, sp, pt, cu) {
   if (cu.sticker === 2) v.paint((x, y, z, c, t) => { if (!t || z !== top || Math.abs(x - rcx) > 3.5 || Math.abs(y - cy) > 2.6) return null; const d = Math.abs(x - rcx) / 3.5 + Math.abs(y - cy) / 2.6; return Math.hypot(x - rcx, y - cy) < 1.2 ? 0x2a4fa0 : d < 0.95 ? 0xf2d230 : 0x1f9a4a; });
   if (cu.sticker === 3) v.paint((x, y, z, c, t) => { if (!t || c !== B || z === top) return null; if (x < L * 0.62) return null; const f = (L - x) / (L * 0.38); const e = Math.abs(y - cy) / (W / 2); if (e > 0.25 + 0.55 * f + 0.12 * Math.sin(x * 2.1)) return null; return f > 0.55 ? 0xffd23a : f > 0.25 ? 0xff8a1e : 0xd8321e; });
   // prestige: Brazil champion, green-yellow-green racing stripes over the whole top with a blue roof disc
-  if (cu.sticker === 4) v.paint((x, y, z, c, t) => { if (!t || c !== B) return null; if (z === top && Math.hypot(x - rcx, y - cy) < 1.6) return 0x2a4fa0; const d = Math.abs(y - cy); return d < 0.8 ? 0xf2d230 : d < 2.0 ? 0x1f9a4a : null; });
+  if (cu.sticker === 4) v.paint((x, y, z, c, t) => { if (!t || (c !== B && c !== pt.acc)) return null; if (z === top && Math.hypot(x - rcx, y - cy) < 1.6) return 0x2a4fa0; const d = Math.abs(y - cy); return d < 0.8 ? 0xf2d230 : d < 2.0 ? 0x1f9a4a : null; });
   // prestige: outlaw gold five-point star on the roof
   if (cu.sticker === 5) v.paint((x, y, z, c, t) => { if (!t || z !== top) return null; const dx = x - rcx, dy = y - cy, r = Math.hypot(dx, dy); if (r > 3.4) return null; const a = Math.atan2(dy, dx), sr = 1.4 + 1.9 * Math.pow(Math.abs(Math.cos(a * 2.5)), 3); return r < sr ? (r < 1 ? 0xfff2a0 : 0xffc21e) : (r < 3.4 ? 0x15171c : null); });
   if (cu.food && sp.id === 'kombosa') {
@@ -260,4 +268,120 @@ function bankRun(run) {
   out.board = stageBoard(stage, t);
   out.stagePos = out.board.find(r => r.you).pos;
   return out;
+}
+
+// ---------- Daily Challenge (100% offline, deterministic, test-drive + streak) ----------
+const DAILY_MEDAL_PAY = [0, 200, 600, 1300]; // Bronze +200, Silver +400, Gold +700 (differential)
+let _dailyCache = null;
+function dailyDateLabel(d) {
+  d = d || new Date();
+  const dd = String(d.getDate()).padStart(2, '0'), mm = String(d.getMonth() + 1).padStart(2, '0');
+  return dd + '/' + mm;
+}
+function dailyPrevDayKey(d) {
+  const p = d ? new Date(d.getTime()) : new Date();
+  p.setDate(p.getDate() - 1);
+  return p.getFullYear() + '-' + (p.getMonth() + 1) + '-' + p.getDate();
+}
+function dailySeedOf(dk) {
+  let h = 2166136261 >>> 0;
+  for (let i = 0; i < dk.length; i++) { h ^= dk.charCodeAt(i); h = Math.imul(h, 16777619) >>> 0; }
+  return h || 1337;
+}
+function dailyBuildScript(rng, c) {
+  // generates a validated procedural ~45-65s rally track with bounded heading so it never self-intersects
+  const pick = (a) => a[(rng() * a.length) | 0];
+  for (let attempt = 0; attempt < 10; attempt++) {
+    const segs = ['s110'];
+    let hd = 0; // cumulative heading in degrees, kept within [-105, 105]
+    const nSegs = 13 + ((rng() * 5) | 0);
+    for (let k = 0; k < nSegs; k++) {
+      const wantDir = hd > 42 ? -1 : hd < -42 ? 1 : (rng() < 0.5 ? -1 : 1);
+      const kind = rng();
+      let deg, rad;
+      if (kind < 0.22) { deg = 95 + ((rng() * 35) | 0); rad = 60 + ((rng() * 25) | 0); } // tight corner / hairpin
+      else if (kind < 0.62) { deg = 50 + ((rng() * 45) | 0); rad = 115 + ((rng() * 55) | 0); } // medium bend
+      else { deg = 28 + ((rng() * 32) | 0); rad = 190 + ((rng() * 80) | 0); } // fast sweeper
+      if (Math.abs(hd + wantDir * deg) > 110) deg = Math.max(25, Math.min(deg, 105 - Math.abs(hd)));
+      hd += wantDir * deg;
+      segs.push((wantDir < 0 ? 'l' : 'r') + deg + ',' + rad);
+      const stLen = 55 + ((rng() * 95) | 0);
+      segs.push('s' + stLen);
+      if (k === 5 && rng() < 0.65) segs.push('j');
+      if (k === 8 && c.surfs && c.surfs.length > 1 && rng() < 0.5) segs.push('t' + pick(c.surfs));
+    }
+    segs.push('s110');
+    const script = segs.join(' ');
+    const tr = buildTrack(script, c.surf, c.width);
+    let minC = 1e9;
+    for (let i = 0; i < tr.n; i += 3) for (let j = i + 36; j < tr.n; j += 3) {
+      const cl = Math.hypot(tr.x[i] - tr.x[j], tr.y[i] - tr.y[j]) - (tr.w[i] + tr.w[j]);
+      if (cl < minC) minC = cl;
+    }
+    if (minC > 28) return script;
+  }
+  return 's120 r55,140 s80 l70,115 s90 r95,85 s70 l50,160 s85 j s75 r65,120 s80 l85,95 s90 r45,170 s120';
+}
+function dailyStage(dk) {
+  dk = dk || (typeof dayKey === 'function' ? dayKey() : '2026-1-1');
+  if (_dailyCache && _dailyCache.day === dk) return _dailyCache.stage;
+  const rng = mulberry32(dailySeedOf(dk));
+  const ci = (rng() * COUNTRIES.length) | 0, c = COUNTRIES[ci];
+  const car = CARS[(rng() * CARS.length) | 0];
+  const ref = c.stages[(rng() * c.stages.length) | 0] || c.stages[0];
+  const script = dailyBuildScript(rng, c);
+  const id = 'daily_' + dk.replace(/[^0-9]/g, '');
+  const st = {
+    id, daily: true, day: dk, dateLbl: dailyDateLabel(),
+    name: (LANG === 'pt' ? 'Desafio · ' : 'Daily · ') + c.name,
+    tod: ref.tod || 'day', weather: ref.weather || 'clear',
+    blurb: (LANG === 'pt' ? 'Pista exclusiva de hoje em ' + c.name + ' com ' + car.name + ' (test-drive).' : 'Today\'s track in ' + c.name + ' driving ' + car.name + ' (test-drive).'),
+    country: c, ci, si: 0, script, dailyCar: car.id,
+  };
+  STAGE_BY_ID[id] = st;
+  const dr = typeof Save !== 'undefined' && Save.d && Save.d.dailyRun;
+  let par = (dr && dr.day === dk && dr.par > 0) ? dr.par : 0;
+  if (!par && typeof botTime === 'function') {
+    const bt = botTime(st, car.id, 0.94);
+    par = Math.max(25, Math.round(bt.t * 10) / 10);
+    if (dr && dr.day === dk) { dr.par = par; Save.store(); }
+  }
+  PARS[id] = par || 55;
+  _dailyCache = { day: dk, stage: st };
+  return st;
+}
+function dailyBank(run) {
+  const d = Save.d, st = run.W.stage, dk = st.day || dayKey(), prevDk = dailyPrevDayKey();
+  const dr = d.dailyRun = d.dailyRun || { lastDay: '', day: '', bestT: 0, medal: 0, paid: 0, streak: 0, bestStreak: 0, car: '', par: 0 };
+  if (dr.day !== dk) { dr.day = dk; dr.bestT = 0; dr.medal = 0; dr.paid = 0; dr.car = st.dailyCar; dr.par = PARS[st.id] || 55; }
+  const t = run.finishT, prev = dr.bestT > 0 ? dr.bestT : null;
+  const mt = medalTimes(st);
+  const medal = t <= mt[2] ? 3 : t <= mt[1] ? 2 : t <= mt[0] ? 1 : 0;
+  const newBest = prev == null || t < prev;
+  const pay = []; let credits = 0;
+  const add = (label, n) => { if (n > 0) { pay.push([label, n]); credits += n; } };
+  const firstToday = dr.lastDay !== dk;
+  if (firstToday) {
+    dr.streak = (dr.lastDay === prevDk) ? (dr.streak || 0) + 1 : 1;
+    dr.bestStreak = Math.max(dr.bestStreak || 0, dr.streak);
+    dr.lastDay = dk;
+    add(LANG === 'pt' ? 'Desafio concluído' : 'Daily finished', 250);
+  }
+  if (medal > (dr.paid || 0)) {
+    const diff = DAILY_MEDAL_PAY[medal] - DAILY_MEDAL_PAY[dr.paid || 0];
+    add(MEDAL_NAMES[medal] + ' medal', diff);
+    dr.paid = medal;
+  }
+  if (newBest) dr.bestT = t;
+  if (medal > dr.medal) dr.medal = medal;
+  d.credits += credits;
+  d.stats.runs++; d.stats.dist += run.W.track.length / 7.5 / 1000; d.stats.air += run.airT; d.stats.hits += run.hits; d.stats.time += t;
+  dailyHit('stage'); if (medal === 3) dailyHit('medal');
+  if (typeof achCheck === 'function') achCheck(false);
+  Save.store();
+  return {
+    daily: true, dateLbl: st.dateLbl || dailyDateLabel(), t, prev, newBest, medal,
+    car: st.dailyCar, countryId: st.country.id, streak: dr.streak, bestStreak: dr.bestStreak,
+    pay, credits, stagePos: 0, board: [],
+  };
 }

@@ -306,19 +306,6 @@ function renderFrame(G, dt) {
     ch.used = V.frame;
     ctx.drawImage(ch.cv, ch.x0, ch.y0);
   }
-  if (world.puddles && world.puddles.length) {
-    const night = world.stage.tod === 'night', dusk = world.stage.tod === 'sunset';
-    const baseCol = night ? 'rgba(18,30,48,0.62)' : dusk ? 'rgba(54,48,66,0.52)' : 'rgba(34,54,78,0.48)';
-    const rimCol = night ? 'rgba(110,150,210,0.28)' : dusk ? 'rgba(255,196,136,0.34)' : 'rgba(188,220,248,0.36)';
-    for (let i = 0; i < world.puddles.length; i++) {
-      const p = world.puddles[i], sx = scrX(p.x, p.y), sy = scrY(p.x, p.y);
-      if (sx < -40 || sx > W + 40 || sy < -40 || sy > H + 40) continue;
-      ctx.save(); ctx.translate(p.x, p.y); ctx.rotate(p.a);
-      ctx.fillStyle = baseCol; ctx.beginPath(); ctx.ellipse(0, 0, p.rx, p.ry, 0, 0, TAU); ctx.fill();
-      ctx.fillStyle = rimCol; ctx.beginPath(); ctx.ellipse(-p.rx * 0.14, -p.ry * 0.18, p.rx * 0.58, p.ry * 0.34, 0, 0, TAU); ctx.fill();
-      ctx.restore();
-    }
-  }
   ctx.setTransform(1, 0, 0, 1, 0, 0);
   if ((V.frame & 127) === 0) trimChunks(world, V.frame, 260);
   if (G.cue && run && !G.attract && G.cue.i > run.car.fi + 4) drawCue(ctx, world, G.cue, run.car);
@@ -464,16 +451,20 @@ function renderFrame(G, dt) {
     const bx = csx - Math.cos(car.a + cam.phi) * 13, by = csy - car.z - Math.sin(car.a + cam.phi) * 13 * SQ - 4, px = -Math.sin(car.a + cam.phi) * 5, py = Math.cos(car.a + cam.phi) * 5 * SQ;
     ctx.save(); ctx.globalCompositeOperation = 'lighter'; ctx.fillStyle = 'rgba(255,40,20,0.45)'; ctx.beginPath(); ctx.arc(bx, by, 12, 0, TAU); ctx.fill();
     ctx.fillStyle = '#ff3a24'; for (const e of [-1, 1]) { ctx.beginPath(); ctx.arc(bx + px * e, by + py * e, 3, 0, TAU); ctx.fill(); } ctx.restore(); }
-  if (run.state === 'done' && !run.wrecked && !run.end && !G.attract && !world.free && V.cv) {
-    const z = 1 + 0.18 * smooth(clamp((run.doneT || 0) / 1.2, 0, 1));
-    if (z > 1.002) {
-      const bw = V.cv.width, bh = V.cv.height, sx = bw / W, sy = bh / H;
-      const fx = clamp(csx, W / (2 * z), W - W / (2 * z)), fy = clamp(csy - car.z, H / (2 * z), H - H / (2 * z));
-      const sw = bw / z, sh = bh / z;
-      ctx.save(); ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.imageSmoothingEnabled = false;
-      ctx.drawImage(V.cv, fx * sx - sw / 2, fy * sy - sh / 2, sw, sh, 0, 0, bw, bh);
-      ctx.restore();
+  if (V.flashes && V.flashes.length) {
+    ctx.save(); ctx.globalCompositeOperation = 'lighter';
+    for (let i = V.flashes.length - 1; i >= 0; i--) {
+      const f = V.flashes[i];
+      if (!frozen) f.t -= dt;
+      if (f.t <= 0) { V.flashes.splice(i, 1); continue; }
+      if (f.t > f.dur) continue;
+      const al = clamp(f.t / f.dur, 0, 1), fx = scrX(f.x, f.y), fy = scrY(f.x, f.y) - 8;
+      ctx.fillStyle = 'rgba(255,255,240,' + (0.85 * al).toFixed(2) + ')';
+      ctx.beginPath(); ctx.arc(fx, fy, 4 + 12 * (1 - al), 0, TAU); ctx.fill();
+      ctx.fillStyle = 'rgba(255,255,255,' + al.toFixed(2) + ')';
+      ctx.fillRect((fx - 1) | 0, (fy - 8) | 0, 2, 16); ctx.fillRect((fx - 8) | 0, (fy - 1) | 0, 16, 2);
     }
+    ctx.restore();
   }
   drawWeather(ctx, frozen ? 0 : dt, G.time, car);
   // v11: thin speed lines at the sides of the screen, only through the 0.4 s PERFECT boost
@@ -523,6 +514,27 @@ function backfire(car, big) {
   spawnP(0, ex - ca * 3, ey - sa * 3, 3, car.vx * 0.3 - ca * 20, car.vy * 0.3 - sa * 20, 8, 0.35, 2, 6, '#5a5a60');
   if (typeof G !== 'undefined' && !G.attract && Audio2.backfire) Audio2.backfire(big);
 }
+function finishCelebration(run) {
+  if (!run || !run.W || !run.W.track) return;
+  const tr = run.W.track, fi = tr.finishI, P = {};
+  trackPoint(tr, fi, 0, P);
+  const hw = tr.w[clamp(fi | 0, 0, tr.n - 1)] || 24, nx = -Math.sin(P.a), ny = Math.cos(P.a);
+  const cid = (run.W.country && run.W.country.id) || 'br', fl = typeof FLAGS !== 'undefined' && FLAGS[cid];
+  const cols = fl ? fl[0].concat(fl[2] != null ? [fl[2]] : []).map(cssCol) : ['#ff5a1f', '#ffd23f', '#ffffff'];
+  for (const side of [-1, 1]) {
+    const bx = P.x + nx * side * (hw + 6), by = P.y + ny * side * (hw + 6);
+    for (let k = 0; k < 18; k++) {
+      const a = Math.random() * TAU, s = 35 + Math.random() * 115;
+      spawnP(1, bx, by, 10 + Math.random() * 8, Math.cos(a) * s - nx * side * 40, Math.sin(a) * s - ny * side * 40, 80 + Math.random() * 110, 0.9 + Math.random() * 0.7, 2, 0, cols[k % cols.length]);
+    }
+  }
+  V.flashes = V.flashes || [];
+  for (let k = 0; k < 4; k++) {
+    const side = (k & 1) ? 1 : -1, off = hw + 14 + Math.random() * 22, along = (Math.random() - 0.5) * 44;
+    const Q = {}; trackPoint(tr, clamp(fi + along / STEP, 0, tr.n - 1), side * off, Q);
+    V.flashes.push({ x: Q.x, y: Q.y, dur: 0.16, t: 0.16 + k * 0.14 + Math.random() * 0.08 });
+  }
+}
 function carEffects(G, dt) {
   const run = G.run, car = run.car, world = G.W;
   if (car.air || car.sink > 0) return;
@@ -555,11 +567,6 @@ function carEffects(G, dt) {
   const su = SURFS[car.surf];
   const rx = car.x - ca * 11, ry = car.y - sa * 11;
   const sp = car.speed;
-  // differentiated mobile surface haptics: cobblestone rumble & kerb/shoulder bumps
-  if (!G.attract && typeof hasUI !== 'undefined' && hasUI && UI.haptic && run.state === 'run' && sp > 45) {
-    if (car.surf === SURF.cobble) UI.haptic([8, 42, 8], 260);
-    else if (car.shoulder) UI.haptic(10, 180);
-  }
   const wheelspin = car.thr > 0.5 && sp < 120 && run.state !== 'count';
   const sliding = car.slip > 26;
   const loose = su.dust;

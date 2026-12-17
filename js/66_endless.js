@@ -343,7 +343,7 @@ function fugaStep(run, dt, fx) {
     car.surf = SURF.dirt;
     if (!E.shortcut.used && car.fi > E.shortcut.fi0 + 5) {
       E.shortcut.used = true;
-      E.lostT = 4.5;
+      E.lostT = 6.0;
       if (fx && fx.msg) fx.msg(pt ? 'Atalho! Viaturas perderam o rastro!' : 'Shortcut! Police lost your trail!');
       if (typeof Audio2 !== 'undefined' && Audio2.chime) Audio2.chime();
     }
@@ -352,15 +352,15 @@ function fugaStep(run, dt, fx) {
   if (wanted >= 4 && !(E.rbCd > 0) && E.cops.length <= target - 2 && car.fi + 115 < tr.finishI) {
     const idx = E.cops.length + (E.evaded || 0);
     fugaSpawnRoadblock(E, run, idx);
-    E.rbCd = 16; E.spawnCd = 2.4;
+    E.rbCd = 22; E.spawnCd = 3.2;
     if (fx && fx.msg) fx.msg(pt ? 'Bloqueio policial à frente!' : 'Police roadblock ahead!');
   }
   // spawn police up to target count (1 at start, +1 every 500 m, max 8)
-  if (E.cops.length < target && E.spawnCd <= 0 && run.t > 0.4) {
+  if (E.cops.length < target && E.spawnCd <= 0 && run.t > 0.6) {
     const first = E.cops.length === 0 && (E.evaded || 0) === 0;
     const idx = E.cops.length + (E.evaded || 0);
     E.cops.push(fugaSpawnCop(E, run, idx, !first && wanted >= 2 && idx % 3 === 2 && car.fi + 110 < tr.finishI));
-    E.spawnCd = 1.6;
+    E.spawnCd = 2.6;
     if (!first && E.cops.length > (E.maxSeen || 1)) {
       E.maxSeen = E.cops.length;
       if (fx && fx.msg) fx.msg(pt ? 'Reforço policial! ' + E.cops.length + ' viaturas' : 'Police backup! ' + E.cops.length + ' cruisers');
@@ -401,7 +401,7 @@ function fugaStep(run, dt, fx) {
   } else {
     E.heli = null;
   }
-  const agg = clamp(0.45 + d / 3200, 0.45, 1.0);
+  const agg = clamp(0.28 + d / 4200, 0.28, 0.85);
   // cruisers run on the same clock as the player's car: stepCar slows its own dt by TEMPO, so match it here
   const top = fugaCopTop(car);
   const P = _fp, Q = _fq;
@@ -421,92 +421,88 @@ function fugaStep(run, dt, fx) {
       if (p.block && dfi < -3) {
         // roadblock: parked across the road ahead; it pulls out at the player only when he is close
         p.mode = 'block';
-        if (dfi > -14) { desSpd = top * 0.5; tA = Math.atan2(dy0, dx0); }
+        if (dfi > -12) { desSpd = top * 0.42; tA = Math.atan2(dy0, dx0); }
         else { desSpd = 0; tA = p.a; }
       } else if (E.lostT > 0) {
         // lost the trail (dirt shortcut): cruise and weave
         p.block = false; p.mode = 'lost';
-        desSpd = top * 0.62;
+        desSpd = top * 0.54;
         trackPoint(tr, clamp(p.fi + 10, 0, tr.n - 1.001), Math.sin(run.t * 3 + p.phase) * hwHere * 0.7, P);
         tA = Math.atan2(P.y - p.y, P.x - p.x);
-      } else if (dist0 < 85 && dfi > -10) {
-        // attack: aim at where the player will be, a little into his side, and hit him hard enough to push him off the road
+      } else if (dist0 < 78 && dfi > -10) {
+        // attack: aim alongside the player with a fair, readable nudge
         p.block = false; p.mode = 'ram';
-        const lead = clamp(dist0 / Math.max(80, p.speed), 0.05, 0.45);
+        const lead = clamp(dist0 / Math.max(80, p.speed), 0.05, 0.38);
         const ta = tr.a[clamp(Math.round(car.fi), 0, tr.n - 1)], nx = -Math.sin(ta), ny = Math.cos(ta);
-        // the side he is on, relative to the player across the road: push him the other way, towards the verge
         const s = (p.off || 0) < (car.d || 0) ? -1 : 1;
         let ax, ay;
-        if (dist0 < 34) { ax = car.x + car.vx * lead - nx * s * 3.5; ay = car.y + car.vy * lead - ny * s * 3.5; }
-        else { // still a few car lengths off: follow the road to him rather than cut through the trees
+        if (dist0 < 32) { ax = car.x + car.vx * lead - nx * s * 3.5; ay = car.y + car.vy * lead - ny * s * 3.5; }
+        else {
           const hw = tr.w[clamp(Math.round(car.fi), 0, tr.n - 1)];
           trackPoint(tr, clamp(Math.max(p.fi + 6, car.fi + car.speed * lead / 30), 0, tr.n - 1.001), clamp((car.d || 0) - s * 4, -(hw + 6), hw + 6), P);
           ax = P.x; ay = P.y;
         }
         tA = Math.atan2(ay - p.y, ax - p.x);
-        desSpd = Math.min(top * 1.3, Math.max(car.speed * (1.18 + agg * 0.12) + 30, top * 0.75));
+        desSpd = Math.min(top * 1.12, Math.max(car.speed * (1.06 + agg * 0.08) + 14, top * 0.68));
       } else {
-        // chase along the road, faster the further behind
+        // chase along the road, catching up moderately without rubber-banding unfairly
         p.block = false; p.mode = 'chase';
         const lookFi = clamp(p.fi + 9 + p.speed * 0.03, 0, tr.n - 1.001);
         const hw = tr.w[clamp(Math.round(lookFi), 0, tr.n - 1)];
         trackPoint(tr, lookFi, clamp((car.d || 0) * 0.8 + p.flank * 0.25, -(hw - 4), hw - 4), P);
         tA = Math.atan2(P.y - p.y, P.x - p.x);
-        desSpd = dfi > 0 ? top * (dfi > 14 ? 1.3 : 1.15 + agg * 0.1) : top * 0.7;
+        desSpd = dfi > 0 ? top * (dfi > 18 ? 1.12 : 1.0 + agg * 0.08) : top * 0.65;
       }
-      p.speed += clamp(desSpd - p.speed, -260 * dt, (170 + agg * 110) * dt);
-      const turnRate = (4.2 + agg * 2.4) * dt;
+      p.speed += clamp(desSpd - p.speed, -260 * dt, (135 + agg * 80) * dt);
+      const turnRate = (3.4 + agg * 1.8) * dt;
       p.a += clamp(angDiff(tA, p.a), -turnRate, turnRate);
       p.vx = Math.cos(p.a) * p.speed; p.vy = Math.sin(p.a) * p.speed;
       p.x += p.vx * dt; p.y += p.vy * dt;
       // obstacle collision: cruisers crash into roadside objects too (lure them into a tree!) and fall behind
       if (p.speed > 20 && fugaHitObstacle(W, p)) {
-        p.speed *= 0.2; p.stunT = 1.8;
+        p.speed *= 0.2; p.stunT = 2.1;
         if (typeof spawnP === 'function') for (let k = 0; k < 6; k++) spawnP(1, p.x, p.y, 4, (Math.random() - 0.5) * 90, (Math.random() - 0.5) * 90, 40, 0.35, 2, 0, '#ffd452');
       }
     }
     trackQueryLocal(tr, p.x, p.y, p.fi, 26, Q);
     if (Q.i >= 0) { p.fi = Q.fi; p.off = Q.d; }
-    // player vs cruiser: a real shove, with spin, that can throw him off the road or into a tree
+    // player vs cruiser: firm nudge without instantly spinning the player off the road
     const dx = car.x - p.x, dy = car.y - p.y, distP = Math.hypot(dx, dy);
     if (distP < minDist) minDist = distP;
-    if (distP < 46 && p.stunT <= 0.2) nearCops++;
+    if (distP < 38 && p.stunT <= 0.2) nearCops++;
     if (distP < 16.5 && distP > 0.01) {
       const nx = dx / distP, ny = dy / distP, pen = 16.5 - distP;
-      car.x += nx * pen * 0.6; car.y += ny * pen * 0.6;
-      p.x -= nx * pen * 0.4; p.y -= ny * pen * 0.4;
+      car.x += nx * pen * 0.55; car.y += ny * pen * 0.55;
+      p.x -= nx * pen * 0.45; p.y -= ny * pen * 0.45;
       const closing = (p.vx - car.vx) * nx + (p.vy - car.vy) * ny; // > 0: the cruiser drives into the player
       if (p.hitCd <= 0) {
-        p.hitCd = 0.35; E.rams = (E.rams || 0) + 1;
-        const kick = (55 + Math.max(0, closing) * 0.9) * (0.8 + agg * 0.45);
-        car.vx += nx * kick * 0.6; car.vy += ny * kick * 0.6;
-        // and sideways, away from the cruiser and towards the verge: that is what throws him into the trees
+        p.hitCd = 0.65; E.rams = (E.rams || 0) + 1;
+        const kick = (34 + Math.max(0, closing) * 0.55) * (0.72 + agg * 0.35);
+        car.vx += nx * kick * 0.48; car.vy += ny * kick * 0.48;
         const ra = tr.a[clamp(Math.round(car.fi), 0, tr.n - 1)], rnx = -Math.sin(ra), rny = Math.cos(ra);
         const sd = (car.d || 0) >= (p.off || 0) ? 1 : -1;
-        car.vx += rnx * sd * kick * 0.75; car.vy += rny * sd * kick * 0.75;
-        // tyres soak up a sideways kick at once, so the shove itself carries the car across for a moment (see the top of fugaStep)
-        const sh = kick * 0.55; car._shx = (car._shx || 0) + rnx * sd * sh; car._shy = (car._shy || 0) + rny * sd * sh;
+        car.vx += rnx * sd * kick * 0.42; car.vy += rny * sd * kick * 0.42;
+        const sh = kick * 0.30; car._shx = (car._shx || 0) + rnx * sd * sh; car._shy = (car._shy || 0) + rny * sd * sh;
         const ca = Math.cos(car.a), sa = Math.sin(car.a);
-        const along = -(nx * ca + ny * sa); // where on the car the hit lands: + front, - rear
+        const along = -(nx * ca + ny * sa);
         const cross = ca * ny - sa * nx;
-        car.w += clamp(-cross * Math.sign(along || 1) * kick * 0.035 + sd * kick * 0.014 * (along < 0 ? 1 : 0.4), -3.6, 3.6); // a hit on the rear quarter spins him (PIT)
-        p.speed *= 0.8; p.stunT = Math.max(p.stunT, 0.12);
-        if (typeof cam !== 'undefined') cam.shake = Math.min(1, cam.shake + 0.12 + kick / 500);
-        if (typeof Audio2 !== 'undefined' && Audio2.crash) Audio2.crash(clamp(0.3 + kick / 260, 0.3, 0.9));
+        car.w += clamp(-cross * Math.sign(along || 1) * kick * 0.02 + sd * kick * 0.008 * (along < 0 ? 1 : 0.4), -1.8, 1.8);
+        p.speed *= 0.72; p.stunT = Math.max(p.stunT, 0.35);
+        if (typeof cam !== 'undefined') cam.shake = Math.min(1, cam.shake + 0.1 + kick / 520);
+        if (typeof Audio2 !== 'undefined' && Audio2.crash) Audio2.crash(clamp(0.28 + kick / 280, 0.28, 0.85));
         if (typeof spawnP === 'function') for (let k = 0; k < 7; k++) spawnP(1, (car.x + p.x) * 0.5, (car.y + p.y) * 0.5, 4, (Math.random() - 0.5) * 100, (Math.random() - 0.5) * 100, 45, 0.3, 2, 0, k % 2 ? '#ffdf6b' : '#d8d8d8');
         if (fx && fx.ram) fx.ram(car, kick);
-        // ploughing straight into a cruiser (a roadblock, or head on) is a crash like any other
         const head = -((car.vx * nx + car.vy * ny));
-        if (head > 150 && fx && fx.crash) fx.crash(car, head, (car.x + p.x) * 0.5, (car.y + p.y) * 0.5, -1, false);
+        if (head > 170 && fx && fx.crash) fx.crash(car, head, (car.x + p.x) * 0.5, (car.y + p.y) * 0.5, -1, false);
       } else {
-        p.speed *= 0.9;
+        p.speed *= 0.88;
       }
     }
-    // fallen far behind -> evaded!
-    if (car.fi - p.fi > 210) {
+    // fallen behind -> evaded!
+    if (car.fi - p.fi > 165) {
       E.cops.splice(i, 1);
       E.evaded = (E.evaded || 0) + 1;
-      E.spawnCd = Math.max(E.spawnCd || 0, 2.2);
+      E.spawnCd = Math.max(E.spawnCd || 0, 3.6);
       if (typeof dailyHit === 'function') dailyHit('evade');
       if (fx && fx.msg) fx.msg(pt ? 'Viatura despistada!' : 'Cruiser evaded!');
       if (typeof Audio2 !== 'undefined' && Audio2.chime) Audio2.chime();
@@ -526,9 +522,9 @@ function fugaStep(run, dt, fx) {
     }
   }
   // busted check: surrounded or stopped near police for 3 s
-  const trapped = nearCops >= 1 && (car.speed < 48 || (nearCops >= 2 && car.speed < 96));
+  const trapped = nearCops >= 1 && (car.speed < 36 || (nearCops >= 2 && car.speed < 68));
   E.nearCops = nearCops;
-  E.bustT = trapped ? Math.min(3.0, (E.bustT || 0) + dt) : Math.max(0, (E.bustT || 0) - dt * 0.85);
+  E.bustT = trapped ? Math.min(3.0, (E.bustT || 0) + dt) : Math.max(0, (E.bustT || 0) - dt * 1.35);
   G.extra = E.cops;
   if (typeof Audio2 !== 'undefined' && Audio2.siren) Audio2.siren(run.state === 'run' && E.cops.length ? clamp(1 - minDist / 260, 0.12, 1) : 0, dt);
   if (typeof Audio2 !== 'undefined' && Audio2.chopper) Audio2.chopper(run.state === 'run' && E.heli ? clamp(1 - Math.hypot(E.heli.x - car.x, E.heli.y - car.y) / 220, 0.28, 1) : 0);
@@ -706,12 +702,29 @@ function drawEndMarks(ctx, world, run) {
   }
   if (E.fuga && E.heli) {
     const sx = scrX(E.heli.x, E.heli.y), sy = scrY(E.heli.x, E.heli.y);
-    const pulse = 1 + 0.06 * Math.sin(performance.now() / 160), r = 68 * pulse;
+    const now = performance.now(), pulse = 1 + 0.06 * Math.sin(now / 160), r = 68 * pulse;
     ctx.save();
     ctx.globalCompositeOperation = 'lighter';
     ctx.drawImage(heliSpotlightSprite(), sx - r, sy - r * SQ, r * 2, r * 2 * SQ);
     ctx.strokeStyle = 'rgba(255,250,220,0.36)'; ctx.lineWidth = 1.5;
     ctx.beginPath(); ctx.ellipse ? ctx.ellipse(sx, sy, r * 0.72, r * 0.72 * SQ, 0, 0, TAU) : ctx.arc(sx, sy, r * 0.65, 0, TAU); ctx.stroke();
+    ctx.restore();
+    // dark helicopter silhouette + fast-spinning rotor offset from the spotlight beam
+    const hx = sx + 44, hy = sy - 52, ha = run.car.a + cam.phi - 0.15, rot = now * 0.026;
+    ctx.save();
+    ctx.translate(hx, hy);
+    ctx.rotate(ha);
+    ctx.fillStyle = 'rgba(10,12,18,0.58)';
+    ctx.beginPath(); ctx.ellipse ? ctx.ellipse(0, 0, 14, 6, 0, 0, TAU) : ctx.arc(0, 0, 9, 0, TAU); ctx.fill();
+    ctx.fillRect(-26, -1.8, 16, 3.6); // tail boom
+    ctx.fillRect(-27, -6, 3, 12); // tail stabilizer
+    ctx.fillStyle = ((now / 180) | 0) & 1 ? 'rgba(255,50,50,0.85)' : 'rgba(50,130,255,0.85)';
+    ctx.fillRect(-2, -1.5, 4, 3); // strobe on belly
+    ctx.rotate(rot);
+    ctx.strokeStyle = 'rgba(18,22,30,0.55)'; ctx.lineWidth = 2.2;
+    ctx.beginPath(); ctx.moveTo(-26, 0); ctx.lineTo(26, 0); ctx.moveTo(0, -26); ctx.lineTo(0, 26); ctx.stroke();
+    ctx.strokeStyle = 'rgba(210,225,245,0.22)'; ctx.lineWidth = 1;
+    ctx.beginPath(); ctx.arc(0, 0, 25, 0, TAU); ctx.stroke();
     ctx.restore();
   }
   // dirt shortcut alongside the road in Modo Fuga

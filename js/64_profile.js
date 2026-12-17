@@ -16,6 +16,7 @@ const ACHS = [
   ['fuga5', 250, 'Fora da lei', 'Outlaw', 'Despiste 5 viaturas em uma fuga', 'Evade 5 cruisers in one chase', (d) => ((d.fuga || {}).bestEvaded || 0) >= 5],
   ['perf10', 200, 'Mestre do Drift', 'Drift Master', 'Acerte 10 saídas PERFECT', 'Land 10 PERFECT drift exits', (d) => ((d.stats || {}).perfects || 0) >= 10],
   ['rastro', 300, 'Rastro Concluído', 'Rastro Conquered', 'Complete a etapa bônus Serra do Rastro', 'Finish the Serra do Rastro bonus stage', (d) => !!(d.best && d.best.bra4)],
+  ['daily3', 300, 'Ritmo diário', 'Daily rhythm', '3 dias seguidos no Desafio do Dia', '3-day streak in the Daily Challenge', (d) => ((d.dailyRun || {}).bestStreak || 0) >= 3],
   ['champ', 600, 'Campeão', 'Champion', 'Vença o campeonato', 'Win the championship', () => { const sb = seasonBoard(); return sb.complete && sb.pos === 1; }],
 ];
 function achCheck(quiet) {
@@ -43,12 +44,20 @@ function fugaHtml(d, pt) { // Modo Fuga: best distance, cruisers evaded, best pe
   const hist = (F.hist || []).map((h, i) => '<div class="custrow"><b>' + (i + 1) + '. ' + km(h.m) + '</b><span>' + ((CAR_BY_ID[h.car] || {}).name || '') + (h.evaded ? ' · ' + h.evaded + (pt ? ' despistadas' : ' evaded') : '') + '</span></div>').join('');
   return '<h3 class="custh">' + (pt ? 'Modo Fuga' : 'Chase Mode') + '<small>' + (pt ? 'recorde ' : 'best ') + km(F.best) + ' · ' + ev + (pt ? ' despistadas' : ' evaded') + '</small></h3><div class="cust panel infp">' + cars + (hist ? '<p class="note" style="margin:8px 0 2px">' + (pt ? 'Melhores fugas' : 'Best chases') + '</p>' + hist : '') + '</div>';
 }
+function dailyRunHtml(d, pt) {
+  const dr = d.dailyRun; if (!dr || !(dr.bestStreak || dr.streak)) return '';
+  const today = typeof dayKey === 'function' ? dayKey() : '';
+  const cur = (dr.lastDay === today || (typeof dailyPrevDayKey === 'function' && dr.lastDay === dailyPrevDayKey())) ? (dr.streak || 0) : 0;
+  return '<h3 class="custh">' + (pt ? 'Desafio do Dia' : 'Daily Challenge') + '<small>' + (pt ? 'sequência ' : 'streak ') + cur + 'd</small></h3><div class="cust panel infp">' +
+    '<div class="custrow"><b>' + (pt ? 'Sequência atual' : 'Current streak') + '</b><span class="num">' + cur + (pt ? ' dias' : ' days') + '</span></div>' +
+    '<div class="custrow"><b>' + (pt ? 'Maior sequência' : 'Best streak') + '</b><span class="num">' + (dr.bestStreak || 0) + (pt ? ' dias' : ' days') + '</span></div></div>';
+}
 function profileHtml() {
   const d = Save.d, pt = LANG === 'pt', mc = medalCount(), fr = d.free || {}, n = ACHS.filter(a => (d.ach || {})[a[0]]).length;
   const box = (v, l) => '<div><b>' + v + '</b><span>' + l + '</span></div>';
   const mins = Math.round(d.stats.time / 60);
   return '<div class="pstats">' + box(d.stats.runs, pt ? 'Etapas corridas' : 'Stages driven') + box(d.stats.dist.toFixed(1).replace('.', pt ? ',' : '.') + ' km', pt ? 'Distância' : 'Distance') + box(mc.n + ' / ' + mc.g, pt ? 'Medalhas / ouros' : 'Medals / golds') + box(mins + ' min', pt ? 'Tempo de prova' : 'Time racing') +
     box(Math.round(d.stats.air) + ' s', pt ? 'No ar' : 'Airtime') + box(d.stats.hits, pt ? 'Batidas' : 'Knocks') + box(fr.rachaW || 0, pt ? 'Rachas ganhos' : 'Races won') + '</div>' +
-    infHtml(d, pt) + fugaHtml(d, pt) + '<h3 class="custh">' + (pt ? 'Conquistas' : 'Achievements') + '<small>' + n + '/' + ACHS.length + '</small></h3><div class="cust panel">' +
+    dailyRunHtml(d, pt) + infHtml(d, pt) + fugaHtml(d, pt) + '<h3 class="custh">' + (pt ? 'Conquistas' : 'Achievements') + '<small>' + n + '/' + ACHS.length + '</small></h3><div class="cust panel">' +
     ACHS.map(a => { const ok = (d.ach || {})[a[0]]; return '<div class="ach' + (ok ? ' ok' : '') + '"><i>' + (ok ? '★' : '?') + '</i><div><b>' + a[pt ? 2 : 3] + '</b><span>' + a[pt ? 4 : 5] + '</span></div><em>' + (ok ? (pt ? 'feito' : 'done') : '+' + a[1] + ' CR') + '</em></div>'; }).join('') + '</div>';
 }

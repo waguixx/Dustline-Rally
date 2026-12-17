@@ -244,7 +244,7 @@ function rachaGo(run) {
   FF.prevFi = rc.r0;
   document.getElementById('h-rbar').hidden = false;
 }
-function freeReset() { FF.W = null; FF.rc = null; FF.fails = 0; FF.gateCombo = 0; FF.gateComboT = 0; FF.gateCd = {}; FF.air = false; FF.pingT = 0; G.ghost = null; FF.traffic = null; G.extra = null; for (const id of ['h-racha', 'h-rbar']) { const e = document.getElementById(id); if (e) e.hidden = true; } for (const id of ['h-ff', 'h-fmsg']) { const e = document.getElementById(id); if (e) { e.innerHTML = ''; e.classList.remove('on'); } } }
+function freeReset() { FF.W = null; FF.rc = null; FF.fails = 0; FF.gateCombo = 0; FF.gateComboT = 0; FF.gateCd = {}; FF.air = false; FF.pingT = 0; G.ghost = null; G.ghostBot = null; FF.traffic = null; G.extra = null; for (const id of ['h-racha', 'h-rbar']) { const e = document.getElementById(id); if (e) e.hidden = true; } for (const id of ['h-ff', 'h-fmsg']) { const e = document.getElementById(id); if (e) { e.innerHTML = ''; e.classList.remove('on'); } } }
 function stepGame(dt) {
   if (G.chunkBoost > 0) G.chunkBoost -= dt;
   if (G.run && G.run.end) { if (G.run.cpHit) endNext(G.run); else endPrebuild(G.run); if (G.run.end.tod) endTod(G.run.end, endDist(G.run) / 1000, dt); }
@@ -263,11 +263,17 @@ function stepGame(dt) {
     stepRun(run, inp, FX);
     if (G.ghostBot && run.state === 'run' && G.ghostBot.run.state === 'run') {
       const gb = G.ghostBot, gr = gb.run, gc = gr.car, tr = run.W.track;
-      if ((run.tick % 6) === 0 || gb.inp.steer == null) botDrive(gr, gb.skill, gb.inp);
       const expFi = lerp(tr.startI, tr.finishI, clamp(run.t / Math.max(1, gb.tgtT), 0, 1.05));
       const ahead = gc.fi - expFi;
-      if (ahead > 10) { gb.inp.thr *= clamp(1 - (ahead - 10) / 35, 0.25, 1); if (ahead > 38) gb.inp.brk = Math.max(gb.inp.brk || 0, 0.35); }
-      stepRun(gr, gb.inp, null);
+      // scale the ghost's internal clock smoothly so it tracks expFi and crosses finishI right on tgtT
+      const paceMul = clamp(1 - ahead * 0.032, 0.55, 1.85);
+      gb.acc = (gb.acc || 0) + DT * paceMul;
+      let steps = 0;
+      while (gb.acc >= DT && steps < 3 && gr.state === 'run') {
+        gb.acc -= DT; steps++;
+        if ((gr.tick % 6) === 0 || gb.inp.steer == null) botDrive(gr, gb.skill, gb.inp);
+        stepRun(gr, gb.inp, null);
+      }
       if (G.ghost) { G.ghost.x = gc.x; G.ghost.y = gc.y; G.ghost.a = gc.a; }
     }
     if (run.cpHit) break;

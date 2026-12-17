@@ -80,19 +80,9 @@ function stepCar(run, car, inp, dt, fx) {
   if (run.wet && S.surf === SURF.cobble) { lat *= 0.74; }
   car.water = S.water;
   if (S.water === 1) { drag += 1.1; }
-  car.puddle = false;
-  if (W.puddles && W.puddles.length && !car.air) {
-    for (let i = 0; i < W.puddles.length; i++) {
-      const p = W.puddles[i];
-      if (Math.abs(p.fi - car.fi) > 22) continue;
-      const dx = car.x - p.x, dy = car.y - p.y, ca0 = Math.cos(-p.a), sa0 = Math.sin(-p.a);
-      const lx = dx * ca0 - dy * sa0, ly = dx * sa0 + dy * ca0;
-      if ((lx * lx) / (p.rx * p.rx) + (ly * ly) / (p.ry * p.ry) <= 1.05) {
-        car.puddle = true; car._wetT = 1.6; lat *= 0.88; drag += 0.22; break;
-      }
-    }
-  }
-  if (!car.puddle && car._wetT > 0) car._wetT = Math.max(0, car._wetT - dt);
+  car.puddle = !!(car.on && !car.air && W.stage.weather === 'rain' && S.surf !== SURF.wood && S.surf !== SURF.water && typeof puddleAt === 'function' && puddleAt(W, car.x, car.y) > 0);
+  if (car.puddle) { car._wetT = 1.6; lat *= 0.88; drag += 0.22; }
+  else if (car._wetT > 0) car._wetT = Math.max(0, car._wetT - dt);
   { const pk = sp.id; // the cars' strong points
     if (pk === 'gaivota' && (S.surf === SURF.tarmac || S.surf === SURF.cobble)) { lat *= 1.07; trac *= 1.05; }
     else if (pk === 'sertanejo' && (S.surf === SURF.mud || S.surf === SURF.rough || S.water)) drag *= 0.5;
@@ -141,10 +131,12 @@ function stepCar(run, car, inp, dt, fx) {
     const overV = sDir && spd > 15 ? angDiff(Math.atan2(car.vy, car.vx), roadA) * sDir : overA;
     const over = Math.max(overA, overV);
     const hT = hRaw * clamp((0.25 - overV) / 0.45, 0, 1);
-    const lim = lerp(1.13, 1.83, hRaw); // ~65 deg normal corners, ~105 deg hairpins
+    const limV = lerp(1.22, 1.88, hRaw); // ~70 deg normal corners, ~108 deg hairpins
+    const limA = limV + Math.abs(beta) * 0.5;
+    const overExcess = Math.max(overV - limV, overA - limA);
     if (!sDir || (car._overLock && car._overLock !== sDir)) car._overLock = 0;
-    else if ((!W.free || car.on) && over >= lim) car._overLock = sDir;
-    const noDonut = (sDir && (!W.free || car.on)) ? (car._overLock === sDir ? 0 : clamp((lim - over) / 0.35, 0, 1)) : 1;
+    else if ((!W.free || car.on) && overExcess >= 0) car._overLock = sDir;
+    const noDonut = (sDir && (!W.free || car.on)) ? (car._overLock === sDir ? 0 : clamp(-overExcess / 0.35, 0, 1)) : 1;
     car.hairT = hT;
     // drive along the path: a slide does not take the push away
     if (car.thr > 0 && run.state !== 'count') {
@@ -236,7 +228,7 @@ function stepCar(run, car, inp, dt, fx) {
   const tgt = car.air ? 1 : (run.state === 'count' ? car.thr * 0.8 : 0.28 + inG * 0.72);
   car.rpm += (tgt - car.rpm) * Math.min(1, 9 * dt);
   car.hitT = Math.max(0, car.hitT - dt); car._contact = Math.max(0, (car._contact || 0) - dt);
-  if (!car.air || car.z < 12) collideCar(run, car, fx);
+  if (!run.isGhost && (!car.air || car.z < 12)) collideCar(run, car, fx);
 }
 
 const _carC = [-8, 0, 8];
