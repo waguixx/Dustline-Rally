@@ -199,9 +199,11 @@ function rachaStep(run, dt, pf, fi, fs) {
 const TRAFFIC = [['besouro', 400], ['kombosa', 1050], ['quadrado', 1650], ['opalao', 820]];
 function trafficStep(run, dt) {
   const W = run.W, car = run.car;
-  if (!FF.traffic) { FF.traffic = TRAFFIC.map(([id, fi], k) => { const sp = CAR_BY_ID[id], r = makeRun(W, id, (k * 3 + 1) % sp.paints.length, 'free', { stock: true }); r.car.model = carModel(id, (k * 3 + 1) % sp.paints.length); placeCar(W, r.car, Math.min(fi, W.track.finishI - 20)); return { r, inp: {}, cap: 95 + k * 12 }; }); G.extra = FF.traffic.map(t => ({ x: t.r.car.x, y: t.r.car.y, a: t.r.car.a, model: t.r.car.model })); }
+  if (!FF.traffic) { FF.traffic = TRAFFIC.map(([id, fi], k) => { const sp = CAR_BY_ID[id], r = makeRun(W, id, (k * 3 + 1) % sp.paints.length, 'free', { stock: true }); r.car.model = carModel(id, (k * 3 + 1) % sp.paints.length); if (typeof bakeModel === 'function') bakeModel(r.car.model, 48); placeCar(W, r.car, Math.min(fi, W.track.finishI - 20)); return { r, inp: {}, cap: 95 + k * 12 }; }); G.extra = FF.traffic.map(t => ({ x: t.r.car.x, y: t.r.car.y, a: t.r.car.a, model: t.r.car.model })); }
   FF.traffic.forEach((t, k) => {
-    const c = t.r.car; botDrive(t.r, 0.55, t.inp); if (c.speed > t.cap) { t.inp.thr = 0; t.inp.brk = c.speed > t.cap + 25 ? 0.4 : 0; }
+    const c = t.r.car;
+    if (((run.tick + k) % 6) === 0 || t.inp.steer == null) botDrive(t.r, 0.55, t.inp);
+    if (c.speed > t.cap) { t.inp.thr = 0; t.inp.brk = c.speed > t.cap + 25 ? 0.4 : 0; }
     // give way: a car close ahead of it on the road makes it ease off
     const dx = car.x - c.x, dy = car.y - c.y, d = Math.hypot(dx, dy);
     if (d < 60 && (dx * Math.cos(c.a) + dy * Math.sin(c.a)) > 0) { t.inp.thr = 0; t.inp.brk = 0.5; }
@@ -259,6 +261,15 @@ function stepGame(dt) {
     if (FF.rc && FF.rc.st === 'count') { inp.thr = 0; inp.brk = 0; inp.steer = 0; inp.hb = false; }
     if (G.attract && run.state === 'count') run.count = Math.min(run.count, 0.5);
     stepRun(run, inp, FX);
+    if (G.ghostBot && run.state === 'run' && G.ghostBot.run.state === 'run') {
+      const gb = G.ghostBot, gr = gb.run, gc = gr.car, tr = run.W.track;
+      if ((run.tick % 6) === 0 || gb.inp.steer == null) botDrive(gr, gb.skill, gb.inp);
+      const expFi = lerp(tr.startI, tr.finishI, clamp(run.t / Math.max(1, gb.tgtT), 0, 1.05));
+      const ahead = gc.fi - expFi;
+      if (ahead > 10) { gb.inp.thr *= clamp(1 - (ahead - 10) / 35, 0.25, 1); if (ahead > 38) gb.inp.brk = Math.max(gb.inp.brk || 0, 0.35); }
+      stepRun(gr, gb.inp, null);
+      if (G.ghost) { G.ghost.x = gc.x; G.ghost.y = gc.y; G.ghost.a = gc.a; }
+    }
     if (run.cpHit) break;
     if (run.state === 'free' && !G.attract && hasUI) freeStep(run, DT);
     if (hasUI && !G.attract) { const dk = driftK(run.car); if (dk > 0.5 && !(run._dkOn)) { run._dkOn = 1; UI.haptic(16); } else if (dk < 0.25) run._dkOn = 0; }

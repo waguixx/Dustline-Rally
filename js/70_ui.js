@@ -84,17 +84,56 @@ const UI = (() => {
   const boardRows = (rows, timeFmt) => '<table class="board"><tbody>' + rows.map(r => '<tr class="' + (r.you ? 'you' : '') + '"><td>' + r.pos + '</td><td>' + (r.flag ? '<span class="fl">' + flagBand(r.flag) + '</span>' : '<span class="fl"><i style="background:#15171c"></i></span>') + esc(r.name) + '</td>' + timeFmt(r) + '</tr>').join('') + '</tbody></table>';
   const timeCells = (r) => '<td class="t">' + fmtTime(r.t) + '</td><td class="g">' + (r.gap > 0 ? '+' + r.gap.toFixed(2) : '') + '</td>';
 
+  function nextGarageNudge() {
+    const cr = Save.d.credits || 0;
+    const unowned = CARS.filter(c => !isOwned(c.id)).sort((a, b) => a.price - b.price);
+    const nextCar = unowned[0] || null;
+    const canBuyCar = !!(nextCar && cr >= nextCar.price);
+    const curId = Save.d.car, u = typeof upOf === 'function' ? upOf(curId) : { e: 3, t: 3, s: 3 };
+    let upCost = Infinity;
+    for (const k of ['e', 't', 's']) if ((u[k] || 0) < 3) upCost = Math.min(upCost, UP_COST[u[k] || 0]);
+    const canBuyUp = Number.isFinite(upCost) && cr >= upCost;
+    return { cr, nextCar, canBuyCar, canBuyUp, upCost: Number.isFinite(upCost) ? upCost : 0, hasNudge: canBuyCar || canBuyUp };
+  }
+  function nudgeCardHtml() {
+    const pt = LANG === 'pt', n = nextGarageNudge(), cur = CAR_BY_ID[Save.d.car] || CARS[0];
+    if (n.canBuyCar) {
+      return '<button type="button" class="nudge ready" data-a="garage" data-v="res"><b>' + (pt ? 'Você já pode comprar o ' : 'You can now buy ') + esc(n.nextCar.name) + '!</b><span>' + (pt ? 'Ir para a Garagem →' : 'Go to Garage →') + '</span></button>';
+    }
+    let h = '';
+    if (n.nextCar) {
+      const rem = Math.max(0, n.nextCar.price - n.cr), pct = clamp(n.cr / Math.max(1, n.nextCar.price) * 100, 3, 100);
+      h += '<div class="nudge"><div class="ntop"><span>' + (pt ? 'Faltam só ' + fmtCr(rem) + ' CR para o ' : 'Only ' + fmtCr(rem) + ' CR to ') + '<b>' + esc(n.nextCar.name) + '</b></span><em>' + Math.round(pct) + '%</em></div><div class="nbar"><i style="width:' + pct.toFixed(1) + '%"></i></div></div>';
+    }
+    if (n.canBuyUp) {
+      h += '<button type="button" class="nudge ready sm" data-a="garage" data-v="res"><b>' + (pt ? 'Melhoria disponível para ' : 'Upgrade ready for ') + esc(cur.name) + '</b><span>' + fmtCr(n.upCost) + ' CR →</span></button>';
+    }
+    return h;
+  }
+
   const SCREENS = {
     title() {
       achCheck(false);
-      const ns = nextStage(), mc = medalCount(), drove = Object.keys(Save.d.best).length;
+      const pt = LANG === 'pt', ns = nextStage(), mc = medalCount(), coreAll = STAGES.filter(s => !s.bonus), drove = coreAll.filter(s => Save.d.best[s.id]).length;
+      const firstRun = (Save.d.stats.runs || 0) === 0;
+      const infBest = Math.max((Save.d.inf && Save.d.inf.best) || 0, (Save.d.fuga && Save.d.fuga.best) || 0);
+      const infSub = infBest ? (pt ? 'Estrada Sem Fim & Fuga · recorde ' : 'Endless & Chase · best ') + (infBest / 1000).toFixed(2).replace('.', pt ? ',' : '.') + ' km' : (pt ? 'Estrada Sem Fim e Modo Fuga' : 'Endless Road & Police Chase');
+      const gDot = !firstRun && nextGarageNudge().hasNudge ? '<i class="gdot" aria-hidden="true"></i>' : '';
       return '<section class="screen clear" id="s-title"><div class="logo"><h1>Dustline</h1><div class="dust"><i></i><i></i><i></i><i></i><span class="plate">RALLY</span></div>' +
         '<p>Eight countries, twenty-four stages, nine Brazilian classics. Every tree, house and car is a stack of flat pixel slices.</p></div>' +
         '<div class="tmenu"><button type="button" class="btn go" data-a="drive" data-v="' + esc(ns.id) + '">' + (drove ? 'Continue' : 'Start rally') + '<small>' + (ns.bonus ? 'BONUS' : 'SS' + (ns.si + 1)) + ' ' + esc(ns.name) + ' · ' + esc(ns.country.name) + '</small></button>' +
-        '<button type="button" class="btn endb" data-a="endless">' + (LANG === 'pt' ? 'Estrada Sem Fim' : 'Endless Road') + '<small>' + ((Save.d.inf && Save.d.inf.best) ? (LANG === 'pt' ? 'Seu recorde: ' : 'Your record: ') + (Save.d.inf.best / 1000).toFixed(2).replace('.', LANG === 'pt' ? ',' : '.') + ' km' : (LANG === 'pt' ? 'Até onde você chega?' : 'How far can you go?')) + '</small></button>' +
-        '<button type="button" class="btn fugab" data-a="fuga">' + (LANG === 'pt' ? 'Fuga' : 'Chase') + '<small>' + ((Save.d.fuga && Save.d.fuga.best) ? (LANG === 'pt' ? 'Recorde: ' : 'Record: ') + (Save.d.fuga.best / 1000).toFixed(2).replace('.', LANG === 'pt' ? ',' : '.') + ' km' : (LANG === 'pt' ? 'Escape das viaturas!' : 'Outrun the police!')) + '</small></button>' +
-        '<div class="row"><button type="button" class="btn sm" data-a="rallies">Rallies</button><button type="button" class="btn sm" data-a="garage">Garage</button><button type="button" class="btn sm" data-a="free">Free roam</button><button type="button" class="btn sm" data-a="profile">Profile</button><button type="button" class="btn sm" data-a="settings">Settings</button></div>' + dailyPanel() +
-        '<div class="tstat"><span><b>' + drove + '</b>/' + STAGES.length + ' stages</span><span><b>' + mc.n + '</b> medals</span><span><b>' + fmtCr(Save.d.credits) + '</b> credits</span>' + (Save.ok ? '' : '<span style="color:var(--bad)">' + (window.Capacitor ? 'Saves are blocked on this device' : 'This browser is blocking saves') + '</span>') + '<button type="button" class="langbtn" data-a="lang">' + (LANG === 'pt' ? 'Idioma: Português' : 'Language: English') + '</button></div></div></section>';
+        '<button type="button" class="btn endb" data-a="infpick">' + (pt ? 'Infinito' : 'Endless') + '<small>' + infSub + '</small></button>' +
+        '<div class="row"><button type="button" class="btn sm" data-a="rallies">Rallies</button><button type="button" class="btn sm" data-a="garage">Garage' + gDot + '</button><button type="button" class="btn sm" data-a="free">Free roam</button><button type="button" class="btn sm" data-a="profile">Profile</button><button type="button" class="btn sm" data-a="settings">Settings</button></div>' + (firstRun ? '' : dailyPanel()) +
+        '<div class="tstat"><span><b>' + drove + '</b>/' + coreAll.length + ' stages</span><span><b>' + mc.n + '</b> medals</span><span><b>' + fmtCr(Save.d.credits) + '</b> credits</span>' + (Save.ok ? '' : '<span style="color:var(--bad)">' + (window.Capacitor ? 'Saves are blocked on this device' : 'This browser is blocking saves') + '</span>') + '<button type="button" class="langbtn" data-a="lang">' + (pt ? 'Idioma: Português' : 'Language: English') + '</button></div></div></section>';
+    },
+    infpick() {
+      const pt = LANG === 'pt';
+      const eBest = (Save.d.inf && Save.d.inf.best) ? (pt ? 'Seu recorde: ' : 'Your record: ') + (Save.d.inf.best / 1000).toFixed(2).replace('.', pt ? ',' : '.') + ' km' : (pt ? 'Começa fácil no Brasil e passa pelos 8 países, fugindo da poeira.' : 'Starts easy in Brazil and tours all 8 countries ahead of the dust.');
+      const fBest = (Save.d.fuga && Save.d.fuga.best) ? (pt ? 'Seu recorde: ' : 'Your record: ') + (Save.d.fuga.best / 1000).toFixed(2).replace('.', pt ? ',' : '.') + ' km · ' + ((Save.d.fuga.bestEvaded || 0)) + (pt ? ' despistadas' : ' evaded') : (pt ? 'Escape das viaturas, bloqueios 4★ e helicóptero 5★ usando atalhos de terra.' : 'Outrun cruisers, 4★ roadblocks and the 5★ chopper using dirt shortcuts.');
+      return '<section class="screen">' + bar(pt ? 'Modo Infinito' : 'Endless Modes', 'title') + '<div class="scroll"><div class="wrap"><div class="fpick">' +
+        '<button type="button" class="panel fp" data-a="endless"><b>' + (pt ? 'Estrada Sem Fim · Volta ao Mundo' : 'Endless Road · World Tour') + '</b><span>' + eBest + '</span></button>' +
+        '<button type="button" class="panel fp" data-a="fuga"><b>' + (pt ? 'Modo Fuga · Perseguição Policial' : 'Chase Mode · Police Pursuit') + '</b><span>' + fBest + '</span></button>' +
+        '</div></div></div></section>';
     },
     profile() { achCheck(true); return '<section class="screen">' + bar(LANG === 'pt' ? 'Perfil' : 'Profile', 'title') + '<div class="scroll"><div class="wrap">' + profileHtml() + '</div></div></section>'; },
     freepick() {
@@ -123,7 +162,7 @@ const UI = (() => {
         const m = miniOf(s), mt = medalTimes(s), bs = b[s.id], open = stageUnlocked(s);
         const tag = s.bonus ? 'BONUS' : 'SS' + (si + 1);
         h += '<div class="panel stg' + (open ? '' : ' locked') + '"><canvas width="152" height="152" data-mini="' + esc(s.id) + '"></canvas><div class="mid"><span class="pix ss">' + tag + ' · ' + fmt1(kmOf(m.len)) + ' km</span><b>' + esc(s.name) + '</b><div class="meta">' + (open ? TOD_NAME[s.tod] + ' · ' + WX_NAME[s.weather] + ' · ' + esc(s.blurb) : 'Finish Rali Brasil to unlock') + '</div>' +
-          '<div class="best num">' + (bs ? medalDot(bs.medal) + fmtTime(bs.t) : '<span style="color:var(--mute)">' + (open ? 'Not driven' : 'Locked') + '</span>') + '</div>' +
+          '<div class="best num">' + (bs ? medalDot(bs.medal) + fmtTime(bestTime(bs)) : '<span style="color:var(--mute)">' + (open ? 'Not driven' : 'Locked') + '</span>') + '</div>' +
           '<div class="tg num"><span>' + medalDot(3) + ' ' + fmtTime(mt[2]) + '</span><span>' + medalDot(2) + ' ' + fmtTime(mt[1]) + '</span><span>' + medalDot(1) + ' ' + fmtTime(mt[0]) + '</span></div></div>' +
           (open ? '<button type="button" class="btn go sm" data-a="drive" data-v="' + esc(s.id) + '">Drive</button>' : '<button type="button" class="btn sm" data-a="lockedb">Locked</button>') + '</div>';
       });
@@ -144,7 +183,7 @@ const UI = (() => {
       else body = '<div class="ginfo"><span class="pix" style="color:var(--hot)">' + (garageIdx + 1) + ' / ' + CARS.length + ' · ' + ({ fwd: 'Front-wheel drive', rwd: 'Rear-wheel drive', awd: 'All-wheel drive' })[c.drive] + '</span><p>' + esc(c.tag) + '</p>' +
         st('Power', (c.power - 0.7) / 0.55) + st('Top speed', (c.top - 0.75) / 0.38) + st('Grip', (c.grip - 0.85) / 0.25) + st('Steering', (c.steer - 0.85) / 0.3) + st('Loose ground', (c.loose - 0.85) / 0.47) +
         '<div class="acts">' + (owned ? '<button type="button" class="btn go" data-a="gselect"' + (cur ? ' disabled' : '') + '>' + (cur ? 'Your car' : 'Drive this car') + '</button>' : '<button type="button" class="btn go" data-a="gbuy"' + (Save.d.credits >= c.price ? '' : ' disabled') + '>Buy<small>' + fmtCr(c.price) + ' credits' + (Save.d.credits >= c.price ? '' : ' · ' + fmtCr(c.price - Save.d.credits) + ' short') + '</small></button>') + '</div></div>';
-      return '<section class="screen">' + bar('Garage', garageFrom === 'rally' ? 'rally' : 'title') + '<div class="scroll"><div class="wrap garu">' +
+      return '<section class="screen">' + bar('Garage', garageFrom === 'rally' ? 'rally' : garageFrom === 'res' ? 'resback' : 'title') + '<div class="scroll"><div class="wrap garu">' +
         '<div class="gbox"><div class="gview"><canvas id="turn" width="96" height="62" aria-label="' + esc(c.name) + '"></canvas>' +
         '<button type="button" class="arr al" data-a="gprev" aria-label="Previous car">' + ICON_BACK + '</button><button type="button" class="arr ar" data-a="gnext" aria-label="Next car">' + ICON_FWD + '</button>' + (owned ? '' : '<span class="glock">' + (pt ? 'À venda' : 'For sale') + '</span>') + '</div>' +
         '<div class="gfoot"><div class="gplate"><b>' + esc(c.name) + '</b><span>★ ' + esc(perkOf(c.id)) + '</span></div>' +
@@ -204,17 +243,17 @@ const UI = (() => {
           '<span class="pix" style="color:var(--hot)">' + (o.newBest ? (pt ? 'NOVO RECORDE!' : 'NEW RECORD!') : (pt ? 'Recorde: ' : 'Record: ') + km(Math.max(o.prev, o.dist))) + '</span>' +
           '<p style="margin:8px 0 4px"><b>' + (pt ? 'Procurado: ' : 'Wanted: ') + '</b><span style="color:#ffd23f;letter-spacing:2px">' + stars + '</span></p>' +
           '<p style="margin:4px 0"><b>' + (pt ? 'Viaturas despistadas: ' : 'Cruisers evaded: ') + ev + '</b>' + (bestEv > ev ? ' · ' + (pt ? 'Recorde: ' : 'Best: ') + bestEv : '') + '</p>' +
-          '<p>' + esc(car.name) + ' · ' + (o.t ? fmtTime(o.t) + ' · ' : '') + '<b>+' + fmtCr(o.cr) + ' CR</b></p>' +
-          '<div class="acts"><button type="button" class="btn go" data-a="fuga">' + (pt ? 'Fugir de novo' : 'Escape again') + '</button><button type="button" class="btn" data-a="endcopy">' + (pt ? 'Copiar recorde' : 'Copy record') + '</button></div></div></div></div></section>';
+          '<p>' + esc(car.name) + ' · ' + (o.t ? fmtTime(o.t) + ' · ' : '') + '<b>+' + fmtCr(o.cr) + ' CR</b></p>' + nudgeCardHtml() +
+          '<div class="acts"><button type="button" class="btn go" data-a="fuga">' + (pt ? 'Fugir de novo' : 'Escape again') + '</button><button type="button" class="btn" data-a="sharecard">' + (pt ? 'Cartão' : 'Card') + '</button><button type="button" class="btn" data-a="endcopy">' + (pt ? 'Copiar' : 'Copy') + '</button></div></div></div></div></section>';
       }
       const rows = END_RIVALS.map(r => ({ n: r[1], m: r[0] * 1000 })).concat([{ n: pt ? 'Você' : 'You', m: o.dist, you: true }]).sort((a, b) => b.m - a.m);
       return '<section class="screen endres">' + bar(pt ? 'Estrada Sem Fim' : 'Endless Road', 'title') + '<div class="scroll"><div class="wrap"><div class="panel dlg" style="max-width:520px;width:auto;margin:0 auto;box-sizing:border-box">' +
         (o.crashed ? '<h2 style="margin:0 0 4px">' + esc(endCause(o.cause)) + '</h2><p style="margin:0">' + (pt ? 'Você percorreu' : 'You drove') + '</p><div class="big">' + km(o.dist) + '</div>' : '') +
         '<span class="pix" style="color:var(--hot)">' + (o.newBest ? (pt ? 'NOVO RECORDE!' : 'NEW RECORD!') : (pt ? 'Recorde: ' : 'Record: ') + km(Math.max(o.prev, o.dist))) + '</span>' + (o.crashed ? '' : '<div class="big">' + km(o.dist) + '</div>') +
         (o.crashed ? '<p id="endcd">' + (pt ? 'Recomeçando em 5 s · ' : 'Starting again in 5 s · ') + '<button type="button" class="btn endstay" data-a="endstay">' + (pt ? 'ficar aqui' : 'stay here') + '</button></p>' : '') +
-        '<p>' + esc(car.name) + ' · ' + (o.t ? fmtTime(o.t) + ' · ' : '') + esc(o.leg) + '</p><p><b>+' + fmtCr(o.cr) + ' CR</b> · ' + (pt ? o.rank + 'º lugar' : ordEn(o.rank) + ' place') + '</p>' +
+        '<p>' + esc(car.name) + ' · ' + (o.t ? fmtTime(o.t) + ' · ' : '') + esc(o.leg) + '</p><p><b>+' + fmtCr(o.cr) + ' CR</b> · ' + (pt ? o.rank + 'º lugar' : ordEn(o.rank) + ' place') + '</p>' + nudgeCardHtml() +
         '<table class="board">' + rows.map((r, i) => '<tr' + (r.you ? ' class="you"' : '') + '><td>' + (i + 1) + '</td><td>' + esc(r.n) + '</td><td class="t">' + km(r.m) + '</td></tr>').join('') + '</table>' +
-        '<div class="acts"><button type="button" class="btn go" data-a="endless">' + (pt ? 'Correr de novo' : 'Go again') + '</button><button type="button" class="btn" data-a="endcopy">' + (pt ? 'Copiar recorde' : 'Copy record') + '</button></div></div></div></div></section>';
+        '<div class="acts"><button type="button" class="btn go" data-a="endless">' + (pt ? 'Correr de novo' : 'Go again') + '</button><button type="button" class="btn" data-a="sharecard">' + (pt ? 'Cartão' : 'Card') + '</button><button type="button" class="btn" data-a="endcopy">' + (pt ? 'Copiar' : 'Copy') + '</button></div></div></div></div></section>';
     },
     results(o) {
       const st = G.W.stage, c = st.country, mt = medalTimes(st);
@@ -229,8 +268,8 @@ const UI = (() => {
       const nxt = nextAfter(st);
       const stag = st.bonus ? 'BONUS' : 'SS' + (st.si + 1);
       return '<section class="screen">' + bar('Stage complete', 'rally') + '<div class="scroll"><div class="wrap"><div class="plate rtime"><span class="pix">' + stag + ' · ' + esc(st.name) + ' · ' + esc(c.name) + '</span><div class="big">' + fmtTime(o.t) + '</div><div class="sub">' + medalChip + delta + '<span class="chip">P' + o.stagePos + ' of 8</span></div></div>' + news +
-        '<div class="res"><div class="panel side"><h3>Stage times</h3>' + boardRows(o.board, timeCells) + '</div><div style="display:flex;flex-direction:column;gap:10px"><div class="panel pay"><h3 class="pix" style="color:var(--mute);margin:0 0 4px;font-weight:400">Prize money</h3>' + o.pay.map(p => '<div><span>' + esc(p[0]) + '</span><span class="num">+' + fmtCr(p[1]) + '</span></div>').join('') + '<div><span>Total</span><span class="num">+' + fmtCr(o.credits) + ' CR</span></div></div><p class="note" style="margin:0">' + nextM + (G.run.penalty ? ' · includes ' + G.run.penalty + 's of penalties' : '') + '</p>' +
-        '<div class="acts">' + (o.champion || o.seasonDone ? '<button type="button" class="btn go" data-a="champ">Season finale</button>' : nxt ? '<button type="button" class="btn go" data-a="drive" data-v="' + esc(nxt.id) + '">Next stage<small>' + esc(nxt.name) + '</small></button>' : '<button type="button" class="btn go" data-a="rally" data-v="' + st.ci + '">Rally board</button>') + '<button type="button" class="btn" data-a="drive" data-v="' + esc(st.id) + '">Retry</button></div></div></div></div></div></section>';
+        '<div class="res"><div class="panel side"><h3>Stage times</h3>' + boardRows(o.board, timeCells) + '</div><div style="display:flex;flex-direction:column;gap:10px"><div class="panel pay"><h3 class="pix" style="color:var(--mute);margin:0 0 4px;font-weight:400">Prize money</h3>' + o.pay.map(p => '<div><span>' + esc(p[0]) + '</span><span class="num">+' + fmtCr(p[1]) + '</span></div>').join('') + '<div><span>Total</span><span class="num">+' + fmtCr(o.credits) + ' CR</span></div></div>' + nudgeCardHtml() + '<p class="note" style="margin:0">' + nextM + (G.run.penalty ? ' · includes ' + G.run.penalty + 's of penalties' : '') + '</p>' +
+        '<div class="acts">' + (o.champion || o.seasonDone ? '<button type="button" class="btn go" data-a="champ">Season finale</button>' : nxt ? '<button type="button" class="btn go" data-a="drive" data-v="' + esc(nxt.id) + '">Next stage<small>' + esc(nxt.name) + '</small></button>' : '<button type="button" class="btn go" data-a="rally" data-v="' + st.ci + '">Rally board</button>') + '<button type="button" class="btn" data-a="drive" data-v="' + esc(st.id) + '">Retry</button><button type="button" class="btn" data-a="sharecard">' + (LANG === 'pt' ? 'Cartão' : 'Card') + '</button></div></div></div></div></div></section>';
     },
     champ() {
       const sb = seasonBoard(), win = sb.pos === 1;
@@ -331,6 +370,7 @@ const UI = (() => {
       case 'locked': Audio2.deny(); toast('Finish top ' + UNLOCK_POS + ' in ' + COUNTRIES[+v - 1].name); break;
       case 'lockedb': Audio2.deny(); toast('Finish Rali Brasil to unlock'); break;
       case 'garage': Audio2.click(); show('garage', v || 'title'); break;
+      case 'resback': Audio2.back(); if (results) show(results.endless ? 'endres' : 'results', results); else show('title'); break;
       case 'gprev': Audio2.click(); garageIdx = (garageIdx + CARS.length - 1) % CARS.length; show('garage'); break;
       case 'gnext': Audio2.click(); garageIdx = (garageIdx + 1) % CARS.length; show('garage'); break;
       case 'gtab': if (garTab !== v) { garTab = v; Audio2.click(); show('garage'); } break;
@@ -353,25 +393,27 @@ const UI = (() => {
       case 'noerase': confirmReset = false; show('settings'); break;
       case 'erase': Save.reset(); confirmReset = false; applySettings(); show('title'); toast('Progress erased'); break;
       case 'full': try { if (document.fullscreenElement) document.exitFullscreen().catch(() => {}); else $('stage').requestFullscreen().catch(() => toast('Full screen is not available here')); } catch (e) { toast('Full screen is not available here'); } break;
+      case 'infpick': Audio2.click(); show('infpick'); break;
       case 'endless': Audio2.click(); if (steerMode() === 'tilt') startTilt(true); startEndless(false); break;
       case 'fuga': Audio2.click(); if (steerMode() === 'tilt') startTilt(true); startEndless(true); break;
       case 'endstay': cancelEndAuto(); break;
+      case 'sharecard': cancelEndAuto(); Audio2.click(); shareResultCard(results); break;
       case 'endcopy': { cancelEndAuto(); const o = results || {}, pt = LANG === 'pt';
         const txt = o.fuga
           ? 'Dustline Rally · ' + (pt ? 'Fuga' : 'Chase') + ' | ' + ((o.dist || 0) / 1000).toFixed(2).replace('.', pt ? ',' : '.') + ' km · ' + (o.evaded || 0) + (pt ? ' viaturas despistadas' : ' cruisers evaded') + ' ' + (pt ? 'com ' : 'in ') + (CAR_BY_ID[o.car] || CARS[0]).name
           : 'Dustline Rally · ' + (pt ? 'Estrada Sem Fim' : 'Endless Road') + ' | ' + ((o.dist || 0) / 1000).toFixed(2).replace('.', pt ? ',' : '.') + ' km ' + (pt ? 'com ' : 'in ') + (CAR_BY_ID[o.car] || CARS[0]).name + ' | ' + (pt ? 'Trecho: ' : 'Leg: ') + (o.leg || '');
         const ok = () => toast(pt ? 'Copiado! Cole no WhatsApp' : 'Copied!'), ask = () => prompt(pt ? 'Copiar recorde' : 'Copy record', txt);
         try { navigator.clipboard.writeText(txt).then(ok, ask); } catch (e) { try { ask(); } catch (e2) { /* nothing */ } } } break;
-      case 'drive': Audio2.click(); if (steerMode() === 'tilt') startTilt(true); if (!Save.d.seen.help4) { helpFrom = screen || 'title'; show('help', v); } else startStage(v); break;
+      case 'drive': Audio2.click(); if (steerMode() === 'tilt') startTilt(true); if (!Save.d.seen.help4) { Save.d.seen.help4 = 1; Save.store(); } startStage(v); break;
       case 'go': Save.d.seen.help4 = 1; Save.store(); startStage(v); break;
       case 'helpback': Audio2.back(); show(helpFrom === 'rally' ? 'rally' : (helpFrom || 'title'), helpFrom === 'rally' ? curCountry : undefined); break;
       case 'resume': resume(); break;
       case 'pause': if (settingsFrom === 'pause') { show('pause'); } break;
       case 'restart': if (G.run && G.run.end) startEndless(!!G.run.end.fuga); else startStage(G.W.stage.id); break;
-      case 'quit': wake(false); clearDust(); if (typeof endCleanup === 'function') endCleanup(); $('hud').classList.remove('endless', 'fuga'); if (G.run && G.run.end) show('title'); else if (G.W.stage.free) show('title'); else show('rally', G.W.stage.ci); break;
+      case 'quit': wake(false); clearDust(); if (typeof endCleanup === 'function') endCleanup(); $('hud').classList.remove('endless', 'fuga'); if (G.run && G.run.end) show('infpick'); else if (G.W.stage.free) show('freepick'); else show('rally', G.W.stage.ci); break;
       case 'profile': Audio2.click(); show('profile'); break;
-      case 'free': // one open map only: Vale do Sol, straight in
-      case 'freego': v = 'br0'; Audio2.click(); if (!Save.d.seen.help4) { helpFrom = 'title'; show('help', v); } else startStage(v); break;
+      case 'free': Audio2.click(); show('freepick'); break;
+      case 'freego': Audio2.click(); v = v || 'br0'; if (!Save.d.seen.help4) { Save.d.seen.help4 = 1; Save.store(); } startStage(v); break;
       case 'champ': Audio2.medal(3); show('champ'); break;
     }
   }
@@ -407,15 +449,16 @@ const UI = (() => {
     $('l-ss').textContent = st.free ? T('Free roam') + ' · ' + T('No clock') : T(st.country.rally) + ' · ' + stag + ' · ' + fmt1(kmOf(miniOf(st).len)) + ' km · ' + T(TOD_NAME[st.tod]) + ' · ' + T(WX_NAME[st.weather]);
     $('l-name').textContent = st.name; $('l-blurb').textContent = T(st.blurb); $('l-perk').textContent = perkLine(Save.d.car, st); $('l-bar').style.width = '0'; $('loading').hidden = false;
     Audio2.music(false); Audio2.silence();
-    const g = set().ghost ? Save.ghost(id) : null;
+    const curMedal = (Save.d.best[id] && Save.d.best[id].medal) || 0;
+    const g = set().ghost && curMedal >= 3 ? Save.ghost(id) : null;
+    const medalGhost = set().ghost && !st.free && curMedal < 3 ? (curMedal + 1) : 0;
     const done = () => {
       $('loading').hidden = true; $('hud').hidden = false; if (!st.free && set().rmus) setTimeout(() => { if (G.state === 'race' && screen === '') Audio2.music(true, 'race'); }, 300);
       noteIdx = 0; saidTo = -1; voiced = -1; noteKey = ''; lastSurf = -1; surfT = 0; deltaT = 0;
       $('h-notes').innerHTML = ''; $('h-delta').hidden = true; $('h-count').hidden = true; $('h-wrong').hidden = true; $('h-reset').hidden = true; if ($('h-hp')) $('h-hp').hidden = true;
       $('h-ss').textContent = st.free ? T('Free roam') + ' · ' + st.name : stag + ' ' + st.name;
-      // split ticks on the progress bar
-      const tr = G.W.track, pr = $('h-prog'); pr.querySelectorAll('b').forEach(b => b.remove());
-      for (const s of tr.splits) { const b = document.createElement('b'); b.style.left = ((s - tr.startI) / (tr.finishI - tr.startI) * 100) + '%'; pr.appendChild(b); }
+      // split ticks + critical hairpin/jump markers on the progress bar
+      populateProgMarks(G.W.track);
       { const S = st.free ? 132 : 84, hm = $('h-map'); hm.width = hm.height = S; hm.style.width = hm.style.height = S + 'px'; mapBase = makeCanvas(S, S); mapBase.info = drawMini(mapBase, st, 8, 2); mapBase.S = S; if (st.free) freeMapMarks(mapBase, G.W); }
       applySettings();
       G.W.bakedAll = true;
@@ -423,7 +466,7 @@ const UI = (() => {
       if (steerMode() === 'tilt') { an.tiltZero = an.tiltRaw; }
       wake(true);
     };
-    loadStage(id, Save.d.car, Save.d.paint[Save.d.car] || 0, { ghost: st.free ? null : g, mode: st.free ? 'free' : undefined }).then(done);
+    loadStage(id, Save.d.car, Save.d.paint[Save.d.car] || 0, { ghost: st.free ? null : g, medalGhost, mode: st.free ? 'free' : undefined }).then(done);
   }
   // ---- Estrada Sem Fim "Volta ao Mundo" & Modo Fuga ----
   function startEndless(isFuga) {
@@ -452,7 +495,7 @@ const UI = (() => {
     $('l-bar').style.width = '0'; $('loading').hidden = false; Audio2.music(false); Audio2.silence();
     loadStage(st.id, Save.d.car, Save.d.paint[Save.d.car] || 0, {}).then(() => {
       G.run.end = E; G.run.mode = 'endless';
-      if (fuga && typeof fugaInitLeg === 'function') fugaInitLeg(E, G.W.track);
+      if (fuga && typeof fugaInitLeg === 'function') fugaInitLeg(E, G.W.track, G.W);
       $('loading').hidden = true; $('hud').hidden = false;
       if (set().rmus) setTimeout(() => { if (G.state === 'race' && screen === '') Audio2.music(true, 'race'); }, 300);
       endLegUI(st); applySettings(); G.W.bakedAll = true; stuckT = 0; if (steerMode() === 'tilt') an.tiltZero = an.tiltRaw; wake(true);
@@ -460,7 +503,7 @@ const UI = (() => {
   }
   function endLegUI(st) {
     noteIdx = 0; saidTo = -1; voiced = -1; noteKey = ''; lastSurf = -1; surfT = 0; deltaT = 0;
-    $('h-notes').innerHTML = ''; $('h-delta').hidden = true; $('h-wrong').hidden = true; $('h-reset').hidden = true; if ($('h-hp')) $('h-hp').hidden = true; $('h-prog').querySelectorAll('b').forEach(b => b.remove());
+    $('h-notes').innerHTML = ''; $('h-delta').hidden = true; $('h-wrong').hidden = true; $('h-reset').hidden = true; populateProgMarks(G.W.track);
     for (const k in _mini) if (/^end\d+$/.test(k) && k !== st.id) delete _mini[k];
     const S = 84, hm = $('h-map'); hm.width = hm.height = S; hm.style.width = hm.style.height = S + 'px'; mapBase = makeCanvas(S, S); mapBase.info = drawMini(mapBase, st, 8, 2); mapBase.S = S;
   }
@@ -472,7 +515,7 @@ const UI = (() => {
       Audio2.chime && Audio2.chime();
       U.haptic(25);
     } else if (st.repairArch) {
-      toast(pt ? 'Arco de reparo! Carro consertado' : 'Repair arch! Car patched up');
+      toast(pt ? 'Arco de reparo! +35% integridade' : 'Repair arch! +35% integrity');
       Audio2.buy && Audio2.buy();
     } else if (E.lastLook !== st.sub) {
       if (E.lastLook) toast(st.sub);
@@ -596,12 +639,92 @@ const UI = (() => {
     return '<svg viewBox="0 0 44 44"><path d="M' + sx + ' 40V' + y0 + 'A' + r + ' ' + r + ' 0 0 ' + (d > 0 ? 1 : 0) + ' ' + ex.toFixed(1) + ' ' + ey.toFixed(1) + 'L' + hx.toFixed(1) + ' ' + hy.toFixed(1) + '" fill="none" stroke="currentColor" stroke-width="5" stroke-linejoin="round"/>' +
       '<path d="M' + (hx + tx * 7).toFixed(1) + ' ' + (hy + ty * 7).toFixed(1) + 'L' + (hx - ty * 7).toFixed(1) + ' ' + (hy + tx * 7).toFixed(1) + 'L' + (hx + ty * 7).toFixed(1) + ' ' + (hy - tx * 7).toFixed(1) + 'z" fill="currentColor"/></svg>';
   }
+  function populateProgMarks(tr) {
+    const pr = $('h-prog'); if (!pr || !tr) return;
+    pr.querySelectorAll('b, .mk-hp, .mk-jp').forEach(el => el.remove());
+    const span = Math.max(1, tr.finishI - tr.startI);
+    for (const s of tr.splits) { const b = document.createElement('b'); b.style.left = ((s - tr.startI) / span * 100) + '%'; pr.appendChild(b); }
+    let lastHp = -999;
+    for (let i = tr.startI + 8; i < tr.finishI - 8; i++) {
+      if (Math.abs(tr.k[i]) >= 1 / 70 && i - lastHp >= 26) {
+        let j = i; while (j < tr.finishI - 8 && Math.abs(tr.k[j]) >= 1 / 78) j++;
+        const mid = (i + j) * 0.5;
+        const m = document.createElement('i'); m.className = 'mk-hp'; m.style.left = ((mid - tr.startI) / span * 100).toFixed(2) + '%';
+        pr.appendChild(m); lastHp = j; i = j;
+      }
+    }
+    if (tr.marks) {
+      for (const mk of tr.marks) {
+        if (mk.t === 'jump' && mk.i > tr.startI && mk.i < tr.finishI) {
+          const m = document.createElement('i'); m.className = 'mk-jp'; m.style.left = ((mk.i - tr.startI) / span * 100).toFixed(2) + '%';
+          pr.appendChild(m);
+        }
+      }
+    }
+  }
   function noteCard(n, cls) {
     const col = n.kind === 'turn' ? SEV_COL[n.hp ? 1 : n.sev] : n.kind === 'finish' ? '#ffffff' : '#ffd23f';
+    const crit = !cls && (n.kind === 'turn' ? (n.hp || n.sq || n.sev <= 2) : (n.kind === 'jump' || n.kind === 'water'));
     let big, small = '';
     if (n.kind === 'turn') { big = n.hp ? 'HP' : n.sq ? 'SQ' : String(n.sev); small = (n.dir < 0 ? 'left' : 'right') + (n.long ? ' long' : '') + (n.hp ? ' hairpin' : n.sq ? ' square' : ''); }
     else { big = ({ jump: 'Crest', water: 'Water', bridge: 'Bridge', finish: 'Finish' })[n.kind]; }
-    return '<div class="pn ' + (cls || '') + '" style="--c:' + col + '">' + (n.kind === 'finish' ? '' : arrowSVG(n)) + '<div>' + T(big) + (small ? '<small>' + T(small) + '</small>' : '') + '</div></div>';
+    return '<div class="pn ' + (cls || '') + (crit ? ' crit' : '') + '" style="--c:' + col + '">' + (n.kind === 'finish' ? '' : arrowSVG(n)) + '<div>' + T(big) + (small ? '<small>' + T(small) + '</small>' : '') + '</div></div>';
+  }
+  // ----- shareable result card (offline PNG) -----
+  function shareResultCard(o) {
+    const pt = LANG === 'pt';
+    if (!o) { toast(pt ? 'Nada para compartilhar' : 'Nothing to share'); return; }
+    try {
+      const Wc = 640, Hc = 360, cv = makeCanvas(Wc, Hc), c = cv.getContext('2d');
+      const st = G.W && G.W.stage, carId = o.car || Save.d.car, car = CAR_BY_ID[carId] || CARS[0];
+      // background: dark rally gradient with a diagonal accent stripe
+      const g = c.createLinearGradient(0, 0, Wc, Hc); g.addColorStop(0, '#15171c'); g.addColorStop(1, '#2a1a12'); c.fillStyle = g; c.fillRect(0, 0, Wc, Hc);
+      c.fillStyle = 'rgba(255,90,31,0.85)'; c.beginPath(); c.moveTo(Wc * 0.58, 0); c.lineTo(Wc * 0.70, 0); c.lineTo(Wc * 0.50, Hc); c.lineTo(Wc * 0.38, Hc); c.closePath(); c.fill();
+      c.fillStyle = 'rgba(242,194,48,0.85)'; c.beginPath(); c.moveTo(Wc * 0.72, 0); c.lineTo(Wc * 0.75, 0); c.lineTo(Wc * 0.55, Hc); c.lineTo(Wc * 0.52, Hc); c.closePath(); c.fill();
+      // country colour band
+      const FLAG = { br: ['#1f9a4a', '#f2d230', '#2a4fa0'] };
+      const cid = o.endless ? 'br' : (st && st.country && st.country.id) || 'br', fc = FLAG[cid] || ['#ff5a1f', '#f2c230', '#f3f0e6'];
+      for (let i = 0; i < 3; i++) { c.fillStyle = fc[i]; c.fillRect(0, i * 6, Wc, 6); }
+      // pixel-art car, drawn small and scaled up crisp
+      const sc = makeCanvas(96, 62); drawCar(sc, carId, Save.d.paint[carId] || 0, -0.5);
+      c.imageSmoothingEnabled = false; c.drawImage(sc, Wc - 96 * 3.2 - 10, Hc - 62 * 3.2 - 30, 96 * 3.2, 62 * 3.2);
+      // texts
+      c.textBaseline = 'alphabetic'; c.fillStyle = '#f3f0e6';
+      const title = o.endless ? (o.fuga ? (pt ? 'MODO FUGA' : 'CHASE MODE') : (pt ? 'ESTRADA SEM FIM' : 'ENDLESS ROAD')) : ((st ? (st.bonus ? 'BONUS · ' : 'SS' + (st.si + 1) + ' · ') + st.name : '').toUpperCase());
+      c.font = '900 26px system-ui, sans-serif'; c.fillText(title, 28, 58);
+      c.font = '600 16px system-ui, sans-serif'; c.fillStyle = 'rgba(243,240,230,0.72)';
+      c.fillText(o.endless ? (o.leg || '') : (st && st.country ? st.country.name + ' · ' + st.country.rally : ''), 28, 82);
+      const big = o.endless ? ((o.dist || 0) / 1000).toFixed(2).replace('.', pt ? ',' : '.') + ' km' : fmtTime(o.t);
+      c.fillStyle = '#ffffff'; c.font = '900 76px system-ui, sans-serif'; c.fillText(big, 26, 170);
+      c.font = '800 22px system-ui, sans-serif';
+      if (o.endless && o.fuga) {
+        const w = clamp(o.wanted || 1, 1, 5); c.fillStyle = '#ffc21e'; c.fillText('★'.repeat(w) + '☆'.repeat(5 - w), 28, 212);
+        c.fillStyle = '#f3f0e6'; c.font = '700 18px system-ui, sans-serif'; c.fillText((o.evaded || 0) + (pt ? ' viaturas despistadas' : ' cruisers evaded'), 28, 240);
+      } else if (o.endless) {
+        c.fillStyle = '#f3f0e6'; c.font = '700 18px system-ui, sans-serif'; c.fillText((pt ? 'Nível ' : 'Level ') + (o.lv || 1) + ' · ' + (o.countries || 1) + (pt ? ' países' : ' countries'), 28, 212);
+      } else {
+        const mc = ['#8a8e96', '#c7834a', '#c9ced6', '#f2c230'][o.medal || 0];
+        c.fillStyle = mc; c.beginPath(); c.arc(46, 206, 18, 0, TAU); c.fill();
+        c.fillStyle = '#15171c'; c.font = '900 16px system-ui, sans-serif'; c.textAlign = 'center'; c.fillText(o.medal ? String(o.medal) : '–', 46, 212); c.textAlign = 'left';
+        c.fillStyle = '#f3f0e6'; c.font = '800 20px system-ui, sans-serif';
+        c.fillText((o.medal ? (pt ? ['', 'BRONZE', 'PRATA', 'OURO'] : ['', 'BRONZE', 'SILVER', 'GOLD'])[o.medal] : (pt ? 'SEM MEDALHA' : 'NO MEDAL')) + (o.stagePos ? ' · P' + o.stagePos : ''), 74, 213);
+      }
+      c.fillStyle = 'rgba(243,240,230,0.85)'; c.font = '700 15px system-ui, sans-serif'; c.fillText(car.name, 28, Hc - 58);
+      c.fillStyle = '#ff5a1f'; c.font = '900 22px system-ui, sans-serif'; c.fillText('DUSTLINE RALLY', 28, Hc - 28);
+      const fallback = (blob) => {
+        const url = URL.createObjectURL(blob), a = document.createElement('a');
+        a.href = url; a.download = 'dustline-rally.png'; document.body.appendChild(a); a.click(); a.remove();
+        setTimeout(() => URL.revokeObjectURL(url), 4000);
+        toast(pt ? 'Cartão salvo!' : 'Card saved!');
+      };
+      cv.toBlob((blob) => {
+        if (!blob) { toast(pt ? 'Não deu para gerar o cartão' : 'Could not make the card'); return; }
+        let file = null; try { file = new File([blob], 'dustline-rally.png', { type: 'image/png' }); } catch (e) { file = null; }
+        if (file && navigator.canShare && navigator.share && navigator.canShare({ files: [file] })) {
+          navigator.share({ files: [file], title: 'Dustline Rally' }).catch((e) => { if (!e || e.name !== 'AbortError') fallback(blob); });
+        } else fallback(blob);
+      }, 'image/png');
+    } catch (e) { toast(pt ? 'Não deu para gerar o cartão' : 'Could not make the card'); }
   }
   U.hud = (G, dt) => {
     ang += dt * 0.9;
@@ -696,10 +819,10 @@ const UI = (() => {
       const cx = clamp(inf.ox + (car.x - inf.m.x0) * inf.sc, 4, S - 4), cy = clamp(inf.oy + (car.y - inf.m.y0) * inf.sc, 4, S - 4);
       c.fillStyle = '#ff5a1f'; c.strokeStyle = '#fff'; c.lineWidth = 1.5; c.beginPath(); c.arc(cx, cy, 3.5, 0, TAU); c.fill(); c.stroke();
     }
-    // car integrity bar in rally stages: always on, flashes red when a knock takes health
+    // car integrity bar in rally, endless and fuga: always on, flashes red when a knock takes health
     const hpEl = $('h-hp');
     if (hpEl) {
-      const showHp = !run.end && !run.W.free && car.hp != null;
+      const showHp = !run.W.free && car.hp != null;
       hpEl.classList.toggle('hit', !!(car.hpHitT && performance.now() - car.hpHitT < 450));
       hpEl.hidden = !showHp;
       if (showHp) {
@@ -737,7 +860,14 @@ const UI = (() => {
   U.finish = (run) => { if (G.attract) return; wake(false); results = bankRun(run); $('h-notes').innerHTML = ''; noteKey = ''; toast('Finish'); Audio2.call([results.medal === 3 ? 'done_gold' : results.newBest && results.prev != null ? 'done_best' : results.medal === 2 ? 'done_silver' : results.medal === 1 ? 'done_bronze' : 'done_ok']); };
   function toast(t) { const e = $('toast'); e.textContent = T(t); e.classList.add('on'); toastT = 1.8; }
   U.toast = toast;
-  U.haptic = (ms) => { if (set().vib && touchMode && navigator.vibrate) { try { navigator.vibrate(ms); } catch (e) { /* no haptics */ } } };
+  let _lastVib = 0;
+  U.haptic = (pat, minGap) => {
+    if (!set().vib || !touchMode || !navigator.vibrate) return;
+    const now = performance.now();
+    if (minGap && now - _lastVib < minGap) return;
+    _lastVib = now;
+    try { navigator.vibrate(pat); } catch (e) { /* no haptics */ }
+  };
   U.loading = (p, t) => { $('l-bar').style.width = Math.round(p * 100) + '%'; $('l-text').textContent = T(t); };
   U.resize = () => { };
 
@@ -824,6 +954,7 @@ const UI = (() => {
         if (e.pointerType === 'mouse' && e.button !== 0) return;
         if (e.target.closest && e.target.closest('button,.screen,a,input,#h-map')) return;
         e.preventDefault(); Audio2.init();
+        try { stage.setPointerCapture(e.pointerId); } catch (_) {}
         const dir = e.clientX < window.innerWidth / 2 ? -1 : 1;
         holdIds[e.pointerId] = { x: e.clientX, y: e.clientY, dir };
         holdN = Object.keys(holdIds).length;
@@ -831,6 +962,7 @@ const UI = (() => {
       };
       const move = (e) => {
         const h = holdIds[e.pointerId]; if (!h) return;
+        if (e.pointerType === 'mouse' && e.buttons === 0) { up(e); return; }
         h.x = e.clientX; h.y = e.clientY; h.dir = e.clientX < window.innerWidth / 2 ? -1 : 1;
         fl.style.left = h.x + 'px'; fl.style.top = h.y + 'px';
       };

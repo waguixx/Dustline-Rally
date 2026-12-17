@@ -153,6 +153,10 @@ function custVox(v, sp, pt, cu) {
   if (cu.sticker === 1) v.paint((x, y, z, c, t) => { if (!t || z !== top) return null; const d = Math.hypot(x - rcx, y - cy); return d < 1.2 ? 0x1d1d24 : d < 2.7 ? 0xf7f4ea : null; });
   if (cu.sticker === 2) v.paint((x, y, z, c, t) => { if (!t || z !== top || Math.abs(x - rcx) > 3.5 || Math.abs(y - cy) > 2.6) return null; const d = Math.abs(x - rcx) / 3.5 + Math.abs(y - cy) / 2.6; return Math.hypot(x - rcx, y - cy) < 1.2 ? 0x2a4fa0 : d < 0.95 ? 0xf2d230 : 0x1f9a4a; });
   if (cu.sticker === 3) v.paint((x, y, z, c, t) => { if (!t || c !== B || z === top) return null; if (x < L * 0.62) return null; const f = (L - x) / (L * 0.38); const e = Math.abs(y - cy) / (W / 2); if (e > 0.25 + 0.55 * f + 0.12 * Math.sin(x * 2.1)) return null; return f > 0.55 ? 0xffd23a : f > 0.25 ? 0xff8a1e : 0xd8321e; });
+  // prestige: Brazil champion, green-yellow-green racing stripes over the whole top with a blue roof disc
+  if (cu.sticker === 4) v.paint((x, y, z, c, t) => { if (!t || c !== B) return null; if (z === top && Math.hypot(x - rcx, y - cy) < 1.6) return 0x2a4fa0; const d = Math.abs(y - cy); return d < 0.8 ? 0xf2d230 : d < 2.0 ? 0x1f9a4a : null; });
+  // prestige: outlaw gold five-point star on the roof
+  if (cu.sticker === 5) v.paint((x, y, z, c, t) => { if (!t || z !== top) return null; const dx = x - rcx, dy = y - cy, r = Math.hypot(dx, dy); if (r > 3.4) return null; const a = Math.atan2(dy, dx), sr = 1.4 + 1.9 * Math.pow(Math.abs(Math.cos(a * 2.5)), 3); return r < sr ? (r < 1 ? 0xfff2a0 : 0xffc21e) : (r < 3.4 ? 0x15171c : null); });
   if (cu.food && sp.id === 'kombosa') {
     for (let x = Math.round(rcx) - 4; x <= Math.round(rcx) + 4; x++) for (let z = top + 1; z <= top + 3; z++) v.set(x, Math.round(cy), z, z === top + 2 ? (x % 2 ? 0xd8321e : 0xf7f4ea) : 0xf2d230);
     v.paint((x, y, z, c, t, s) => (s && !t && y === 0 && z >= top - 3 && z <= top - 2 && x > 3 && x < L - 4) ? ((x >> 1) % 2 ? 0xd8321e : 0xf7f4ea) : null);

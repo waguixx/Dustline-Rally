@@ -15,11 +15,13 @@ function makeCar(carId, paint, opt) {
     air: false, roll: 0, pitch: 0, squash: 0, rpm: 0, gear: 1, shiftT: 0, sink: 0, hitT: 0, bump: 0, d: 0,
   };
 }
-function placeCar(W, car, fi) {
+function placeCar(W, car, fi, resetHp) {
   const P = trackPoint(W.track, fi, 0, {});
   car.x = P.x; car.y = P.y; car.a = P.a; car.vx = car.vy = car.w = car.z = car.vz = 0; car.fi = fi; car.air = false; car.sink = 0; car.steer = 0; car.slip = 0;
   car.speed = 0; car.vf = 0; car.vl = 0; car._pvf = 0; car._pfi = fi; car.slide = 0; car.bite = 0; car.roll = 0; car.pitch = 0; car.squash = 0; car.bump = 0;
-  car._rev = 0; car._stuck = 0; car._px = null; car._py = null; car._pa = null; car._ya = null; car._hs = 0; car._revT = 0; car._lerp = false; car._mkOn = false;
+  car._rev = 0; car._stuck = 0; car._px = null; car._py = null; car._pa = null; car._lerp = false; car._mkOn = false;
+  car._spin = 0; car._boost = 0; car._blk = 0; car._contact = 0; car._ht = 0; car._hd = 0; car._shx = 0; car._shy = 0; car._revDir = 0; car._overLock = 0; car.hairT = 0; car.beta = 0; car.puddle = false; car._wetT = 0;
+  if (resetHp) { car.hp = 100; car.hpHitT = 0; }
 }
 
 // v10l: the car moves about 30% slower on screen than before: a lower top speed (SPD_BASE) and a slower clock for the car
@@ -35,18 +37,18 @@ function kmhOf(v) { return v / (KMH_DIV * (PACE || 1)) * 3.6; }
 // the car spins; minV: below about this speed the car just grips (manoeuvres, reverse); ramp: a press shorter than this
 // only corrects the line; brake: deceleration of the brakes (u/s^2); slowK / slowV: below slowV the slide is narrower,
 // kHold up to (1 + slowK) times higher.
-const DRIFTP = { yaw: 2.6, resp: 12, kHold: 3.7, kRelMin: 4, kGrip: 14, align: 3, loss: 0.6, maxA: 1.0, spinA: 1.3, minV: 60, ramp: 0.15, brake: 150, slowK: 0.8, slowV: 170 };
+const DRIFTP = { yaw: 2.6, resp: 12, respRel: 24, kHold: 3.7, kRelMin: 4, kGrip: 14, align: 3, loss: 0.6, maxA: 1.0, spinA: 1.05, minV: 60, ramp: 0.09, brake: 150, slowK: 0.8, slowV: 170 };
 // v11b: hairpins. Holding into a really tight bend (radius under HAIRP.r0, full effect at HAIRP.r1) the car swings wider:
-// it turns faster (yaw), the tail goes further out (kHold lower, maxA higher), the slide scrubs more speed and the
+// it turns faster (yaw), the tail goes further out (kHold lower, maxA capped at 1.05 rad), the slide scrubs more speed and the
 // engine pushes less, so the car can get round a U-turn without the brakes.
-const HAIRP = { r0: 95, r1: 45, yaw: 0.55, kHold: 0.55, maxA: 0.3, loss: 1.6, thr: 0.75, look: 14 };
+const HAIRP = { r0: 95, r1: 45, yaw: 0.55, kHold: 0.55, maxA: 0.05, loss: 1.6, thr: 0.75, look: 14 };
 // how tight the bend just ahead is, 0..1, counting only a bend the steering is turned into
 function hairpinT(tr, fi, dir) {
   if (!dir || !tr || !tr.k) return 0; let mk = 0; const i0 = fi | 0;
   for (let j = -2; j <= HAIRP.look; j++) { const k = tr.k[clamp(i0 + j, 0, tr.n - 1)]; if (sign(k) === dir && Math.abs(k) > mk) mk = Math.abs(k); }
   return mk > 0 ? smooth(clamp((HAIRP.r0 - 1 / mk) / (HAIRP.r0 - HAIRP.r1), 0, 1)) : 0;
 }
-// the driving profiles all share that model: Easy straightens fastest when you let go; only Pro can spin
+// the driving profiles all share that model: Easy straightens fastest when you let go; Pro scrubs extra speed if over-rotated
 const DP_PROF = [{ kRel: 6, spin: true }, null, { kRel: 8, spin: false }, { kRel: 10, spin: false }]; // indexed by set.stab: 0 Pro, 2 Normal, 3 Easy
 // how much each surface holds the car's path to its nose (tarmac 1): lower = wider, longer slides
 const DSURF = [1, 0.8, 0.8, 0.7, 0.6, 0.35, 0.7, 0.9, 1, 0.7, 0.7];
@@ -78,6 +80,19 @@ function stepCar(run, car, inp, dt, fx) {
   if (run.wet && S.surf === SURF.cobble) { lat *= 0.74; }
   car.water = S.water;
   if (S.water === 1) { drag += 1.1; }
+  car.puddle = false;
+  if (W.puddles && W.puddles.length && !car.air) {
+    for (let i = 0; i < W.puddles.length; i++) {
+      const p = W.puddles[i];
+      if (Math.abs(p.fi - car.fi) > 22) continue;
+      const dx = car.x - p.x, dy = car.y - p.y, ca0 = Math.cos(-p.a), sa0 = Math.sin(-p.a);
+      const lx = dx * ca0 - dy * sa0, ly = dx * sa0 + dy * ca0;
+      if ((lx * lx) / (p.rx * p.rx) + (ly * ly) / (p.ry * p.ry) <= 1.05) {
+        car.puddle = true; car._wetT = 1.6; lat *= 0.88; drag += 0.22; break;
+      }
+    }
+  }
+  if (!car.puddle && car._wetT > 0) car._wetT = Math.max(0, car._wetT - dt);
   { const pk = sp.id; // the cars' strong points
     if (pk === 'gaivota' && (S.surf === SURF.tarmac || S.surf === SURF.cobble)) { lat *= 1.07; trac *= 1.05; }
     else if (pk === 'sertanejo' && (S.surf === SURF.mud || S.surf === SURF.rough || S.water)) drag *= 0.5;
@@ -112,30 +127,24 @@ function stepCar(run, car, inp, dt, fx) {
   } else {
     // v11: one drift model for the whole game. Hold a side and the car turns at a steady rate while its path chases the
     // nose at a rate the ground allows, so the tail steps out to an angle you learn (about 38 deg on tarmac, 47 on dirt,
-    // 60 on snow). Let go and the path catches the nose and the nose swings back to the path: the car straightens in ~0.2 s.
+    // 60 on snow). Let go and the path catches the nose and the nose swings back to the path: the car straightens cleanly.
     const DP = DRIFTP, prof = inp.prof || DP_PROF[2], vs = SK / SPD_BASE;
     let spd = Math.hypot(vf, vl), beta = Math.atan2(vl, Math.max(vf, 0.001));
     // a tight bend the player is holding into (see HAIRP)
-    // v11c: how far the car is already turned past the road just ahead, toward the side being held (radians).
-    // The hairpin help stops once the car points down the road again, and (except in Pro) the car will not keep
-    // spinning on the spot when the thumb stays down: past about 30 degrees the turn eases off.
+    // v11d: measure both nose and velocity angle past the road ahead in the held direction;
+    // past ~65 deg (normal) or ~105 deg (hairpin) yaw drops all the way to 0 so the car never spins in circles,
+    // while steering in the opposite direction remains 100% free to return to the road.
     const sDir = Math.abs(car.steer) > 0.08 ? sign(car.steer) : 0;
-    const over = sDir && car.speed > 20 ? angDiff(Math.atan2(car.vy, car.vx), tr.a[clamp(Math.round(car.fi) + 4, 0, tr.n - 1)]) * sDir : 0;
-    const hT = (car.on || car.edge < 20 ? hairpinT(tr, car.fi, sDir) : 0) * clamp((0.25 - over) / 0.45, 0, 1);
-    // v12: no donuts. Holding a side turns the nose only until it points about 95 deg past the road ahead; there the
-    // turn stops instead of carrying on round in a circle. Measured on the nose, so it also holds at low speed and
-    // off the road, in Easy and Normal (Pro can still spin; free roam only near a road). Holding the other side (the short way back to the road) is never limited.
-    const fiA = clamp(Math.round(car.fi) + 4, 0, tr.n - 1);
-    let overN = sDir ? angDiff(car.a, tr.a[fiA]) * sDir : 0;
-    // On stacked switchbacks the nearest road can flip to the leg coming back, which would wrongly free the turn again,
-    // so during one hold the angle is followed continuously: start angle + how far the nose turned - how far the road turned.
-    if (!tr.ua) { const ua = tr.ua = new Float32Array(tr.n); ua[0] = tr.a[0]; for (let i = 1; i < tr.n; i++) ua[i] = ua[i - 1] + angDiff(tr.a[i], tr.a[i - 1]); }
-    const dA = car._ya == null ? 0 : angDiff(car.a, car._ya); car._ya = car.a;
-    if (!sDir) car._hs = 0;
-    else if (car._hs !== sDir) { car._hs = sDir; car._h0 = overN; car._hr = 0; car._hu = tr.ua[fiA]; }
-    else { car._hr += dA * sDir; if (!W.free) overN = car._h0 + car._hr - (tr.ua[fiA] - car._hu) * sDir; }
-    const noDonut = Math.min(!prof.spin && (car.on || car.edge < 30) ? Math.max(0.3, 1 - clamp((over - 0.5) / 0.7, 0, 1) * 0.7) : 1,
-      !prof.spin && (!W.free || car.edge < 90) ? clamp(1 - (overN - 1.15) / 0.5, 0, 1) : 1);
+    const roadA = tr.a[clamp(Math.round(car.fi) + 4, 0, tr.n - 1)];
+    const hRaw = (car.on || car.edge < 20) ? hairpinT(tr, car.fi, sDir) : 0;
+    const overA = sDir ? angDiff(car.a, roadA) * sDir : 0;
+    const overV = sDir && spd > 15 ? angDiff(Math.atan2(car.vy, car.vx), roadA) * sDir : overA;
+    const over = Math.max(overA, overV);
+    const hT = hRaw * clamp((0.25 - overV) / 0.45, 0, 1);
+    const lim = lerp(1.13, 1.83, hRaw); // ~65 deg normal corners, ~105 deg hairpins
+    if (!sDir || (car._overLock && car._overLock !== sDir)) car._overLock = 0;
+    else if ((!W.free || car.on) && over >= lim) car._overLock = sDir;
+    const noDonut = (sDir && (!W.free || car.on)) ? (car._overLock === sDir ? 0 : clamp((lim - over) / 0.35, 0, 1)) : 1;
     car.hairT = hT;
     // drive along the path: a slide does not take the push away
     if (car.thr > 0 && run.state !== 'count') {
@@ -150,7 +159,7 @@ function stepCar(run, car, inp, dt, fx) {
     if (car.thr === 0 && car.brk === 0) spd -= Math.min(spd, 14 * dt);
     // slow: plain grip; at speed: the drift model
     const dF = smooth(clamp((spd - DP.minV * 0.7 * vs) / (DP.minV * 0.6 * vs), 0, 1));
-    // the first ~0.15 s of a press only corrects the line; holding on opens the slide
+    // the first ~0.09 s of a press only corrects the line; holding on opens the slide
     const held = Math.abs(car.steer) > 0.08, hd = sign(car.steer);
     if (!held) { car._ht = 0; car._hd = 0; car._spun = false; } // Pro: one spin per hold, never a chain of them
     else if (hd !== car._hd) { car._ht = Math.abs(beta) > 0.2 ? DP.ramp : 0; car._hd = hd; } // flicking into the next bend keeps the slide alive
@@ -168,25 +177,30 @@ function stepCar(run, car, inp, dt, fx) {
     const yawMax = DP.yaw * (1 + HAIRP.yaw * hT) * noDonut * sp.steer * clamp(spd / (55 * vs), 0, 1);
     let wt = car.steer * yawMax * (0.6 + 0.4 * ramp);
     if (!held) wt += beta * DP.align * dF; // let go: the nose swings back to where the car is going
-    if (car._spin > 0) { // Pro only: a slide pushed far past the limit spins the car
-      car._spin -= dt; k = 1.2;
-      // v12: the spin ends: the car stops rotating and the tyres bite, so it does not slide on sideways and spin again
-      if (car._spin <= 0) { car.w *= 0.15; car._grab = 0.7; }
-    }
-    else car.w += (wt - car.w) * Math.min(1, DP.resp * dt);
-    if (car._grab > 0) { car._grab -= dt; k = Math.max(k, DP.kGrip * 0.7); }
+    const resp = held ? DP.resp : DP.respRel;
+    car.w += (wt - car.w) * Math.min(1, resp * dt);
+    if (!held && sign(car.w) === -sign(beta)) car.w *= Math.max(0, 1 - DP.respRel * dt);
+    if (sDir && noDonut === 0 && sign(car.w) === sDir) car.w *= Math.max(0, 1 - 24 * dt);
     // the path turns towards the nose
     beta *= 1 - Math.min(1, k * dt);
-    const ab = Math.abs(beta), maxA = DP.maxA + HAIRP.maxA * hT;
-    if (ab > maxA && !(car._spin > 0)) {
-      if (prof.spin && held && !car._spun && !(car._grab > 0) && ab > DP.spinA && dF > 0.5) { car._spin = 0.7; car._spun = true; spd *= 0.5; car.w = -sign(beta) * 4.5; if (fx && fx.spin) fx.spin(car); }
-      else beta = sign(beta) * (maxA + (ab - maxA) * Math.max(0, 1 - 6 * dt)); // soft limit, no spin
+    const maxA = Math.min(1.05, DP.maxA + HAIRP.maxA * hT);
+    let ab = Math.abs(beta);
+    if (ab > maxA) {
+      if (prof.spin && dF > 0.5) {
+        // Pro: penalise over-rotating with extra speed loss and slower recovery, never hijack rotation
+        spd *= Math.max(0, 1 - 1.6 * dt);
+        if (held) car.w *= Math.max(0, 1 - 6 * dt);
+      }
+      beta = sign(beta) * Math.min(1.05, maxA + (ab - maxA) * Math.max(0, 1 - 12 * dt));
+      ab = Math.abs(beta);
     }
+    if (spd > 15) beta = clamp(beta, -1.05, 1.05);
     // a slide scrubs speed, more the wider it is
     spd -= spd * DP.loss * (1 + HAIRP.loss * hT) * Math.sin(beta) ** 2 * dF * dt;
     // PERFECT exit: a short push
     if (car._boost > 0) { car._boost -= dt; if (spd < maxV * 1.08) spd += spd * (0.06 / 0.4) * dt; }
     vf = spd * Math.cos(beta); vl = spd * Math.sin(beta);
+    if (spd > 15 && vf < 0) vf = 0.01;
     car.a += car.w * dt;
     car.slip = Math.abs(vl); car.beta = beta; car.slide = clamp(ab / 0.5, 0, 1) * dF;
     const av = Math.abs(vf);
@@ -305,7 +319,7 @@ function makeRun(W, carId, paint, mode, opt) {
     split: 0, splitT: [], penalty: 0, hits: 0, resets: 0, wrongT: 0, tick: 0, runTick: 0, rec: [], finishT: 0, doneT: 0, topSpeed: 0, airT: 0, driftT: 0,
     wet: W.stage.weather === 'rain', msg: null,
   };
-  placeCar(W, run.car, W.track.startI - 9);
+  placeCar(W, run.car, W.track.startI - 9, true);
   return run;
 }
 function resetCar(run, penalty) {
@@ -379,7 +393,8 @@ function stepRun(run, inp, fx) {
     const k = driftK(car);
     if (run.hits !== run._dh) { run._dh = run.hits; if (run.dOn || run.dCombo) { run.dOn = false; run.dCur = 0; run.dCombo = 0; run.dLost = 1.2; run.pfT = 0; } }
     if (k > 0.45 && car.speed > 55 && car.on && !car.air) {
-      if (!run.dOn) { run.dOn = true; run.dCombo = (run.dGap || 9) < DRIFT_GAP ? Math.min(9, (run.dCombo || 0) + 1) : 1; run.dCur = 0; run.dDur = 0; run.pfT = 0; }
+      if (!run.dOn) { run.dOn = true; run.dCombo = (run.dGap || 9) < DRIFT_GAP ? Math.min(9, (run.dCombo || 0) + 1) : 1; run.dCur = 0; run.dDur = 0; run.pfT = 0; run._dDir = 0; }
+      run._dDir = (Math.abs(car.steer) > 0.12 ? sign(car.steer) : -sign(car.beta || 0)) || run._dDir || 0;
       run.dEdge = edgeMult(car); run.dDur += dt;
       run.dCur += k * car.speed * dt * 0.1 * run.dCombo * run.dEdge * (car.spec.id === 'opalao' ? 1.25 : 1); run.dGap = 0;
     } else {
@@ -389,7 +404,7 @@ function stepRun(run, inp, fx) {
       if (run.pfT > 0) {
         run.pfT -= dt;
         const ta = tr.a[clamp(car.fi | 0, 0, tr.n - 1)];
-        if (!car.on || car.air) run.pfT = 0;
+        if (!car.on || car.air || (Math.abs(car.steer) > 0.12 && run._dDir && sign(car.steer) === -run._dDir)) run.pfT = 0;
         else if (Math.abs(car.beta || 0) < 8 * Math.PI / 180 && Math.abs(angDiff(car.a, ta)) < 13 * Math.PI / 180) {
           run.pfT = 0; const bonus = run.dLast * 0.5;
           run.dPts = (run.dPts || 0) + bonus; run.dLast += bonus; run.dShow = 1.4;
@@ -474,7 +489,7 @@ function botDrive(run, skill, out) {
 // ---------- side steering: thumb on the left half turns left, right half turns right, both thumbs brake ----------
 // The wheel does not snap: it winds on while the thumb is held and unwinds when it lifts, and gives less lock at speed,
 // so holding gives a smooth, even arc and short taps give small corrections. The car accelerates by itself.
-const SIDEP = { wind: 9.5, back: 12, flip: 16, hiCut: 0.12 };
+const SIDEP = { wind: 15, back: 28, flip: 16, hiCut: 0.12 };
 // v11: nose stuck against a wall or a building for ~0.4 s: the car backs off by itself for a moment, swinging its tail
 // round towards the road, then drives on (botDrive does the backing while car._rev runs)
 function bumpReverse(run) {
@@ -557,7 +572,8 @@ function cornerAssist(run, out, lvl) {
   const allow = cornerAllow(run, lvl === 2 ? 0.95 : 0.9), v = car.speed;
   if (lvl === 1 && allow > 105 * spdK() / SPD_BASE) return out; // light: only the really tight ones
   if (v > allow) { out.thr = Math.min(out.thr, clamp(1 - (v - allow) / 10, 0, 1)); run._cAs = 1; } else run._cAs = 0;
-  if (lvl === 2 && v > allow + 10 && Math.abs(out.steer) < 0.55) out.brk = Math.min(0.7, (v - allow - 10) / 35);
+  const inHairpin = car.hairT > 0.1 || hairpinT(tr, car.fi, 1) > 0.1 || hairpinT(tr, car.fi, -1) > 0.1;
+  if (lvl === 2 && !inHairpin && v > allow + 10 && Math.abs(out.steer) < 0.55) out.brk = Math.min(0.7, (v - allow - 10) / 35);
   return out;
 }
 const DRIFT_GAP = 2.5; // seconds between slides before the combo resets

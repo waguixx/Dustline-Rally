@@ -32,33 +32,38 @@ const FX = {
           car.vx * 0.45 + Math.cos(a) * s, car.vy * 0.45 + Math.sin(a) * s, 55 + Math.random() * 75,
           0.55 + Math.random() * 0.4, k % 3 === 0 ? 2 : 1, 0, cols[k % cols.length]);
       }
-      if (!G.attract) (Audio2.crunch ? Audio2.crunch() : Audio2.knock());
+      if (!G.attract) { (Audio2.crunch ? Audio2.crunch() : Audio2.knock()); if (hasUI) UI.haptic(8, 80); }
       cam.shake = Math.min(1, cam.shake + 0.06);
       return;
     }
     const a = Math.random() * TAU;
     debris.push({ m, x: ox, y: oy, z: 1, vx: car.vx * 0.9 + Math.cos(a) * 40, vy: car.vy * 0.9 + Math.sin(a) * 40, vz: 90 + Math.random() * 80, rot: W.orot[o], w: (Math.random() - 0.5) * 14, life: 2.2 });
     if (debris.length > 24) debris.shift();
-    if (!G.attract) Audio2.knock();
+    if (!G.attract) { Audio2.knock(); if (hasUI) UI.haptic([14, 18, 10], 80); }
     cam.shake = Math.min(1, cam.shake + 0.15);
   },
   crash(car, imp, x, y, mi, glance) {
-    if (!G.attract && G.run && G.run.end && G.run.car === car && G.run.state === 'run' && (!glance || imp >= 60)) endCrash(G.run, this, 'crash');
     cam.shake = Math.min(1, cam.shake + imp / 200);
     const m = mi >= 0 ? G.W.models[mi] : null, leafy = m && /pine|spruce|birch|oak|sitka|cedar|sakura|maple|olive|cypress|acacia|palm|bush|hedge|poplar|bamboo/.test(m.name);
     for (let k = 0; k < 8; k++) { const a = Math.random() * TAU, s = 30 + Math.random() * 70; spawnP(1, x, y, 4 + Math.random() * 8, Math.cos(a) * s, Math.sin(a) * s, 60 + Math.random() * 60, 0.7, 1, 0, leafy ? (m.name.startsWith('sakura') ? '#f5b5cc' : m.name.startsWith('snow') ? '#ffffff' : '#4f8a45') : (k % 2 ? '#f6c62c' : '#d8d8d8')); }
     if (!leafy && imp > 30) sparks(x, y, car.vx, car.vy, 6 + Math.min(14, imp / 12 | 0)); // v11: metal on wall, rail or rock
-    if (!G.attract) { Audio2.crash(Math.min(1, imp / 180)); if (hasUI) UI.haptic(40); }
+    if (!G.attract) { Audio2.crash(Math.min(1, imp / 180)); if (hasUI) UI.haptic(imp >= 90 ? [45, 30, 65] : (imp >= 50 ? 36 : 22)); }
     const mult = car.spec.id === 'besouro' ? 0.6 : 1;
     if (!G.attract && car.dmg != null) { car.dmg += imp * mult; const lv = car.dmg > 520 ? 3 : car.dmg > 260 ? 2 : car.dmg > 90 ? 1 : 0; if (lv > car.dmgLvl) { car.dmgLvl = lv; car.model = carModel(car.spec.id, car.paintIdx, lv, car._cu); } }
     this.hurt(car, (glance ? imp * 0.16 : imp * 0.42) * mult);
   },
-  // rally stages only: knocks take a bite out of the car's health, and at zero the car is wrecked
+  // rally, endless and fuga: knocks take a bite out of the car's health, and at zero the car is wrecked
   hurt(car, loss) {
-    if (G.attract || !G.run || G.run.end || G.run.mode === 'free' || G.run.car !== car || G.run.state !== 'run' || !(loss > 0)) return;
+    if (G.attract || !G.run || G.run.mode === 'free' || G.run.car !== car || G.run.state !== 'run' || !(loss > 0)) return;
     car.hp = Math.max(0, (car.hp != null ? car.hp : 100) - loss);
     car.hpHitT = performance.now();
     if (car.hp <= 0) {
+      if (G.run.end) {
+        if (typeof endSafe === 'function' && endSafe(G.run)) { car.hp = 1; endCrash(G.run, this, 'crash'); return; }
+        for (let k = 0; k < 14; k++) { const a = Math.random() * TAU, s = 20 + Math.random() * 70; spawnP(0, car.x, car.y, 4, Math.cos(a) * s, Math.sin(a) * s, 26, 0.9, 4, 12, k % 3 === 0 ? '#ff6a28' : '#2a2c32'); }
+        endCrash(G.run, this, 'crash');
+        return;
+      }
       G.run.wrecked = true; G.run.state = 'done'; G.run.doneT = 0; G.run.finishT = G.run.t;
       for (let k = 0; k < 14; k++) { const a = Math.random() * TAU, s = 20 + Math.random() * 70; spawnP(0, car.x, car.y, 4, Math.cos(a) * s, Math.sin(a) * s, 26, 0.9, 4, 12, k % 3 === 0 ? '#ff6a28' : '#2a2c32'); }
       if (hasUI && UI.wrecked) UI.wrecked(G.run);
@@ -79,7 +84,7 @@ const FX = {
   finish(run) { if (G.attract) return; Audio2.finish(); if (hasUI) UI.finish(run); },
   endOver(run) { Audio2.finish(); if (hasUI) UI.endOver(run); },
   msg(t) { if (hasUI && !G.attract) UI.toast(t); },
-  perfect(run, bonus) { if (G.attract || !G.run || G.run !== run) return; Audio2.perfect(); backfire(run.car, true); if (hasUI) { UI.perfect(run, bonus); UI.haptic(18); } },
+  perfect(run, bonus) { if (G.attract || !G.run || G.run !== run) return; Audio2.perfect(); backfire(run.car, true); if (typeof Save !== 'undefined' && Save.d && Save.d.stats) { Save.d.stats.perfects = (Save.d.stats.perfects || 0) + 1; if (typeof dailyHit === 'function') dailyHit('perfect'); if (Save.d.stats.perfects >= 10 && typeof achCheck === 'function') achCheck(false); } if (hasUI) { UI.perfect(run, bonus); UI.haptic(18); } },
   spin(car) { if (G.attract || !G.run || G.run.car !== car) return; Audio2.whoosh(); if (hasUI) UI.haptic(30); },
 };
 
@@ -135,8 +140,17 @@ function loadStage(stageId, carId, paint, opts) {
           while (k < list.length && performance.now() - t1 < 14) { getChunk(W, list[k][0], list[k][1], true); k++; }
           prog(0.75 + 0.25 * k / list.length, 'Painting the ground');
           if (k < list.length) return setTimeout(gen, 0);
-          G.ghost = null; G.ghostRec = null;
+          G.ghost = null; G.ghostRec = null; G.ghostBot = null;
           if (opts.ghost) { const rec = unpackGhost(opts.ghost.data); if (rec) { G.ghostRec = rec; G.ghost = { x: rec[0] / 2, y: rec[1] / 2, a: rec[2] / 100, model: carModel(opts.ghost.car || carId, opts.ghost.paint || 0) }; } }
+          else if (opts.medalGhost && !opts.attract && !stage.free && !stage.endless && typeof medalTimes === 'function') {
+            const mt = medalTimes(stage), tgtT = mt[opts.medalGhost - 1] || 70;
+            const gr = makeRun(W, carId, paint, 'race', { stock: true });
+            gr.state = 'run'; gr.count = 0;
+            const m = carModel(carId, paint);
+            if (typeof bakeModel === 'function') bakeModel(m, 48);
+            G.ghostBot = { run: gr, inp: { steer: 0, thr: 0, brk: 0, hb: false }, medal: opts.medalGhost, tgtT, skill: opts.medalGhost === 3 ? 0.94 : opts.medalGhost === 2 ? 0.84 : 0.74 };
+            G.ghost = { x: gr.car.x, y: gr.car.y, a: gr.car.a, model: m, medal: opts.medalGhost };
+          }
           G.state = opts.attract ? 'attract' : 'race';
           resolve(W);
         };

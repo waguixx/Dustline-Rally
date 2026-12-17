@@ -169,11 +169,7 @@ const BR_FREE = {
 STAGE_SCRIPTS.br0s = STAGE_SCRIPTS.br0n = STAGE_SCRIPTS.br0;
 BR_FREE.stages.forEach((s, si) => { s.country = BR_FREE; s.ci = -1; s.si = si; s.no = 99; s.script = STAGE_SCRIPTS[s.id]; STAGE_BY_ID[s.id] = s; });
 // The championship opens in Brazil: red dirt on a farm, gravel in the misty hills, cobbles through a country town.
-// The roads are proven layouts from other rallies, mirrored, so they never cross themselves.
-{ const mir = (sc) => sc.replace(/(^| )([lr])(\d)/g, (m, a, d, n) => a + (d === 'l' ? 'r' : 'l') + n).replace(/(m[a-z_0-9]+),([lr]),/g, (m, a, d) => a + ',' + (d === 'l' ? 'r' : 'l') + ',');
-  STAGE_SCRIPTS.bra1 = 'tdirt ' + mir(STAGE_SCRIPTS.fi1);
-  STAGE_SCRIPTS.bra2 = 'tgravel w48 ' + mir(STAGE_SCRIPTS.wa1);
-  STAGE_SCRIPTS.bra3 = 'tdirt ' + mir(STAGE_SCRIPTS.it1).replace(/ttarmac w46/g, 'tdirt w50').replace(/ttarmac/g, 'tdirt'); }
+// bra1–bra4 have their own original scripts in js/21_scripts.js.
 const BR_RASTRO_THEME = Object.assign({}, BR_FREE.theme, {
   ground: [0x386634, 0x42743c, 0x4c8244, 0x58904e], floor: [0x2c522a, 0x345e30, 0x3e6a38, 0x487840], hill: 0.9, lake: 1.0,
   rail: 'rail_stone', cliff: [0x4c4842, 0x625e56, 0x767268, 0x8c887e],
