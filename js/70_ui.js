@@ -5,9 +5,11 @@ const LOAD_BG = { fi: 'fi', it: 'it', ke: 'ke', se: 'se', wa: 'wa', ma: 'ma', jp
 const LOAD_BG_STAGE = { bra1: 'br-fazenda', bra2: 'br-garoa', bra4: 'br-serra', br0: 'br-vale', br0s: 'br-vale', br0n: 'br-vale' };
 function loadBgOf(st) { return (st && (LOAD_BG_STAGE[st.id] || LOAD_BG[st.country && st.country.id])) || 'br-vila'; }
 const LOAD_SHADE = 'linear-gradient(180deg,rgba(17,19,26,.15) 0%,rgba(17,19,26,.35) 40%,rgba(17,19,26,.92) 72%,#11131a 100%)';
-function setLoadBg(key) { const el = document.getElementById('loading'); if (el) el.style.backgroundImage = LOAD_SHADE + ",url('assets/bg/" + key + ".webp')"; } // inline, so the path is relative to index.html
+// the single-file build (artifact) carries the pictures in window.ASSET_DATA; the app and the dev server load the files
+function assetUrl(p) { return (window.ASSET_DATA && window.ASSET_DATA[p]) || p; }
+function setLoadBg(key) { const el = document.getElementById('loading'); if (el) el.style.backgroundImage = LOAD_SHADE + ",url('" + assetUrl('assets/bg/' + key + '.webp') + "')"; } // inline, so the path is relative to index.html
 const GARAGE_BG = new Image(); let garageBgOk = false;
-GARAGE_BG.onload = () => { garageBgOk = true; }; GARAGE_BG.src = 'assets/bg/garagem.webp';
+GARAGE_BG.onload = () => { garageBgOk = true; }; GARAGE_BG.src = assetUrl('assets/bg/garagem.webp');
 const UI = (() => {
   const $ = (id) => document.getElementById(id);
   const U = {};
