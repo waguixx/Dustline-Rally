@@ -36,6 +36,16 @@ function kmhOf(v) { return v / (KMH_DIV * (PACE || 1)) * 3.6; }
 // only corrects the line; brake: deceleration of the brakes (u/s^2); slowK / slowV: below slowV the slide is narrower,
 // kHold up to (1 + slowK) times higher.
 const DRIFTP = { yaw: 2.6, resp: 12, kHold: 3.7, kRelMin: 4, kGrip: 14, align: 3, loss: 0.6, maxA: 1.0, spinA: 1.3, minV: 60, ramp: 0.15, brake: 150, slowK: 0.8, slowV: 170 };
+// v11b: hairpins. Holding into a really tight bend (radius under HAIRP.r0, full effect at HAIRP.r1) the car swings wider:
+// it turns faster (yaw), the tail goes further out (kHold lower, maxA higher), the slide scrubs more speed and the
+// engine pushes less, so the car can get round a U-turn without the brakes.
+const HAIRP = { r0: 95, r1: 45, yaw: 0.55, kHold: 0.55, maxA: 0.3, loss: 1.6, thr: 0.75, look: 14 };
+// how tight the bend just ahead is, 0..1, counting only a bend the steering is turned into
+function hairpinT(tr, fi, dir) {
+  if (!dir || !tr || !tr.k) return 0; let mk = 0; const i0 = fi | 0;
+  for (let j = -2; j <= HAIRP.look; j++) { const k = tr.k[clamp(i0 + j, 0, tr.n - 1)]; if (sign(k) === dir && Math.abs(k) > mk) mk = Math.abs(k); }
+  return mk > 0 ? smooth(clamp((HAIRP.r0 - 1 / mk) / (HAIRP.r0 - HAIRP.r1), 0, 1)) : 0;
+}
 // the driving profiles all share that model: Easy straightens fastest when you let go; only Pro can spin
 const DP_PROF = [{ kRel: 6, spin: true }, null, { kRel: 8, spin: false }, { kRel: 10, spin: false }]; // indexed by set.stab: 0 Pro, 2 Normal, 3 Easy
 // how much each surface holds the car's path to its nose (tarmac 1): lower = wider, longer slides
@@ -105,10 +115,13 @@ function stepCar(run, car, inp, dt, fx) {
     // 60 on snow). Let go and the path catches the nose and the nose swings back to the path: the car straightens in ~0.2 s.
     const DP = DRIFTP, prof = inp.prof || DP_PROF[2], vs = SK / SPD_BASE;
     let spd = Math.hypot(vf, vl), beta = Math.atan2(vl, Math.max(vf, 0.001));
+    // a tight bend the player is holding into (see HAIRP)
+    const hT = car.on || car.edge < 20 ? hairpinT(tr, car.fi, Math.abs(car.steer) > 0.08 ? sign(car.steer) : 0) : 0;
+    car.hairT = hT;
     // drive along the path: a slide does not take the push away
     if (car.thr > 0 && run.state !== 'count') {
       const r = spd / maxV;
-      spd += 150 * 0.78 * vs * Math.min(1, 62 * vs * 0.85 / Math.max(spd, 1)) * Math.max(0, 1 - r * r) * sp.power * trac * car.thr * dt;
+      spd += 150 * 0.78 * vs * Math.min(1, 62 * vs * 0.85 / Math.max(spd, 1)) * Math.max(0, 1 - r * r) * sp.power * trac * car.thr * (1 - HAIRP.thr * hT) * dt;
     }
     // brakes slow the whole car, never just the front: firm in a slide, no lock-up and no spin
     if (car.brk > 0) { car.bite = Math.min(1, (car.bite || 0) + dt * 5); spd = Math.max(0, spd - DP.brake * Math.min(1, lat + 0.25) * car.brk * car.bite * dt); }
@@ -127,26 +140,26 @@ function stepCar(run, car, inp, dt, fx) {
     // how hard the path chases the nose: low while holding (the tail steps out), high when you let go
     const sf = (DSURF[S.surf] == null ? 0.7 : DSURF[S.surf]) * (lat / su.lat) * sp.grip * (sp.drive === 'rwd' ? 0.9 : 1);
     // slow slides are narrower: the full angle comes in from about 170 u/s, so tight hairpins stay tidy
-    const kRel = Math.max(DP.kRelMin, prof.kRel * sf), kHold = DP.kHold * sf * (1 + DP.slowK * clamp((DP.slowV * vs - spd) / (80 * vs), 0, 1));
+    const kRel = Math.max(DP.kRelMin, prof.kRel * sf), kHold = DP.kHold * sf * (1 + DP.slowK * (1 - hT) * clamp((DP.slowV * vs - spd) / (80 * vs), 0, 1)) * (1 - HAIRP.kHold * hT);
     let k = held ? lerp(kRel, kHold, ramp) : kRel;
     if (car.hb) k *= 0.4;
     if (car.brk > 0) k *= 1.25; // braking tightens the line
     k = lerp(DP.kGrip, k, dF);
     // steering: a steady turn rate that does not fade with speed, softer for the first moment of a press
-    const yawMax = DP.yaw * sp.steer * clamp(spd / (55 * vs), 0, 1);
+    const yawMax = DP.yaw * (1 + HAIRP.yaw * hT) * sp.steer * clamp(spd / (55 * vs), 0, 1);
     let wt = car.steer * yawMax * (0.6 + 0.4 * ramp);
     if (!held) wt += beta * DP.align * dF; // let go: the nose swings back to where the car is going
     if (car._spin > 0) { car._spin -= dt; k = 1.2; } // Pro only: a slide pushed far past the limit spins the car
     else car.w += (wt - car.w) * Math.min(1, DP.resp * dt);
     // the path turns towards the nose
     beta *= 1 - Math.min(1, k * dt);
-    const ab = Math.abs(beta);
-    if (ab > DP.maxA && !(car._spin > 0)) {
+    const ab = Math.abs(beta), maxA = DP.maxA + HAIRP.maxA * hT;
+    if (ab > maxA && !(car._spin > 0)) {
       if (prof.spin && ab > DP.spinA && dF > 0.5) { car._spin = 0.7; spd *= 0.5; car.w = -sign(beta) * 4.5; if (fx && fx.spin) fx.spin(car); }
-      else beta = sign(beta) * (DP.maxA + (ab - DP.maxA) * Math.max(0, 1 - 6 * dt)); // soft limit, no spin
+      else beta = sign(beta) * (maxA + (ab - maxA) * Math.max(0, 1 - 6 * dt)); // soft limit, no spin
     }
     // a slide scrubs speed, more the wider it is
-    spd -= spd * DP.loss * Math.sin(beta) ** 2 * dF * dt;
+    spd -= spd * DP.loss * (1 + HAIRP.loss * hT) * Math.sin(beta) ** 2 * dF * dt;
     // PERFECT exit: a short push
     if (car._boost > 0) { car._boost -= dt; if (spd < maxV * 1.08) spd += spd * (0.06 / 0.4) * dt; }
     vf = spd * Math.cos(beta); vl = spd * Math.sin(beta);
