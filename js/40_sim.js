@@ -19,7 +19,7 @@ function placeCar(W, car, fi, resetHp) {
   const P = trackPoint(W.track, fi, 0, {});
   car.x = P.x; car.y = P.y; car.a = P.a; car.vx = car.vy = car.w = car.z = car.vz = 0; car.fi = fi; car.air = false; car.sink = 0; car.steer = 0; car.slip = 0;
   car.speed = 0; car.vf = 0; car.vl = 0; car._pvf = 0; car._pfi = fi; car.slide = 0; car.bite = 0; car.roll = 0; car.pitch = 0; car.squash = 0; car.bump = 0;
-  car._rev = 0; car._stuck = 0; car._px = null; car._py = null; car._pa = null; car._lerp = false; car._mkOn = false;
+  car._rev = 0; car._stuck = 0; car._px = null; car._py = null; car._pa = null; car._revT = 0; car._lerp = false; car._mkOn = false;
   car._spin = 0; car._boost = 0; car._blk = 0; car._contact = 0; car._ht = 0; car._hd = 0; car._shx = 0; car._shy = 0; car._revDir = 0; car._overLock = 0; car.hairT = 0; car.beta = 0; car.puddle = false; car._wetT = 0;
   if (resetHp) { car.hp = 100; car.hpHitT = 0; }
 }
@@ -161,7 +161,7 @@ function stepCar(run, car, inp, dt, fx) {
     const dF = smooth(clamp((spd - DP.minV * 0.7 * vs) / (DP.minV * 0.6 * vs), 0, 1));
     // the first ~0.09 s of a press only corrects the line; holding on opens the slide
     const held = Math.abs(car.steer) > 0.08, hd = sign(car.steer);
-    if (!held) { car._ht = 0; car._hd = 0; car._spun = false; } // Pro: one spin per hold, never a chain of them
+    if (!held) { car._ht = 0; car._hd = 0; }
     else if (hd !== car._hd) { car._ht = Math.abs(beta) > 0.2 ? DP.ramp : 0; car._hd = hd; } // flicking into the next bend keeps the slide alive
     else car._ht = (car._ht || 0) + dt;
     const ramp = held ? smooth(clamp(car._ht / DP.ramp, 0, 1)) : 0;
@@ -500,8 +500,8 @@ function bumpReverse(run) {
 }
 // v12: backing off a wall with the thumb lifted. The old back-off swung the nose a fixed way for 0.8 s at up to 80 u/s,
 // so a car parked nose-first on a parapet backed, drove straight back into it and backed again, turning further each
-// time: a donut the player could not stop. Now it backs slowly and steers the nose round to the road ahead, and keeps
-// backing (up to ~2.2 s) until it points within ~17 deg of it, so letting go always ends with the car facing the road.
+// time. Now it backs slowly and steers the nose round to the road ahead, and keeps backing (up to ~2.2 s) until it
+// points within ~17 deg of it, so letting go always ends with the car facing the road.
 function backOffSteer(run, out, d) {
   const car = run.car, tr = run.W.track;
   const diff = angDiff(car.a, tr.a[clamp(Math.round(car.fi) + 6, 0, tr.n - 1)]);
