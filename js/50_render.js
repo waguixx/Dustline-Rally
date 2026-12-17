@@ -191,10 +191,13 @@ function drawWeather(ctx, dt, t, car) {
 function drawWeather0(ctx, dt, t, car) {
   const W = V.W, H = V.H, kind = wx.kind;
   if (kind === 'fog') {
+    const light = !!(typeof G !== 'undefined' && G.run && G.run.W && G.run.W.stage && G.run.W.stage.fogLight);
     const g = ctx.createLinearGradient(0, 0, 0, V.ay);
-    g.addColorStop(0, 'rgba(216,224,228,0.88)'); g.addColorStop(0.55, 'rgba(216,224,228,0.44)'); g.addColorStop(1, 'rgba(216,224,228,0.1)');
+    g.addColorStop(0, light ? 'rgba(216,226,232,0.44)' : 'rgba(216,224,228,0.88)');
+    g.addColorStop(0.55, light ? 'rgba(216,226,232,0.18)' : 'rgba(216,224,228,0.44)');
+    g.addColorStop(1, light ? 'rgba(216,226,232,0.04)' : 'rgba(216,224,228,0.1)');
     ctx.fillStyle = g; ctx.fillRect(0, 0, W, V.ay);
-    ctx.fillStyle = 'rgba(216,224,228,0.1)'; ctx.fillRect(0, V.ay, W, H - V.ay);
+    ctx.fillStyle = light ? 'rgba(216,226,232,0.04)' : 'rgba(216,224,228,0.1)'; ctx.fillRect(0, V.ay, W, H - V.ay);
     return;
   }
   if (!wx.n) return;

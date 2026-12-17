@@ -184,10 +184,19 @@ BR_SERRA.stages.forEach((s, si) => { s.country = BR_SERRA; s.ci = -1; s.si = si;
   STAGE_SCRIPTS.bra1 = 'tdirt ' + mir(STAGE_SCRIPTS.fi1);
   STAGE_SCRIPTS.bra2 = 'tgravel w48 ' + mir(STAGE_SCRIPTS.wa1);
   STAGE_SCRIPTS.bra3 = 'tdirt ' + mir(STAGE_SCRIPTS.it1).replace(/ttarmac w46/g, 'tdirt w50').replace(/ttarmac/g, 'tdirt'); }
+const BR_RASTRO_THEME = Object.assign({}, BR_FREE.theme, {
+  ground: [0x386634, 0x42743c, 0x4c8244, 0x58904e], floor: [0x2c522a, 0x345e30, 0x3e6a38, 0x487840], hill: 0.9, lake: 1.0,
+  rail: 'rail_stone', cliff: [0x4c4842, 0x625e56, 0x767268, 0x8c887e],
+  forest: { thr: 0.42, dens: 0.46, m: [['araucaria', 5], ['mangueira', 1], ['bush_br', 3], ['ipe_roxo', 0.8]] },
+  open: { dens: 0.08, m: [['araucaria', 3], ['bush_br', 3], ['capim', 3], ['boulder1', 1.2]] },
+  side: { dens: 0.2, m: [['bush_br', 4], ['capim', 4], ['boulder0', 1.5], ['araucaria', 0.5]] },
+  herd: [['vaca', 2], ['cavalo', 1]],
+});
 const BR_RALLY = { id: 'br', name: 'Brazil', rally: 'Rali Brasil', surf: 'dirt', width: 50, blurb: 'Home ground: red dirt, misty hills and a country town.', theme: Object.assign({}, BR_FREE.theme),
   stages: [{ id: 'bra1', name: 'Fazenda Boa Vista', tod: 'day', weather: 'clear', blurb: 'Red dirt between the cattle fields. Five crests to fly.' },
     { id: 'bra2', name: 'Serra da Garoa', tod: 'day', weather: 'fog', blurb: 'Gravel through the hills in the drizzle. Trust the notes.' },
-    { id: 'bra3', name: 'Vila Esperança', tod: 'sunset', weather: 'clear', blurb: 'Through the town square on the cobbles at sunset.' }] };
+    { id: 'bra3', name: 'Vila Esperança', tod: 'sunset', weather: 'clear', blurb: 'Through the town square on the cobbles at sunset.' },
+    { id: 'bra4', name: 'Serra do Rastro', tod: 'day', weather: 'fog', fogLight: 1, cliffSide: 1, bonus: 1, theme: BR_RASTRO_THEME, blurb: 'Narrow mountain climb packed with hairpins, stone parapets and cliff drops.' }] };
 COUNTRIES.unshift(BR_RALLY);
 COUNTRIES.forEach((c, ci) => c.stages.forEach((s, si) => { s.country = c; s.ci = ci; s.si = si; s.no = STAGES.length; s.script = STAGE_SCRIPTS[s.id]; STAGES.push(s); STAGE_BY_ID[s.id] = s; }));
 // rivals: pace factor against par, lower is quicker

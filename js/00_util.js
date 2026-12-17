@@ -116,6 +116,10 @@ const PT = {
   'Wrong way': 'Contramão', 'Reset': 'Resetar', 'GO': 'JÁ', 'Car reset': 'Carro reposicionado', 'Steady camera': 'Câmera estável', 'Tight camera': 'Câmera colada', 'Fixed camera': 'Câmera fixa',
   'Progress erased': 'Progresso apagado', 'Full screen is not available here': 'Tela cheia não disponível aqui', 'Progress loaded from your account': 'Progresso carregado da sua conta', 'Recovered +3s': 'Recuperado +3s', 'Recovered': 'Recuperado',
   'Laying out the stage': 'Montando a etapa', 'Stacking the scenery': 'Empilhando o cenário', 'Painting the ground': 'Pintando o chão', 'Back': 'Voltar', 'Previous car': 'Carro anterior', 'Next car': 'Próximo carro',
+  'BONUS': 'BÔNUS', 'Locked': 'Bloqueado', 'Bonus stage': 'Etapa bônus',
+  'Finish Rali Brasil to unlock': 'Termine o Rali Brasil para liberar',
+  'Narrow mountain climb packed with hairpins, stone parapets and cliff drops.': 'Subida de serra estreita cheia de grampos seguidos, mureta de pedra e penhasco.',
+  'Bonus stage unlocked: Serra do Rastro.': 'Etapa bônus liberada: Serra do Rastro.',
 };
 const PT_RX = [
   [/^Top (\d+) in (.+)$/, m => 'Top ' + m[1] + ': ' + tcore(m[2])],

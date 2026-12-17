@@ -107,9 +107,9 @@ const UI = (() => {
       const sb = seasonBoard();
       let h = '<section class="screen">' + bar('Championship', 'title') + '<div class="scroll"><div class="wrap"><div class="rgrid">';
       COUNTRIES.forEach((c, ci) => {
-        const open = unlocked(ci), pos = rallyPos(c), b = Save.d.best;
+        const open = unlocked(ci), pos = rallyPos(c), b = Save.d.best, core = coreStages(c);
         h += '<button type="button" class="plate rally' + (open ? '' : ' locked') + '" data-a="' + (open ? 'rally' : 'locked') + '" data-v="' + ci + '"><div class="band">' + flagBand(c.id) + '</div><div class="in"><div class="no">' + (ci + 1) + '</div><div class="nm"><b>' + esc(c.name) + '</b><span>' + esc(c.rally) + ' · ' + SURFS[SURF[c.surf]].name + '</span></div>' +
-          '<div class="rt">' + (open ? '<div class="dots">' + c.stages.map(s => '<i class="m' + (b[s.id] ? (b[s.id].medal || 0) : '') + '"></i>').join('') + '</div><div class="pos">' + (pos ? 'P' + pos : c.stages.filter(s => b[s.id]).length + '/3') + '</div>' : '<div class="pos">Top ' + UNLOCK_POS + ' in ' + esc(COUNTRIES[ci - 1].name) + '</div>') + '</div></div></button>';
+          '<div class="rt">' + (open ? '<div class="dots">' + c.stages.filter(s => !s.bonus || stageUnlocked(s)).map(s => '<i class="m' + (b[s.id] ? (b[s.id].medal || 0) : '') + '"></i>').join('') + '</div><div class="pos">' + (pos ? 'P' + pos : core.filter(s => b[s.id]).length + '/' + core.length) + '</div>' : '<div class="pos">Top ' + UNLOCK_POS + ' in ' + esc(COUNTRIES[ci - 1].name) + '</div>') + '</div></div></button>';
       });
       h += '</div><div class="panel side"><h3>Season standings' + (sb.rallies ? ' after ' + sb.rallies + ' of ' + COUNTRIES.length + ' rallies' : '') + '</h3>' +
         (sb.rallies ? boardRows(sb.rows, r => '<td class="t">' + r.pts + ' pts</td>') : '<p class="note">Finish all three stages of a rally to score points. A top-' + UNLOCK_POS + ' result opens the next country.</p>') + '</div></div></div></section>';
@@ -120,11 +120,12 @@ const UI = (() => {
       const c = COUNTRIES[ci], b = Save.d.best, rb = rallyBoard(c), car = CAR_BY_ID[Save.d.car];
       let h = '<section class="screen">' + bar(c.rally, 'rallies') + '<div class="scroll"><div class="wrap"><div class="plate rhead"><div class="band">' + flagBand(c.id) + '</div><div class="in"><div><b>' + esc(c.name) + '</b><p>' + esc(c.blurb) + '</p></div><span class="tag">' + SURFS[SURF[c.surf]].name + '</span></div></div><div class="cols"><div class="stages">';
       c.stages.forEach((s, si) => {
-        const m = miniOf(s), mt = medalTimes(s), bs = b[s.id];
-        h += '<div class="panel stg"><canvas width="152" height="152" data-mini="' + esc(s.id) + '"></canvas><div class="mid"><span class="pix ss">SS' + (si + 1) + ' · ' + fmt1(kmOf(m.len)) + ' km</span><b>' + esc(s.name) + '</b><div class="meta">' + TOD_NAME[s.tod] + ' · ' + WX_NAME[s.weather] + ' · ' + esc(s.blurb) + '</div>' +
-          '<div class="best num">' + (bs ? medalDot(bs.medal) + fmtTime(bs.t) : '<span style="color:var(--mute)">Not driven</span>') + '</div>' +
+        const m = miniOf(s), mt = medalTimes(s), bs = b[s.id], open = stageUnlocked(s);
+        const tag = s.bonus ? 'BONUS' : 'SS' + (si + 1);
+        h += '<div class="panel stg' + (open ? '' : ' locked') + '"><canvas width="152" height="152" data-mini="' + esc(s.id) + '"></canvas><div class="mid"><span class="pix ss">' + tag + ' · ' + fmt1(kmOf(m.len)) + ' km</span><b>' + esc(s.name) + '</b><div class="meta">' + (open ? TOD_NAME[s.tod] + ' · ' + WX_NAME[s.weather] + ' · ' + esc(s.blurb) : 'Finish Rali Brasil to unlock') + '</div>' +
+          '<div class="best num">' + (bs ? medalDot(bs.medal) + fmtTime(bs.t) : '<span style="color:var(--mute)">' + (open ? 'Not driven' : 'Locked') + '</span>') + '</div>' +
           '<div class="tg num"><span>' + medalDot(3) + ' ' + fmtTime(mt[2]) + '</span><span>' + medalDot(2) + ' ' + fmtTime(mt[1]) + '</span><span>' + medalDot(1) + ' ' + fmtTime(mt[0]) + '</span></div></div>' +
-          '<button type="button" class="btn go sm" data-a="drive" data-v="' + esc(s.id) + '">Drive</button></div>';
+          (open ? '<button type="button" class="btn go sm" data-a="drive" data-v="' + esc(s.id) + '">Drive</button>' : '<button type="button" class="btn sm" data-a="lockedb">Locked</button>') + '</div>';
       });
       h += '</div><div style="display:flex;flex-direction:column;gap:10px"><button type="button" class="panel carpick" data-a="garage" data-v="rally"><canvas width="64" height="48" id="pickcar"></canvas><div style="text-align:left;flex:1"><b>' + esc(car.name) + '</b><span>Change car or paint</span></div>' + ICON_FWD.replace('<svg', '<svg width="18" height="18"') + '</button>' +
         '<div class="panel side"><h3>Classification' + (rb ? (rb.complete ? '' : ' after ' + rb.done + ' of 3 stages') : '') + '</h3>' + (rb ? boardRows(rb.rows, timeCells) : '<p class="note">Seven rivals are waiting. Drive a stage to get on the board.</p>') +
@@ -197,10 +198,12 @@ const UI = (() => {
       let news = '';
       if (o.rallyJust) news += '<div class="news">' + esc(c.rally) + ' classified: P' + o.rallyPos + ' of 8.' + (o.unlockedNext ? ' ' + esc(COUNTRIES[st.ci + 1].name) + ' is now open.' : (o.rallyPos > UNLOCK_POS && st.ci + 1 < COUNTRIES.length ? ' You need top ' + UNLOCK_POS + ' to open ' + esc(COUNTRIES[st.ci + 1].name) + '.' : '')) + '</div>';
       else if (o.unlockedNext) news += '<div class="news">You are up to P' + o.rallyPos + '. ' + esc(COUNTRIES[st.ci + 1].name) + ' is now open.</div>';
+      if (o.unlockedBonus) news += '<div class="news">Bonus stage unlocked: ' + esc(o.unlockedBonus.name) + '.</div>';
       if (o.champion) news += '<div class="news">You are the Dustline champion.</div>';
       const nextM = o.medal < 3 ? 'Next: ' + MEDAL_NAMES[o.medal + 1].toLowerCase() + ' at ' + fmtTime(mt[o.medal]) : 'Every medal on this stage is yours';
       const nxt = nextAfter(st);
-      return '<section class="screen">' + bar('Stage complete', 'rally') + '<div class="scroll"><div class="wrap"><div class="plate rtime"><span class="pix">SS' + (st.si + 1) + ' · ' + esc(st.name) + ' · ' + esc(c.name) + '</span><div class="big">' + fmtTime(o.t) + '</div><div class="sub">' + medalChip + delta + '<span class="chip">P' + o.stagePos + ' of 8</span></div></div>' + news +
+      const stag = st.bonus ? 'BONUS' : 'SS' + (st.si + 1);
+      return '<section class="screen">' + bar('Stage complete', 'rally') + '<div class="scroll"><div class="wrap"><div class="plate rtime"><span class="pix">' + stag + ' · ' + esc(st.name) + ' · ' + esc(c.name) + '</span><div class="big">' + fmtTime(o.t) + '</div><div class="sub">' + medalChip + delta + '<span class="chip">P' + o.stagePos + ' of 8</span></div></div>' + news +
         '<div class="res"><div class="panel side"><h3>Stage times</h3>' + boardRows(o.board, timeCells) + '</div><div style="display:flex;flex-direction:column;gap:10px"><div class="panel pay"><h3 class="pix" style="color:var(--mute);margin:0 0 4px;font-weight:400">Prize money</h3>' + o.pay.map(p => '<div><span>' + esc(p[0]) + '</span><span class="num">+' + fmtCr(p[1]) + '</span></div>').join('') + '<div><span>Total</span><span class="num">+' + fmtCr(o.credits) + ' CR</span></div></div><p class="note" style="margin:0">' + nextM + (G.run.penalty ? ' · includes ' + G.run.penalty + 's of penalties' : '') + '</p>' +
         '<div class="acts">' + (o.champion || o.seasonDone ? '<button type="button" class="btn go" data-a="champ">Season finale</button>' : nxt ? '<button type="button" class="btn go" data-a="drive" data-v="' + esc(nxt.id) + '">Next stage<small>' + esc(nxt.name) + '</small></button>' : '<button type="button" class="btn go" data-a="rally" data-v="' + st.ci + '">Rally board</button>') + '<button type="button" class="btn" data-a="drive" data-v="' + esc(st.id) + '">Retry</button></div></div></div></div></div></section>';
     },
@@ -282,7 +285,7 @@ const UI = (() => {
   }
   function nextAfter(st) {
     const c = st.country;
-    if (st.si + 1 < c.stages.length) return c.stages[st.si + 1];
+    for (let i = st.si + 1; i < c.stages.length; i++) if (stageUnlocked(c.stages[i])) return c.stages[i];
     if (st.ci + 1 < COUNTRIES.length && unlocked(st.ci + 1)) return COUNTRIES[st.ci + 1].stages[0];
     return null;
   }
@@ -295,6 +298,7 @@ const UI = (() => {
       case 'rallies': Audio2.click(); show('rallies'); break;
       case 'rally': Audio2.click(); show('rally', v != null && v !== '' && !isNaN(+v) ? +v : curCountry); break;
       case 'locked': Audio2.deny(); toast('Finish top ' + UNLOCK_POS + ' in ' + COUNTRIES[+v - 1].name); break;
+      case 'lockedb': Audio2.deny(); toast('Finish Rali Brasil to unlock'); break;
       case 'garage': Audio2.click(); show('garage', v || 'title'); break;
       case 'gprev': Audio2.click(); garageIdx = (garageIdx + CARS.length - 1) % CARS.length; show('garage'); break;
       case 'gnext': Audio2.click(); garageIdx = (garageIdx + 1) % CARS.length; show('garage'); break;
@@ -367,6 +371,8 @@ const UI = (() => {
   }
   function startStage(id) {
     const st = STAGE_BY_ID[id];
+    if (!st) return;
+    if (st.bonus && !stageUnlocked(st)) { Audio2.deny(); toast('Finish Rali Brasil to unlock'); return; }
     Shop3D.release();
     if (typeof endCleanup === 'function') endCleanup();
     clearDust();
@@ -374,7 +380,8 @@ const UI = (() => {
     show(''); $('hud').hidden = true;
     $('hud').classList.remove('endless');
     $('hud').classList.toggle('free', !!st.free);
-    $('l-ss').textContent = st.free ? T('Free roam') + ' · ' + T('No clock') : T(st.country.rally) + ' · SS' + (st.si + 1) + ' · ' + fmt1(kmOf(miniOf(st).len)) + ' km · ' + T(TOD_NAME[st.tod]) + ' · ' + T(WX_NAME[st.weather]);
+    const stag = st.bonus ? T('BONUS') : 'SS' + (st.si + 1);
+    $('l-ss').textContent = st.free ? T('Free roam') + ' · ' + T('No clock') : T(st.country.rally) + ' · ' + stag + ' · ' + fmt1(kmOf(miniOf(st).len)) + ' km · ' + T(TOD_NAME[st.tod]) + ' · ' + T(WX_NAME[st.weather]);
     $('l-name').textContent = st.name; $('l-blurb').textContent = T(st.blurb); $('l-perk').textContent = perkLine(Save.d.car, st); $('l-bar').style.width = '0'; $('loading').hidden = false;
     Audio2.music(false); Audio2.silence();
     const g = set().ghost ? Save.ghost(id) : null;
@@ -382,7 +389,7 @@ const UI = (() => {
       $('loading').hidden = true; $('hud').hidden = false; if (!st.free && set().rmus) setTimeout(() => { if (G.state === 'race' && screen === '') Audio2.music(true, 'race'); }, 300);
       noteIdx = 0; saidTo = -1; voiced = -1; noteKey = ''; lastSurf = -1; surfT = 0; deltaT = 0;
       $('h-notes').innerHTML = ''; $('h-delta').hidden = true; $('h-count').hidden = true; $('h-wrong').hidden = true; $('h-reset').hidden = true;
-      $('h-ss').textContent = st.free ? T('Free roam') + ' · ' + st.name : 'SS' + (st.si + 1) + ' ' + st.name;
+      $('h-ss').textContent = st.free ? T('Free roam') + ' · ' + st.name : stag + ' ' + st.name;
       // split ticks on the progress bar
       const tr = G.W.track, pr = $('h-prog'); pr.querySelectorAll('b').forEach(b => b.remove());
       for (const s of tr.splits) { const b = document.createElement('b'); b.style.left = ((s - tr.startI) / (tr.finishI - tr.startI) * 100) + '%'; pr.appendChild(b); }

@@ -10,7 +10,7 @@ const OB_CIRCLE = 1, OB_BOX = 2, OB_KNOCK = 4, OB_ANIM = 8, OB_GONE = 16, OB_SOF
 function strSeed(s) { let h = 2166136261; for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 16777619); return h >>> 0; }
 
 function buildWorld(stage) {
-  const c = stage.country, th = c.theme;
+  const c = stage.country, th = stage.theme || c.theme;
   const trackOpt = stage.trackOpt ? (stage.free ? Object.assign({}, stage.trackOpt, { loop: true }) : stage.trackOpt) : (stage.free ? { loop: true } : null);
   const tr = buildTrack(stage.script, c.surf, c.width, trackOpt);
   const tod = stage.todObj || TOD[stage.tod] || TOD.day;
@@ -19,6 +19,19 @@ function buildWorld(stage) {
     chunks: new Map(), chunkQueue: [], rivers: [], models: [], modelIdx: {},
     ox: [], oy: [], orot: [], om: [], ofl: [], or: [], ohx: [], ohy: [],
   };
+  if (stage.cliffSide) {
+    const co = new Int8Array(tr.n);
+    for (let i = 0; i < tr.n; i++) {
+      let best = 0, bd = 999;
+      for (let d = 0; d <= 18; d++) {
+        const a = i - d, b = i + d;
+        if (a >= 0 && Math.abs(tr.k[a]) > 1 / 120) { best = -sign(tr.k[a]); bd = d; break; }
+        if (b < tr.n && Math.abs(tr.k[b]) > 1 / 120) { best = -sign(tr.k[b]); bd = d; break; }
+      }
+      co[i] = best || 1;
+    }
+    W.cliffOut = co;
+  }
   // rivers under bridges and fords
   for (const m of tr.marks) if (m.t === 'bridge' || m.t === 'ford' || m.t === 'gorge') {
     const gorge = m.t === 'gorge';
@@ -99,6 +112,9 @@ function surfaceAt(W, x, y, hintFi, out) {
   if (!out.on && W.theme.lake < 1 && out.edge > 20) {
     const l = lakeAt(W, x, y, q.ad);
     if (l > 0) { if (W.theme.frozen) surf = SURF.ice; else out.water = l > 0.006 ? 2 : 1; }
+  }
+  if (!out.on && W.cliffOut && q.i >= 0 && q.d * W.cliffOut[q.i] > half + 11) {
+    out.water = 2;
   }
   out.shoulder = surf === -1;
   out.surf = surf === -1 ? (out.on ? surf : tr.surf[q.i]) : surf;
@@ -227,6 +243,23 @@ function renderChunk(W, cx, cy) {
         } else if (riv > -8) {
           if (riv > 0) { wet = 2; col = riv < 2.5 ? 0xe4f0f4 : riv < 8 + dth * 3 ? th.water[2] : riv < 15 + dth * 4 ? th.water[1] : th.water[0]; if (riv > 3 && ((wx * 2 + wy + (hash2(wx >> 4, wy >> 4, seed + 2) & 7)) % 17) === 0 && (hp & 3) === 0) col = shadeCol(col, 1.25); }
           else col = riv > -3.5 + dth * 2 ? th.shore[1] : ((hp & 3) < 2 ? th.shore[0] : col);
+        }
+      }
+      // --- outer cliff drop (Serra do Rastro) ---
+      if (W.cliffOut && ti >= 0) {
+        const cd = q.d * W.cliffOut[ti] - half;
+        if (cd > 4) {
+          const cl = th.cliff || [0x4c4842, 0x625e56, 0x767268, 0x8c887e];
+          const jag = cd + (vnoise(wx / 8, wy / 8, seed + 29) - 0.5) * 5;
+          if (jag < 8.5) col = (hp & 3) ? cl[2] : cl[3];
+          else if (jag < 34) {
+            const band = ((jag - 8.5) / 5.2) | 0;
+            col = shadeCol(cl[band & 1], Math.max(0.42, 0.96 - band * 0.1));
+            if ((hp & 7) === 0) col = shadeCol(col, 0.82);
+          } else {
+            const fogT = clamp((jag - 34) / 48, 0, 1);
+            col = mixCol(shadeCol(cl[0], 0.44), 0x7c909e, 0.25 + fogT * 0.42 + dth * 0.08);
+          }
         }
       }
       // --- road ---
@@ -379,6 +412,7 @@ function placeScenery(W) {
       if (QA.i >= 0) {
         const rad = (fl & OB_BOX) ? Math.abs(hx * Math.sin(rot - tr.a[QA.i])) + Math.abs(hy * Math.cos(rot - tr.a[QA.i])) : r;
         if (QA.ad < tr.w[QA.i] + rad + 1.5) return -1;
+        if (W.cliffOut && !(o && o.force) && QA.d * W.cliffOut[QA.i] > tr.w[QA.i] + 5) return -1;
       }
     }
     if (hasGorge && !(o && o.force) && riverAt(W, x, y) > -5 && W._rv.gorge) return -1;
@@ -464,6 +498,16 @@ function placeScenery(W) {
     }
     if (m.t === 'ford') for (const sd of [-1, 1]) { at(m.i - 18, sd * (hw(m.i) + 6)); add('board', P.x, P.y, P.a + Math.PI / 2, {}); }
     if (m.t === 'land') { at(m.i, m.side * (hw(m.i) + m.off)); add(m.model, P.x, P.y, faceRoad(m.side, P.a), { force: 1 }); }
+  }
+  // stone parapet along outer cliff edge (Serra do Rastro)
+  if (W.cliffOut) {
+    for (let i = tr.startI + 4; i < tr.finishI - 4; i += 4) {
+      const sd = W.cliffOut[i];
+      at(i, sd * (hw(i) + 3.4));
+      trackQuery(tr, P.x, P.y, QA);
+      if (QA.i >= 0 && Math.abs(QA.fi - i) > 20 && QA.ad < tr.w[QA.i] + 5) continue;
+      add('rail_stone', P.x, P.y, P.a + (sd > 0 ? Math.PI : 0), { force: 1, allowRoad: 1 });
+    }
   }
   // corners
   const tarmac = W.country.surf === 'tarmac';
