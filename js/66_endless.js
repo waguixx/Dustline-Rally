@@ -445,7 +445,7 @@ function endDustStep(run, dt, fx) {
   // dynamic event 1: drift combo pushes the dust storm back
   if (run.dLast > 0 && run.dLast !== E._lastDrift) {
     E._lastDrift = run.dLast;
-    const push = clamp(run.dLast * 0.35, 6, 48);
+    const push = clamp(run.dLast * 0.06, 6, 48); // v11: drift points run about 6x higher than before
     E.dust = Math.max(E.dust - push, d - 380);
     if (push >= 20 && fx && fx.msg) fx.msg(pt ? 'Derrapagem afastou a poeira! −' + Math.round(push) + ' m' : 'Drift pushed dust back! −' + Math.round(push) + ' m');
   }
@@ -623,7 +623,7 @@ function endBank(run) {
   if (E.fuga) {
     d.fuga = d.fuga || { best: 0, bestEvaded: 0, byCar: {}, hist: [] };
     const prev = d.fuga.best || 0, evaded = E.evaded || 0, wanted = fugaWanted(dist);
-    const cr = Math.round(dist / 1000 * 110 + evaded * 55 + wanted * 30 + Math.min(350, (run.dPts || 0) / 22));
+    const cr = Math.round(dist / 1000 * 110 + evaded * 55 + wanted * 30 + Math.min(350, (run.dPts || 0) / 130));
     d.credits += cr; d.stats.dist += dist / 1000; d.stats.air += run.airT || 0; d.stats.hits += run.hits || 0; d.stats.time += run.t;
     d.fuga.best = Math.max(prev, dist); d.fuga.bestEvaded = Math.max(d.fuga.bestEvaded || 0, evaded);
     d.fuga.byCar[id] = Math.max(d.fuga.byCar[id] || 0, dist);
@@ -635,7 +635,7 @@ function endBank(run) {
   d.inf = d.inf || { best: 0, byCar: {}, hist: [] };
   const prev = d.inf.best || 0, passed = END_RIVALS.filter(r => r[0] * 1000 <= dist).length;
   const lv = endLevel(dist / 1000), mult = 1 + Math.min(1.5, (lv - 1) * 0.15);
-  const cr = Math.round((dist / 1000 * 90 + passed * 40 + (E.evBonus || 0) + Math.min(350, (run.dPts || 0) / 22)) * mult);
+  const cr = Math.round((dist / 1000 * 90 + passed * 40 + (E.evBonus || 0) + Math.min(350, (run.dPts || 0) / 130)) * mult);
   d.credits += cr; d.stats.dist += dist / 1000; d.stats.air += run.airT || 0; d.stats.hits += run.hits || 0; d.stats.time += run.t;
   d.inf.best = Math.max(prev, dist); d.inf.byCar[id] = Math.max(d.inf.byCar[id] || 0, dist);
   if (dist >= 20) d.inf.hist.push({ m: dist, car: id, day: dayKey(), leg: E.lastName || '' }); d.inf.hist.sort((a, b) => b.m - a.m); d.inf.hist.length = Math.min(d.inf.hist.length, 5);

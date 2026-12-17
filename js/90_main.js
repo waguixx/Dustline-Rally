@@ -47,6 +47,7 @@ const FX = {
     cam.shake = Math.min(1, cam.shake + imp / 200);
     const m = mi >= 0 ? G.W.models[mi] : null, leafy = m && /pine|spruce|birch|oak|sitka|cedar|sakura|maple|olive|cypress|acacia|palm|bush|hedge|poplar|bamboo/.test(m.name);
     for (let k = 0; k < 8; k++) { const a = Math.random() * TAU, s = 30 + Math.random() * 70; spawnP(1, x, y, 4 + Math.random() * 8, Math.cos(a) * s, Math.sin(a) * s, 60 + Math.random() * 60, 0.7, 1, 0, leafy ? (m.name.startsWith('sakura') ? '#f5b5cc' : m.name.startsWith('snow') ? '#ffffff' : '#4f8a45') : (k % 2 ? '#f6c62c' : '#d8d8d8')); }
+    if (!leafy && imp > 30) sparks(x, y, car.vx, car.vy, 6 + Math.min(14, imp / 12 | 0)); // v11: metal on wall, rail or rock
     if (!G.attract) { Audio2.crash(Math.min(1, imp / 180)); if (hasUI) UI.haptic(40); }
     const mult = car.spec.id === 'besouro' ? 0.6 : 1;
     if (!G.attract && car.dmg != null) { car.dmg += imp * mult; const lv = car.dmg > 520 ? 3 : car.dmg > 260 ? 2 : car.dmg > 90 ? 1 : 0; if (lv > car.dmgLvl) { car.dmgLvl = lv; car.model = carModel(car.spec.id, car.paintIdx, lv, car._cu); } }
@@ -78,6 +79,8 @@ const FX = {
   finish(run) { if (G.attract) return; Audio2.finish(); if (hasUI) UI.finish(run); },
   endOver(run) { Audio2.finish(); if (hasUI) UI.endOver(run); },
   msg(t) { if (hasUI && !G.attract) UI.toast(t); },
+  perfect(run, bonus) { if (G.attract || !G.run || G.run !== run) return; Audio2.perfect(); backfire(run.car, true); if (hasUI) { UI.perfect(run, bonus); UI.haptic(18); } },
+  spin(car) { if (G.attract || !G.run || G.run.car !== car) return; Audio2.whoosh(); if (hasUI) UI.haptic(30); },
 };
 
 function loadStage(stageId, carId, paint, opts) {

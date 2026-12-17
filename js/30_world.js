@@ -334,6 +334,9 @@ function renderChunk(W, cx, cy) {
               if (((hp >> 8) & 255) < 5) col = 0x5a544c;
             }
           }
+          // v11: a clean dark rim on the inside of the road edge, so the bend reads at a glance on a small screen
+          if (!deck && edge > -1.7 && key !== 'tarmac') col = shadeCol(col, key === 'snow' || key === 'ice' ? 0.74 : 0.7);
+          else if (!deck && edge > -2.2 && edge <= -1.7 && key !== 'tarmac' && key !== 'snow' && key !== 'ice') col = shadeCol(col, 1.1);
           if (wet && !deck) { // ford
             col = mixCol(col, th.water[2], 0.62); if (((wx + wy * 2) % 9) === 0 && (hp & 1)) col = 0xeaf4f8;
           }
@@ -347,12 +350,14 @@ function renderChunk(W, cx, cy) {
           if (key === 'tarmac' || key === 'cobble') {
             if (kerbs && key === 'tarmac' && Math.abs(tr.k[ti]) > 1 / 90 && sedge < 5.5) col = ((q.fi * STEP / 7) | 0) & 1 ? 0xd9372e : 0xf0ede4;
             else if (sedge < 3 + dth * 3) col = (hp & 3) ? 0x8f8a72 : 0xa39d84;
+            if (sedge < 1.1) col = shadeCol(col, 0.62); // v11: dark lip where the tarmac ends
           } else if (key === 'snow') {
-            col = edge < 5 ? (edge > 3.2 ? 0xb9cbe0 : 0xffffff) : col;
+            col = edge < 1.6 ? 0x8ea4c0 : edge < 5 ? (edge > 3.2 ? 0xb9cbe0 : 0xffffff) : col;
           } else if (key !== 'ice') {
             const c = (roadP[key] || roadFallback).c;
             if (edge / 7 < 0.5 + dth * 1.3) col = c[(hp & 3) === 0 ? 1 : 0];
-          }
+            if (edge < 1.6) col = shadeCol(col, 0.66); // v11: worn dark lip just outside the loose road
+          } else if (edge < 1.4) col = 0x9fb2c8;
         }
       }
       const p = (py * S + px) * 4;
@@ -360,7 +365,11 @@ function renderChunk(W, cx, cy) {
     }
   }
   ctx.putImageData(img, 0, 0);
-  return { cv, ctx, x0, y0, cx, cy, used: 0 };
+  const ch = { cv, ctx, x0, y0, cx, cy, used: 0 };
+  // tyre marks laid earlier on this piece of ground come back when it is painted again
+  const ml = W.mk && W.mk.get(chunkKey(cx, cy));
+  if (ml) for (let i = 0; i < ml.length; i += 6) markSeg(ch, ml[i], ml[i + 1], ml[i + 2], ml[i + 3], ml[i + 4], W.mkCol[ml[i + 5]]);
+  return ch;
 }
 const chunkKey = (cx, cy) => (cx + 4096) * 8192 + (cy + 4096);
 function getChunk(W, cx, cy, make) {
@@ -375,6 +384,24 @@ function stampGround(W, x, y, size, css) {
   const ch = W.chunks.get(chunkKey(cx, cy)); if (!ch) return;
   ch.ctx.fillStyle = css;
   ch.ctx.fillRect(Math.round(x - ch.x0 - size / 2), Math.round(y - ch.y0 - size / 2), size, size);
+}
+// v11: tyre marks are lines kept for the whole stage. Each segment is painted now and written down for the chunks
+// it touches, so a chunk thrown away and painted again later still shows them.
+const MK_MAX = 150000;
+function markSeg(ch, x0, y0, x1, y1, size, css) {
+  const c = ch.ctx, dx = x1 - x0, dy = y1 - y0, n = Math.max(1, Math.min(40, Math.ceil(Math.hypot(dx, dy) / 1.1))), h = size / 2;
+  c.fillStyle = css;
+  for (let s = 1; s <= n; s++) c.fillRect(Math.round(x0 + dx * s / n - ch.x0 - h), Math.round(y0 + dy * s / n - ch.y0 - h), size, size);
+}
+function markLine(W, x0, y0, x1, y1, size, css) {
+  if (!W.mk) { W.mk = new Map(); W.mkCol = []; W.mkIdx = {}; W.mkN = 0; }
+  let ci = W.mkIdx[css]; if (ci === undefined) { ci = W.mkIdx[css] = W.mkCol.length; W.mkCol.push(css); }
+  const ax = Math.floor(Math.min(x0, x1) / CS), bx = Math.floor(Math.max(x0, x1) / CS), ay = Math.floor(Math.min(y0, y1) / CS), by = Math.floor(Math.max(y0, y1) / CS);
+  for (let cy = ay; cy <= by; cy++) for (let cx = ax; cx <= bx; cx++) {
+    const k = chunkKey(cx, cy), ch = W.chunks.get(k);
+    if (ch) markSeg(ch, x0, y0, x1, y1, size, css);
+    if (W.mkN < MK_MAX) { let l = W.mk.get(k); if (!l) W.mk.set(k, l = []); l.push(x0, y0, x1, y1, size, ci); W.mkN++; }
+  }
 }
 function trimChunks(W, frame, max) {
   if (W.chunks.size <= max) return;

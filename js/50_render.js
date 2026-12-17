@@ -61,11 +61,11 @@ function updateCam(run, dt, snap) {
   let tx, ty;
   if (cam.fixed) {
     // the car sits on the side of the screen it is coming from, so most of the picture is road ahead
-    const f = (clamp(car.speed / 140, 0, 1) + 0.9 * smooth(clamp((car.speed - 150) / 170, 0, 1))) * (car.vf < 0 ? 0 : 1), phi = -Math.PI / 2 - cam.ang, cs = Math.cos(phi), sn = Math.sin(phi);
+    const f = (clamp(car.speed / 140, 0, 1) + 0.9 * smooth(clamp((car.speed - 150) / 170, 0, 1))) * (car.vf < 0 ? 0 : 1) * (1 + 0.3 * clamp(driftK(car), 0, 1)), phi = -Math.PI / 2 - cam.ang, cs = Math.cos(phi), sn = Math.sin(phi);
     const ux = Math.cos(va), uy = Math.sin(va), dsx = cs * ux - sn * uy, dsy = sn * ux + cs * uy; // travel direction on screen
     const u = dsx * f * V.W * 0.09, v = ((V.ay - V.H / 2) + dsy * f * V.H * 0.08) / SQ; // close to the middle, a little toward where it came from
     tx = cs * u + sn * v; ty = -sn * u + cs * v;
-  } else { const la = (V.portrait ? 0.26 : 0.34) * (1 + 0.6 * smooth(clamp((car.speed / spdK() * SPD_BASE - 105) / 120, 0, 1))); tx = car.vx * la; ty = car.vy * la; }
+  } else { const la = (V.portrait ? 0.26 : 0.34) * (1 + 0.6 * smooth(clamp((car.speed / spdK() * SPD_BASE - 105) / 120, 0, 1))) * (1 + 0.35 * clamp(driftK(car), 0, 1)); tx = car.vx * la; ty = car.vy * la; } // v11: look further along the slide, no zoom
   const lr = cam.fixed ? 1.6 : 2.2;
   cam.lx += (tx - cam.lx) * (snap ? 1 : Math.min(1, dt * lr)); cam.ly += (ty - cam.ly) * (snap ? 1 : Math.min(1, dt * lr));
   cam.x = car.x + cam.lx; cam.y = car.y + cam.ly;
@@ -90,12 +90,28 @@ function camMatrix() {
 const scrX = (x, y) => cam.a * x + cam.c * y + cam.e;
 const scrY = (x, y) => cam.b * x + cam.d * y + cam.f;
 
+// ----- the arrow painted on the road before a hairpin (corner cues) -----
+const _pf = { x: 0, y: 0, a: 0 }, _cq = { x: 0, y: 0, a: 0 };
+let _cueFont = null;
+function drawCue(ctx, world, cue, car) {
+  const tr = world.track; trackPoint(tr, cue.i - 2, 0, _cq);
+  const x = scrX(_cq.x, _cq.y), y = scrY(_cq.x, _cq.y); trackPoint(tr, cue.i + 3, 0, _pf);
+  const ang = Math.atan2(scrY(_pf.x, _pf.y) - y, scrX(_pf.x, _pf.y) - x) + cue.dir * Math.PI / 2;
+  const pulse = 0.55 + 0.25 * Math.sin(performance.now() / 120);
+  ctx.save(); ctx.translate(x, y); ctx.rotate(ang); ctx.globalAlpha = pulse; ctx.fillStyle = '#ff5a1f'; ctx.strokeStyle = '#fff'; ctx.lineWidth = 2;
+  for (const o of [-9, 7]) { ctx.beginPath(); ctx.moveTo(o + 10, 0); ctx.lineTo(o - 4, -11); ctx.lineTo(o - 4, -5); ctx.lineTo(o + 3, 0); ctx.lineTo(o - 4, 5); ctx.lineTo(o - 4, 11); ctx.closePath(); ctx.fill(); ctx.stroke(); }
+  ctx.restore();
+  if (cue.hp && car.speed > 95 * spdK() / SPD_BASE * 0.85) { ctx.save(); ctx.globalAlpha = 0.6 + 0.4 * Math.sin(performance.now() / 90); if (!_cueFont) _cueFont = '700 13px ' + (getComputedStyle(document.body).fontFamily || 'sans-serif'); ctx.font = _cueFont; ctx.textAlign = 'center'; ctx.lineWidth = 3; ctx.strokeStyle = '#15171c'; ctx.fillStyle = '#ff5a1f';
+    const tx = LANG === 'pt' ? 'FREIE' : 'BRAKE'; ctx.strokeText(tx, Math.round(x), Math.round(y) - 18); ctx.fillText(tx, Math.round(x), Math.round(y) - 18); ctx.restore(); }
+}
+
 // ----- particles -----
 const PMAX = 420;
 const P = { n: 0, cur: 0, x: new Float32Array(PMAX), y: new Float32Array(PMAX), z: new Float32Array(PMAX), vx: new Float32Array(PMAX), vy: new Float32Array(PMAX), vz: new Float32Array(PMAX), life: new Float32Array(PMAX), max: new Float32Array(PMAX), size: new Float32Array(PMAX), grow: new Float32Array(PMAX), col: new Array(PMAX), kind: new Uint8Array(PMAX) };
 // kind 0 puff (fades, grows), 1 chip (solid, falls)
 function spawnP(kind, x, y, z, vx, vy, vz, life, size, grow, col) {
-  let i = P.n < PMAX ? P.n++ : (P.cur = (P.cur + 1) % PMAX);
+  const cap = V.quality === 0 ? 220 : PMAX; // Light quality keeps fewer particles
+  let i = P.n < cap ? P.n++ : (P.cur = (P.cur + 1) % cap);
   P.kind[i] = kind; P.x[i] = x; P.y[i] = y; P.z[i] = z; P.vx[i] = vx; P.vy[i] = vy; P.vz[i] = vz; P.life[i] = life; P.max[i] = life; P.size[i] = size; P.grow[i] = grow; P.col[i] = col;
 }
 function stepParticles(dt) {
@@ -324,9 +340,12 @@ function renderFrame(G, dt) {
   const carJig = car.bump > 0.2 && (V.frame & 2) ? 1 : 0;
   const carPitch = car.pitch + (car.air ? clamp(car.vz / 900, -0.12, 0.12) : 0);
   const carSpread = 1 - car.squash * 0.25;
+  let carQ = -1, hidden = false;
   for (let q = 0; q < n; q++) {
     const i = _ord[q], o = _item[i];
     if (o >= 0) {
+      // v11: is something tall drawn over the car? Only then is the see-through copy of the car needed
+      if (carQ >= 0 && !hidden) { const mm = models[om[o]], b = mm.bake; if (mm.n >= 12 && _dx[i] - b.ax < csx + 15 && _dx[i] - b.ax + b.cw > csx - 15 && _dy[i] - b.ay < csy + 6 && _dy[i] - b.ay + b.ch > csy - 18) hidden = true; }
       let m = models[om[o]];
       if ((ofl[o] & OB_ANIM) && excite) {
         const dxw = ox[o] - car.x, dyw = oy[o] - car.y;
@@ -336,6 +355,7 @@ function renderFrame(G, dt) {
     } else if (o === -1) {
       if (car.sink > 0.2) continue;
       drawStackLive(ctx, car.model, csx, csy - car.z - carJig, car.a + cam.phi, { roll: car.roll, pitch: carPitch, spread: carSpread });
+      carQ = q;
     } else if (o <= -1000) {
       const g = G.extra[-1000 - o]; drawStackLive(ctx, g.model, _dx[i], _dy[i], g.a + cam.phi, { outline: true });
       if (g.police) {
@@ -362,7 +382,7 @@ function renderFrame(G, dt) {
   }
   drawParticles(ctx);
   // the car shows faintly through whatever stands in front of it
-  if (car.sink < 0.2) { ctx.globalAlpha = 0.3; drawStackLive(ctx, car.model, csx, csy - car.z - carJig, car.a + cam.phi, { roll: car.roll, pitch: carPitch, spread: carSpread, outline: false }); ctx.globalAlpha = 1; }
+  if (hidden && car.sink < 0.2) { ctx.globalAlpha = 0.3; drawStackLive(ctx, car.model, csx, csy - car.z - carJig, car.a + cam.phi, { roll: car.roll, pitch: carPitch, spread: carSpread, outline: false }); ctx.globalAlpha = 1; }
   // --- light ---
   const tod = world.tod;
   if (tod.amb) {
@@ -381,7 +401,7 @@ function renderFrame(G, dt) {
       if (car.sink < 0.2) {
         const cs = Math.cos(car.a), sn = Math.sin(car.a);
         lx.setTransform(cam.a * cs + cam.c * sn, cam.b * cs + cam.d * sn, -cam.a * sn + cam.c * cs, -cam.b * sn + cam.d * cs, csx, csy);
-        { const hd = car.dmgLvl || 0; if (hd >= 2) lx.globalAlpha = hd >= 3 ? ((G.time * 9 | 0) % 4 ? 0.45 : 0.15) : 0.7 + (0.5 + 0.5 * Math.sin(G.time * 37.3 + Math.sin(G.time * 13.7) * 2.1)) * 0.15; const cn = coneSprite(); if (hd >= 3) lx.drawImage(cn, 8, -70, cn.width * 0.7, cn.height * 0.7); else lx.drawImage(cn, 8, -100); lx.globalAlpha = 1; }
+        { const hd = car.dmgLvl || 0, fk = Math.sin(G.time * 37.3 + Math.sin(G.time * 13.7) * 2.1); if (hd >= 3) lx.globalAlpha = (G.time * 7 | 0) % 5 ? 0.75 : 0.5; else if (hd >= 1) lx.globalAlpha = fk > (hd >= 2 ? 0.55 : 0.85) ? (hd >= 2 ? 0.55 : 0.75) : 1; const cn = coneSprite(); if (hd >= 3) lx.drawImage(cn, 8, -75, cn.width * 0.75, cn.height * 0.75); else lx.drawImage(cn, 8, -100); lx.globalAlpha = 1; }
         lx.setTransform(1, 0, 0, 1, 0, 0);
         lx.globalAlpha = 0.55; lx.drawImage(gs, csx - 40, csy - 36, 80, 64); lx.globalAlpha = 1;
         if (car.brk > 0.1) { lx.globalAlpha = 0.5; lx.fillStyle = '#ff3020'; lx.beginPath(); lx.arc(csx - Math.cos(car.a + cam.phi) * 16, csy - Math.sin(car.a + cam.phi) * 16 * SQ, 14, 0, TAU); lx.fill(); lx.globalAlpha = 1; }
@@ -391,11 +411,18 @@ function renderFrame(G, dt) {
     if (tod.glow) { const g = ctx.createLinearGradient(0, 0, W, H * 0.6); g.addColorStop(0, 'rgba(' + tod.glow[0] + ',' + tod.glow[1] + ',' + tod.glow[2] + ',' + tod.glow[3] + ')'); g.addColorStop(1, 'rgba(255,120,60,0)'); ctx.fillStyle = g; ctx.fillRect(0, 0, W, H); }
     if (tod.lights && tod.dark >= 1 && world.country.id === 'se') drawAurora(ctx, G.time);
   }
-  if (car.brk > 0.1 && !(tod.lights) && car.sink < 0.2) { // brake lights, so two thumbs on the glass show at once
+  if (car.brk > 0.1 && car.sink < 0.2) { // brake lights by day and by night, so two thumbs on the glass show at once
     const bx = csx - Math.cos(car.a + cam.phi) * 13, by = csy - car.z - Math.sin(car.a + cam.phi) * 13 * SQ - 4, px = -Math.sin(car.a + cam.phi) * 5, py = Math.cos(car.a + cam.phi) * 5 * SQ;
     ctx.save(); ctx.globalCompositeOperation = 'lighter'; ctx.fillStyle = 'rgba(255,40,20,0.45)'; ctx.beginPath(); ctx.arc(bx, by, 12, 0, TAU); ctx.fill();
     ctx.fillStyle = '#ff3a24'; for (const e of [-1, 1]) { ctx.beginPath(); ctx.arc(bx + px * e, by + py * e, 3, 0, TAU); ctx.fill(); } ctx.restore(); }
   drawWeather(ctx, frozen ? 0 : dt, G.time, car);
+  // v11: thin speed lines at the sides of the screen, only through the 0.4 s PERFECT boost
+  if (car._boost > 0 && !G.attract) {
+    const al = clamp(car._boost / 0.4, 0, 1), ww = Math.max(18, W * 0.1);
+    ctx.fillStyle = 'rgba(255,255,255,' + (0.55 * al).toFixed(2) + ')';
+    for (let k = 0; k < 14; k++) { const r1 = hashf(k, V.frame >> 1, 7), r2 = hashf(k, V.frame >> 1, 9), left = k & 1;
+      const x = left ? r1 * ww : W - r1 * ww, y = r2 * H, len = 12 + r1 * 26 * al; ctx.fillRect(x | 0, y | 0, 1, len | 0); }
+  }
 }
 function drawAurora(ctx, t) {
   ctx.globalCompositeOperation = 'lighter';
@@ -423,6 +450,19 @@ function dustCol(world, surf) {
     default: return '#d8d8d8';
   }
 }
+const LEAFY = /pine|spruce|birch|oak|sitka|cedar|sakura|maple|olive|cypress|acacia|palm|bush|hedge|poplar|bamboo|ipe|coqueiro|gorse|heather|berry/;
+const POPCARS = { gaivota: 1, opalao: 1, rebelde: 1, onca: 1 };
+function sparks(x, y, vx, vy, n) {
+  for (let k = 0; k < n; k++) { const a = Math.random() * TAU, s = 40 + Math.random() * 110;
+    spawnP(1, x, y, 3 + Math.random() * 4, vx * 0.35 + Math.cos(a) * s, vy * 0.35 + Math.sin(a) * s, 50 + Math.random() * 90, 0.2 + Math.random() * 0.25, 1, 0, k % 3 === 0 ? '#fff6c8' : k % 3 === 1 ? '#ffd040' : '#ff8a28'); }
+}
+function backfire(car, big) {
+  if (car.air || car.sink > 0) return;
+  const ca = Math.cos(car.a), sa = Math.sin(car.a), ex = car.x - ca * 13, ey = car.y - sa * 13;
+  for (let k = 0; k < (big ? 9 : 5); k++) spawnP(1, ex, ey, 3, car.vx * 0.5 - ca * (40 + Math.random() * 60) + (Math.random() - 0.5) * 30, car.vy * 0.5 - sa * (40 + Math.random() * 60) + (Math.random() - 0.5) * 30, 15 + Math.random() * 20, 0.12 + Math.random() * 0.12, k < 2 ? 2 : 1, 0, k % 3 === 0 ? '#fff4b0' : k % 3 === 1 ? '#ffb030' : '#ff5a1e');
+  spawnP(0, ex - ca * 3, ey - sa * 3, 3, car.vx * 0.3 - ca * 20, car.vy * 0.3 - sa * 20, 8, 0.35, 2, 6, '#5a5a60');
+  if (typeof G !== 'undefined' && !G.attract && Audio2.backfire) Audio2.backfire(big);
+}
 function carEffects(G, dt) {
   const run = G.run, car = run.car, world = G.W;
   if (car.air || car.sink > 0) return;
@@ -430,6 +470,16 @@ function carEffects(G, dt) {
   if (step <= 0) return;
   const prob = (p) => p >= 1 ? Math.min(1, step) : 1 - Math.pow(Math.max(0, 1 - p), step);
   const ca = Math.cos(car.a), sa = Math.sin(car.a);
+  // v11: metal sparks while scraping a wall, a guard-rail or a rock
+  if (car._contact > 0.1 && car.speed > 40 && car._cx != null) {
+    const m = car._cm >= 0 ? world.models[car._cm] : null;
+    if (!(m && LEAFY.test(m.name)) && Math.random() < prob(0.9)) sparks(car._cx, car._cy, car.vx, car.vy, 2 + (car.speed / 80 | 0));
+  }
+  // v11: exhaust: a short flame on a quick upshift in the sporty cars, and a hot trail through the PERFECT boost
+  const ex = car.x - ca * 13, ey = car.y - sa * 13;
+  if (car.gear > (car._lg || 9) && car.thr > 0.5 && car.speed > 60 && POPCARS[car.spec.id]) backfire(car, false);
+  car._lg = car.gear;
+  if (car._boost > 0 && !G.attract && Math.random() < prob(0.8)) spawnP(1, ex + (Math.random() - 0.5) * 3, ey + (Math.random() - 0.5) * 3, 3, -ca * 60 + (Math.random() - 0.5) * 20, -sa * 60 + (Math.random() - 0.5) * 20, 10, 0.22, 2, 0, Math.random() < 0.5 ? '#ffb030' : '#ff6a20');
   const su = SURFS[car.surf];
   const rx = car.x - ca * 11, ry = car.y - sa * 11;
   const sp = car.speed;
@@ -455,25 +505,43 @@ function carEffects(G, dt) {
     if (Math.random() < prob(0.6)) spawnP(0, rx + (Math.random() - 0.5) * 8, ry + (Math.random() - 0.5) * 8, 2, car.vx * 0.2, car.vy * 0.2, 10, 0.5, 2, 6, run.wet ? '#b8c8d8' : '#e2e2e2');
   }
   if (run.wet && sp > 80 && !loose && Math.random() < prob(0.5)) spawnP(0, rx, ry, 2, car.vx * 0.3 + (Math.random() - 0.5) * 20, car.vy * 0.3 + (Math.random() - 0.5) * 20, 16, 0.4, 2, 7, '#b8c8d8');
-  // a real slide: smoke or dust thrown out from the rear wheels, away from the corner, and two unbroken black lines
-  const dk = clamp(driftK(car), 0, 1);
+  // a real slide: smoke or dust thrown out from the rear wheels, away from the corner, and two unbroken lines
+  // that stay on the ground for the whole stage. Smoke grows with angle x speed and keeps the colour of the ground.
+  const dk = clamp(driftK(car), 0, 1), lowQ = V.quality === 0;
+  const tarm = car.surf === SURF.tarmac || car.surf === SURF.cobble || car.surf === SURF.wood;
   if (dk > 0.2 && sp > 35 && car.on) {
     const h = Math.atan2(car.vy, car.vx), so = sign(car.w || 1), ox = Math.sin(h) * so, oy = -Math.cos(h) * so;
-    const col = loose ? dustCol(world, car.surf) : car.surf === SURF.snow ? '#ffffff' : run.wet ? '#c8d4de' : '#f0f0f0';
-    for (const side of [-5.5, 5.5]) if (Math.random() < prob(0.35 + 0.6 * dk)) {
-      const wx = rx - sa * side, wy = ry + ca * side, f = 40 + 70 * dk;
-      spawnP(0, wx, wy, 2, car.vx * 0.12 + ox * f + (Math.random() - 0.5) * 30, car.vy * 0.12 + oy * f + (Math.random() - 0.5) * 30, 10 + Math.random() * 14, 0.7 + Math.random() * 0.7 * dk, 3 + Math.random() * 2, 9 + 8 * dk, col);
+    const av = dk * clamp(sp / (190 * spdK() / SPD_BASE), 0.3, 1.2); // angle x speed
+    const mud = car.surf === SURF.mud, snow = car.surf === SURF.snow;
+    const col = mud ? '#4a3a2a' : loose ? dustCol(world, car.surf) : snow ? '#ffffff' : run.wet ? '#c8d4de' : '#f4f4f4';
+    const rate = (lowQ ? 0.5 : 1) * (0.3 + 0.9 * av);
+    for (const side of [-5.5, 5.5]) {
+      const nn = Math.floor(rate * step) + (Math.random() < (rate * step) % 1 ? 1 : 0);
+      for (let k = 0; k < nn; k++) {
+        const wx = rx - sa * side, wy = ry + ca * side, f = 40 + 80 * av;
+        spawnP(0, wx, wy, 2, car.vx * 0.12 + ox * f + (Math.random() - 0.5) * 34, car.vy * 0.12 + oy * f + (Math.random() - 0.5) * 34, 10 + Math.random() * 16,
+          0.6 + Math.random() * (0.5 + 0.8 * av), 2.5 + Math.random() * 2 + 2.5 * av, 8 + 14 * av, col);
+      }
     }
-    if (loose && Math.random() < prob(0.6 * dk)) { // stones and clods
-      const side = Math.random() < 0.5 ? -5.5 : 5.5;
-      spawnP(1, rx - sa * side, ry + ca * side, 1, ox * (90 + Math.random() * 80) + (Math.random() - 0.5) * 40, oy * (90 + Math.random() * 80) + (Math.random() - 0.5) * 40, 60 + Math.random() * 60, 0.5, 1, 0, car.surf === SURF.snow ? '#ffffff' : car.surf === SURF.mud ? '#3a3026' : '#5a544c');
+    if ((loose || snow) && Math.random() < prob(0.35 + 0.6 * av)) { // stones, clods, slush
+      const side = Math.random() < 0.5 ? -5.5 : 5.5, cc = snow ? '#ffffff' : mud ? '#2c2219' : car.surf === SURF.dirt ? '#7a3a22' : '#5a544c';
+      for (let k = mud ? 3 : 1; k > 0; k--) spawnP(1, rx - sa * side, ry + ca * side, 1, ox * (90 + Math.random() * 90) + (Math.random() - 0.5) * 50, oy * (90 + Math.random() * 90) + (Math.random() - 0.5) * 50, 60 + Math.random() * 70, 0.5, mud && k === 1 ? 2 : 1, 0, cc);
     }
-    const css = car.surf === SURF.tarmac || car.surf === SURF.cobble || car.surf === SURF.wood ? 'rgba(16,16,20,' + (0.25 + 0.3 * dk).toFixed(2) + ')' : car.surf === SURF.snow ? 'rgba(110,140,185,0.35)' : car.surf === SURF.ice ? 'rgba(255,255,255,0.4)' : 'rgba(40,30,20,' + (0.18 + 0.2 * dk).toFixed(2) + ')';
+    // risk at the edge (x3 to x5): small hot glints at the outside rear wheel
+    const em = run.dEdge || 1;
+    if (em >= 3 && !G.attract && Math.random() < prob(0.25 * (em - 2))) {
+      const side = -so * 5.5, wx = rx - sa * side, wy = ry + ca * side;
+      spawnP(1, wx, wy, 2, ox * 40 + (Math.random() - 0.5) * 50, oy * 40 + (Math.random() - 0.5) * 50, 50 + Math.random() * 50, 0.28, 1, 0, em >= 5 ? '#fff2a8' : em >= 4 ? '#ffc840' : '#ff9a3c');
+    }
+    const a = (n) => n.toFixed(2);
+    const css = tarm ? 'rgba(12,12,16,' + a(0.28 + 0.42 * dk) + ')' : snow ? 'rgba(92,120,158,' + a(0.32 + 0.3 * dk) + ')' : car.surf === SURF.ice ? 'rgba(255,255,255,0.45)'
+      : mud ? 'rgba(26,18,10,' + a(0.3 + 0.35 * dk) + ')' : car.surf === SURF.dirt ? 'rgba(70,26,12,' + a(0.26 + 0.34 * dk) + ')' : 'rgba(44,36,28,' + a(0.24 + 0.32 * dk) + ')';
+    const size = tarm || car.surf === SURF.ice ? 2 : 3;
     const pm = car._mk || (car._mk = []);
     let j = 0;
     for (const side of [-5.5, 5.5]) for (const along of [-9, 9]) {
       const x = car.x + ca * along - sa * side, y = car.y + sa * along + ca * side;
-      if (pm.length > j + 1 && car._mkOn) { const dx = x - pm[j], dy = y - pm[j + 1], dist = Math.hypot(dx, dy); if (dist > 0.5 && dist < 35) { const n = Math.min(24, Math.ceil(dist / 1.2)); for (let s = 1; s <= n; s++) stampGround(world, pm[j] + dx * s / n, pm[j + 1] + dy * s / n, 2, css); } }
+      if (pm.length > j + 1 && car._mkOn) { const dx = x - pm[j], dy = y - pm[j + 1], dist = Math.hypot(dx, dy); if (dist > 0.5 && dist < 35) markLine(world, pm[j], pm[j + 1], x, y, size, css); else if (dist <= 0.5) { j += 2; continue; } }
       pm[j] = x; pm[j + 1] = y; j += 2;
     }
     car._mkOn = true;
@@ -482,8 +550,8 @@ function carEffects(G, dt) {
   car._mkOn = false;
   // marks on the ground
   if ((sliding || wheelspin || car.hb || (car.brk > 0.5 && sp > 60)) && sp > 15) {
-    const css = car.surf === SURF.tarmac || car.surf === SURF.cobble || car.surf === SURF.wood ? 'rgba(18,18,22,0.35)' : car.surf === SURF.snow ? 'rgba(120,150,190,0.3)' : car.surf === SURF.ice ? 'rgba(255,255,255,0.4)' : 'rgba(40,30,20,0.22)';
-    for (const side of [-5.5, 5.5]) for (const along of [-9, 9]) if (along < 0 || sliding) stampGround(world, car.x + ca * along - sa * side, car.y + sa * along + ca * side, 2, css);
+    const css = tarm ? 'rgba(18,18,22,0.35)' : car.surf === SURF.snow ? 'rgba(110,140,180,0.32)' : car.surf === SURF.ice ? 'rgba(255,255,255,0.4)' : 'rgba(40,24,14,0.26)';
+    for (const side of [-5.5, 5.5]) for (const along of [-9, 9]) if (along < 0 || sliding) { const x = car.x + ca * along - sa * side, y = car.y + sa * along + ca * side; markLine(world, x, y, x, y, 2, css); }
   } else if (loose && sp > 40 && (V.frame & 1) && car.on) {
     const css = car.surf === SURF.snow ? 'rgba(130,160,200,0.14)' : 'rgba(40,30,20,0.08)';
     for (const side of [-5.5, 5.5]) stampGround(world, rx - sa * side, ry + ca * side, 2, css);

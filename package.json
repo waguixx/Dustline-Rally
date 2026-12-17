@@ -2,7 +2,7 @@
   "name": "dustline-rally",
   "version": "1.0.0",
   "private": true,
-  "description": "Dustline Rally: jogo de rali para celular (HTML5 + canvas + three.js), empacotado para Android com o Capacitor.",
+  "description": "Dustline Rally: jogo de rali para celular (HTML5 + canvas), empacotado para Android com o Capacitor.",
   "scripts": {
     "start": "npx http-server -c-1 -p 8080 .",
     "build": "node tools/build-www.mjs",

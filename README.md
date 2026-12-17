@@ -26,7 +26,6 @@ index.html              página e marcação do HUD; carrega os arquivos abaixo 
 css/style.css           todo o visual dos menus e do HUD
 css/fonts.css           @font-face das fontes locais
 fonts/                  Barlow Semi Condensed, Saira Extra Condensed, Silkscreen (licença SIL OFL)
-vendor/three.min.js     three.js enxuto, usado só na Oficina 3D
 assets/cover.jpg        arte de capa (imagem de compartilhamento)
 js/                     código do jogo, um arquivo por módulo
 capacitor.config.json   configuração do app Android
@@ -49,16 +48,14 @@ Os arquivos **não usam import/export**: são scripts comuns que dividem o mesmo
 | `21_scripts.js` | Roteiro de cada etapa (texto compacto: retas, curvas, saltos, superfícies) |
 | `22_countries.js` | Países, temas, etapas, rivais, pontuação, horário do dia |
 | `23_pars.js` | Tempos de referência das medalhas (`PARS`) |
-| `30_world.js` | Mundo: textura do chão em pedaços (chunks), água, espalha o cenário |
+| `30_world.js` | Mundo: textura do chão em pedaços (chunks), água, espalha o cenário, borda escura da pista, marcas de pneu que ficam a etapa toda (`markLine`, `W.mk`) |
 | `40_sim.js` | Física do carro, regras da etapa, piloto robô (modo demonstração) |
-| `50_render.js` | Câmera e desenho de cada quadro, partículas, poeira, luzes |
-| `58_shop3d.js` | Oficina em 3D com three.js: elevador, capô, rodas, pintura |
+| `50_render.js` | Câmera e desenho de cada quadro, partículas (fumaça/poeira por ângulo × velocidade, faíscas, pipoco do escapamento), luzes, seta dos grampos |
 | `60_audio.js` | Motor, efeitos e música, tudo sintetizado com Web Audio |
 | `65_career.js` | Save (`Save`, localStorage + Capacitor Preferences), campeonato, melhorias e personalização |
-| `70_ui.js` | Menus, HUD, controles de toque, ajustes (`UI`) |
+| `70_ui.js` | Menus, HUD, controles de toque, ajustes, Garagem (abas Carros, Melhorias e Visual; vitrine em pixel art com botão Acelerar) (`UI`) |
 | `90_main.js` | Estado do jogo (`G`), efeitos de eventos (`FX`), carregamento de etapa (`loadStage`) |
 | `64_profile.js` | Perfil e conquistas |
-| `63_jobs.js` | Clientes da oficina (desligado: `JOBS_ON = false` em `11_cars.js`) |
 | `66_endless.js` | Modo Estrada Sem Fim (estrada contínua com tempestade de poeira atrás) |
 | `62_freefun.js` | Desafios do mapa aberto (Vale do Sol) e também o **laço principal**: `stepGame`, `frame` e `boot()` |
 | `95_cover.js` | Capa para a imagem de compartilhamento |
@@ -68,10 +65,10 @@ Os arquivos **não usam import/export**: são scripts comuns que dividem o mesmo
 
 - **Visão de cima**, com câmera que acompanha o carro. Cada carro e objeto é um modelo em voxel cortado em fatias e desenhado empilhado, o que dá o efeito 3D em pixel.
 - **Controles (padrão "Lados")**: tocar na metade esquerda ou direita da tela vira para aquele lado; os dois lados juntos freiam. O carro acelera sozinho. Em Ajustes há a opção "Um toque" (segurar = derrapar).
-- **Modos**: Rali (campeonato por países, com etapas, medalhas e rivais), Estrada Sem Fim (vai o mais longe possível; acaba ao bater forte, sair da estrada por 3 s, atolar ou ser alcançado pela tempestade), Mapa aberto (Vale do Sol, com desafios), Garagem, Oficina 3D, Perfil e Ajustes.
+- **Modos**: Rali (campeonato por países, com etapas, medalhas e rivais), Estrada Sem Fim (vai o mais longe possível; acaba ao bater forte, sair da estrada por 3 s, atolar ou ser alcançado pela tempestade), Mapa aberto (Vale do Sol, com desafios), Garagem (carros, melhorias e visual num lugar só), Perfil e Ajustes. A Oficina 3D, o three.js e os Clientes foram removidos na v11.
 - **Carros**: Besouro 1300, Quadrado 1.0, Kombosa, Gaivota GTi, Opalão SS, Sertanejo 4x4, Bugre Natal, Rebelde V8 e Onça GT. Cada um tem um bônus e pode receber melhorias (motor, pneus, suspensão) e personalização.
 - **Dificuldade**: perfis Fácil (padrão), Normal e Pro; ritmo e assistência de curva ajustáveis.
-- **Física**: passo fixo de 1/120 s (`DT` em `40_sim.js`); cada superfície muda aderência, tração e arrasto. Velocidade e relógio são escalados por `SPD_BASE` e `TEMPO`.
+- **Física**: passo fixo de 1/120 s (`DT` em `40_sim.js`). Um modelo único de drift arcade para o jogo inteiro (`DRIFTP`): segurar um lado gira o carro num ritmo fixo e a traseira sai até um ângulo que depende do piso (`DSURF`); soltar endireita o carro. Nos grampos (raio abaixo de 95 u, efeito total abaixo de 45 u), segurando para dentro da curva, `HAIRP` dá mais giro, mais ângulo e mais perda de velocidade, para o carro fechar a curva em U sem frear. Abaixo de `minV` o carro só tem aderência (manobra e ré). Os perfis Fácil/Normal/Pro mudam só o `kRel` (10/8/6), a ajuda nas curvas e a rodada (só no Pro), em `DP_PROF`. Velocidade e relógio são escalados por `SPD_BASE` e `TEMPO`.
 - **Save**: chave `dustline.save.v1` no localStorage, espelhada no Capacitor Preferences quando roda como app.
 - **Idiomas**: o texto do código está em inglês e passa por `T()`, que usa a tabela `PT` quando o idioma é português.
 
@@ -94,6 +91,5 @@ Depois de mudar o jogo, rode `npm run sync` para atualizar o app.
 ## Observações para quem for mexer no código
 
 - `TEST_ALL_CARS = true` em `js/70_ui.js` libera todos os carros (versão de teste). Troque para `false` na versão final.
-- O three.js embutido é uma versão enxuta: **não tem** `RingGeometry`, `Points`, `ShaderMaterial`, `BufferAttribute`, nem as constantes `BackSide` e `AdditiveBlending` (use os números `1` e `2`).
 - `window.__dbg` (em `62_freefun.js`) expõe o estado e um `tick(dt)` para testes automatizados.
 - Todo arquivo começa com `'use strict';`.

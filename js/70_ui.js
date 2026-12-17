@@ -93,7 +93,7 @@ const UI = (() => {
         '<div class="tmenu"><button type="button" class="btn go" data-a="drive" data-v="' + esc(ns.id) + '">' + (drove ? 'Continue' : 'Start rally') + '<small>' + (ns.bonus ? 'BONUS' : 'SS' + (ns.si + 1)) + ' ' + esc(ns.name) + ' · ' + esc(ns.country.name) + '</small></button>' +
         '<button type="button" class="btn endb" data-a="endless">' + (LANG === 'pt' ? 'Estrada Sem Fim' : 'Endless Road') + '<small>' + ((Save.d.inf && Save.d.inf.best) ? (LANG === 'pt' ? 'Seu recorde: ' : 'Your record: ') + (Save.d.inf.best / 1000).toFixed(2).replace('.', LANG === 'pt' ? ',' : '.') + ' km' : (LANG === 'pt' ? 'Até onde você chega?' : 'How far can you go?')) + '</small></button>' +
         '<button type="button" class="btn fugab" data-a="fuga">' + (LANG === 'pt' ? 'Fuga' : 'Chase') + '<small>' + ((Save.d.fuga && Save.d.fuga.best) ? (LANG === 'pt' ? 'Recorde: ' : 'Record: ') + (Save.d.fuga.best / 1000).toFixed(2).replace('.', LANG === 'pt' ? ',' : '.') + ' km' : (LANG === 'pt' ? 'Escape das viaturas!' : 'Outrun the police!')) + '</small></button>' +
-        '<div class="row"><button type="button" class="btn sm" data-a="rallies">Rallies</button><button type="button" class="btn sm" data-a="garage">Garage</button><button type="button" class="btn sm" data-a="workshop">Workshop</button><button type="button" class="btn sm" data-a="free">Free roam</button><button type="button" class="btn sm" data-a="profile">Profile</button><button type="button" class="btn sm" data-a="settings">Settings</button></div>' + dailyPanel() +
+        '<div class="row"><button type="button" class="btn sm" data-a="rallies">Rallies</button><button type="button" class="btn sm" data-a="garage">Garage</button><button type="button" class="btn sm" data-a="free">Free roam</button><button type="button" class="btn sm" data-a="profile">Profile</button><button type="button" class="btn sm" data-a="settings">Settings</button></div>' + dailyPanel() +
         '<div class="tstat"><span><b>' + drove + '</b>/' + STAGES.length + ' stages</span><span><b>' + mc.n + '</b> medals</span><span><b>' + fmtCr(Save.d.credits) + '</b> credits</span>' + (Save.ok ? '' : '<span style="color:var(--bad)">' + (window.Capacitor ? 'Saves are blocked on this device' : 'This browser is blocking saves') + '</span>') + '<button type="button" class="langbtn" data-a="lang">' + (LANG === 'pt' ? 'Idioma: Português' : 'Language: English') + '</button></div></div></section>';
     },
     profile() { achCheck(true); return '<section class="screen">' + bar(LANG === 'pt' ? 'Perfil' : 'Profile', 'title') + '<div class="scroll"><div class="wrap">' + profileHtml() + '</div></div></section>'; },
@@ -133,14 +133,24 @@ const UI = (() => {
       return h;
     },
     garage(from) {
-      if (from) { garageFrom = from; garageIdx = Math.max(0, CARS.findIndex(c => c.id === Save.d.car)); }
-      const c0 = CARS[garageIdx], c = tunedSpec(c0.id), owned = isOwned(c.id), cur = Save.d.car === c.id, p = Save.d.paint[c.id] || 0;
+      if (from) { garageFrom = from; garageIdx = Math.max(0, CARS.findIndex(c => c.id === Save.d.car)); garTab = 'car'; }
+      const pt = LANG === 'pt', c0 = CARS[garageIdx], c = tunedSpec(c0.id), owned = isOwned(c.id), cur = Save.d.car === c.id, u = upOf(c.id);
       const st = (label, v) => '<div class="stat"><span>' + label + '</span><div class="tr"><i style="width:' + Math.round(clamp(v, 0.05, 1) * 100) + '%"></i></div></div>';
-      return '<section class="screen">' + bar('Garage', garageFrom === 'rally' ? 'rally' : 'title') + '<div class="scroll"><div class="wrap"><div class="gar"><div class="turn"><button type="button" class="arr" data-a="gprev" aria-label="Previous car">' + ICON_BACK + '</button><canvas id="turn" width="68" height="51"></canvas><button type="button" class="arr" data-a="gnext" aria-label="Next car">' + ICON_FWD + '</button></div>' +
-        '<div class="ginfo"><span class="pix" style="color:var(--hot)">' + (garageIdx + 1) + ' / ' + CARS.length + ' · ' + ({ fwd: 'Front-wheel drive', rwd: 'Rear-wheel drive', awd: 'All-wheel drive' })[c.drive] + '</span><h3>' + esc(c.name) + '</h3><p>' + esc(c.tag) + '</p><p class="perk">★ ' + esc(perkOf(c.id)) + '</p>' +
+      const tabs = [['car', pt ? 'Carros' : 'Cars'], ['up', pt ? 'Melhorias' : 'Upgrades'], ['vis', 'Visual']];
+      const buyFirst = '<p class="note gnote">' + (pt ? 'Compre este carro na aba Carros para melhorar e personalizar.' : 'Buy this car in the Cars tab to upgrade and customise it.') + '</p>';
+      let body;
+      if (garTab === 'up') body = owned ? '<div class="shop panel">' + UP_KINDS.map(k => '<div class="uprow"><div><b>' + esc(T(k[1])) + '</b><span>' + esc(T(k[2])) + '</span>' + upBar(c.id, k[0], u[k[0]]) + '</div><div class="lv">' + [0, 1, 2].map(i => '<i class="' + (i < u[k[0]] ? 'on' : '') + '"></i>').join('') + '</div>' + (u[k[0]] >= 3 ? '<span class="chip">Max</span>' : '<button type="button" class="btn sm" data-a="upg" data-v="' + k[0] + '"' + (Save.d.credits >= UP_COST[u[k[0]]] ? '' : ' disabled') + '>' + (pt ? 'Melhorar' : 'Upgrade') + '<small>' + fmtCr(UP_COST[u[k[0]]]) + ' CR</small></button>') + '</div>').join('') + '</div>' : buyFirst;
+      else if (garTab === 'vis') body = owned ? (c.id === 'quadrado' ? '<p class="note gnote">' + (pt ? 'A escada no teto vem de fábrica no Quadrado.' : 'The Quadrado comes with its roof ladder.') + '</p>' : '') + custPanel(c.id, true) : buyFirst;
+      else body = '<div class="ginfo"><span class="pix" style="color:var(--hot)">' + (garageIdx + 1) + ' / ' + CARS.length + ' · ' + ({ fwd: 'Front-wheel drive', rwd: 'Rear-wheel drive', awd: 'All-wheel drive' })[c.drive] + '</span><p>' + esc(c.tag) + '</p>' +
         st('Power', (c.power - 0.7) / 0.55) + st('Top speed', (c.top - 0.75) / 0.38) + st('Grip', (c.grip - 0.85) / 0.25) + st('Steering', (c.steer - 0.85) / 0.3) + st('Loose ground', (c.loose - 0.85) / 0.47) +
-        '<div class="sw">' + c.paints.map((pt, i) => '<button type="button" class="swatch' + (i === p ? ' on' : '') + (custOwned(c.id, 'paint', i) ? '' : ' lock') + '" data-a="paint" data-v="' + i + '" aria-label="Paint ' + (i + 1) + '" aria-pressed="' + (i === p) + '" style="background:' + cssCol(pt.body) + '"><i style="background:' + cssCol(pt.acc) + '"></i>' + custTag(c.id, 'paint', i) + '</button>').join('') + '</div>' +
-        '<div class="acts">' + (owned ? '<button type="button" class="btn" data-a="workshop" data-v="' + esc(c.id) + '">Workshop</button>' : '') + (owned ? '<button type="button" class="btn go" data-a="gselect"' + (cur ? ' disabled' : '') + '>' + (cur ? 'Your car' : 'Drive this car') + '</button>' : '<button type="button" class="btn go" data-a="gbuy"' + (Save.d.credits >= c.price ? '' : ' disabled') + '>Buy<small>' + fmtCr(c.price) + ' credits' + (Save.d.credits >= c.price ? '' : ' · ' + fmtCr(c.price - Save.d.credits) + ' short') + '</small></button>') + '</div></div></div></div></div></section>';
+        '<div class="acts">' + (owned ? '<button type="button" class="btn go" data-a="gselect"' + (cur ? ' disabled' : '') + '>' + (cur ? 'Your car' : 'Drive this car') + '</button>' : '<button type="button" class="btn go" data-a="gbuy"' + (Save.d.credits >= c.price ? '' : ' disabled') + '>Buy<small>' + fmtCr(c.price) + ' credits' + (Save.d.credits >= c.price ? '' : ' · ' + fmtCr(c.price - Save.d.credits) + ' short') + '</small></button>') + '</div></div>';
+      return '<section class="screen">' + bar('Garage', garageFrom === 'rally' ? 'rally' : 'title') + '<div class="scroll"><div class="wrap garu">' +
+        '<div class="gbox"><div class="gview"><canvas id="turn" width="96" height="62" aria-label="' + esc(c.name) + '"></canvas>' +
+        '<button type="button" class="arr al" data-a="gprev" aria-label="Previous car">' + ICON_BACK + '</button><button type="button" class="arr ar" data-a="gnext" aria-label="Next car">' + ICON_FWD + '</button>' + (owned ? '' : '<span class="glock">' + (pt ? 'À venda' : 'For sale') + '</span>') + '</div>' +
+        '<div class="gfoot"><div class="gplate"><b>' + esc(c.name) + '</b><span>★ ' + esc(perkOf(c.id)) + '</span></div>' +
+        '<button type="button" class="grev" data-a="grev">' + (pt ? 'Acelerar' : 'Rev') + '</button></div></div>' +
+        '<div class="stabs" role="tablist">' + tabs.map(t => '<button type="button" role="tab" data-a="gtab" data-v="' + t[0] + '"' + (garTab === t[0] ? ' class="on" aria-selected="true"' : ' aria-selected="false"') + '>' + t[1] + '</button>').join('') + '</div>' +
+        body + '</div></div></section>';
     },
     settings(from) {
       if (from) settingsFrom = from;
@@ -150,7 +160,7 @@ const UI = (() => {
         '<div class="panel opt"><div><b>Sound effects</b><span>Engine, tyres, knocks and buttons</span></div><input id="vol" type="range" min="0" max="1" step="0.05" value="' + s.vol + '" aria-label="Sound effects volume"></div>' +
         '<div class="panel opt"><div><b>Music</b><span>Plays in the menus</span></div><input id="mvol" type="range" min="0" max="1" step="0.05" value="' + (s.mvol == null ? 0.7 : s.mvol) + '" aria-label="Music volume">' + seg('music', [[1, 'On'], [0, 'Off']]) + '</div>' +
         '<div class="panel opt"><div><b>Controls</b><span>' + ({ sides: 'Sides: left half of the screen turns left, right half turns right, both thumbs brake.', tilt: 'Tilt: turn the phone like a wheel. Touch the screen to brake.' }[ctlFix(s)]) + '</span></div>' + seg('ctl', [['sides', 'Sides'], ['tilt', 'Tilt']]) + '</div>' +
-        '<div class="panel opt"><div><b>' + (LANG === 'pt' ? 'Pilotagem' : 'Driving') + '</b><span>' + ({ 3: LANG === 'pt' ? 'Fácil (arcade): mais aderência, a derrapagem nunca vira rodada e o carro se endireita nas retas. Você ainda vira em todas as curvas.' : 'Easy (arcade): more grip, a slide never turns into a spin and the car settles on the straights. You still steer every bend.', 2: LANG === 'pt' ? 'Normal (rali): ajuda leve nas derrapagens e nas retas.' : 'Normal (rally): light help with slides and straights.', 0: LANG === 'pt' ? 'Pro: sem ajuda nenhuma. O carro é todo seu.' : 'Pro: no help at all. The car is all yours.' })[s.stab === 1 ? 2 : s.stab] + '</span></div>' + seg('stab', LANG === 'pt' ? [[3, 'Fácil'], [2, 'Normal'], [0, 'Pro']] : [[3, 'Easy'], [2, 'Normal'], [0, 'Pro']]) + '</div>' +
+        '<div class="panel opt"><div><b>' + (LANG === 'pt' ? 'Pilotagem' : 'Driving') + '</b><span>' + ({ 3: LANG === 'pt' ? 'Fácil: segure para derrapar, solte e o carro se endireita bem rápido. Nunca roda.' : 'Easy: hold to slide, let go and the car straightens very quickly. It never spins.', 2: LANG === 'pt' ? 'Normal: segure para derrapar, solte e o carro se endireita. Nunca roda.' : 'Normal: hold to slide, let go and the car straightens. It never spins.', 0: LANG === 'pt' ? 'Pro: o carro demora mais para se endireitar e roda se a derrapagem passar do limite.' : 'Pro: the car takes longer to straighten and spins if a slide goes past the limit.' })[s.stab === 1 ? 2 : s.stab] + '</span></div>' + seg('stab', LANG === 'pt' ? [[3, 'Fácil'], [2, 'Normal'], [0, 'Pro']] : [[3, 'Easy'], [2, 'Normal'], [0, 'Pro']]) + '</div>' +
         '<div class="panel opt"><div><b>' + (LANG === 'pt' ? 'Ajuda nas curvas' : 'Corner help') + '</b><span>' + (LANG === 'pt' ? ['Desligada: o carro só tira o pé se você mandar.', 'Leve: alivia o acelerador antes dos grampos.', 'Forte: alivia e freia de leve antes das curvas fechadas. Você continua virando.'] : ['Off: the car only slows when you tell it to.', 'Light: lifts off before hairpins.', 'Strong: lifts and brakes gently before tight corners. You still do the steering.'])[s.cassist | 0] + '</span></div>' + seg('cassist', LANG === 'pt' ? [[2, 'Forte'], [1, 'Leve'], [0, 'Desligada']] : [[2, 'Strong'], [1, 'Light'], [0, 'Off']]) + '</div>' +
         '<div class="panel opt"><div><b>' + (LANG === 'pt' ? 'Velocidade do jogo' : 'Game speed') + '</b><span>' + (LANG === 'pt' ? 'Calma dá mais tempo para reagir. Os tempos das medalhas acompanham.' : 'Calm gives you more time to react. Medal times follow.') + '</span></div>' + seg('pace', LANG === 'pt' ? [[0.85, 'Calma'], [1, 'Normal'], [1.15, 'Rápida']] : [[0.85, 'Calm'], [1, 'Normal'], [1.15, 'Fast']]) + '</div>' +
         (s.ctl === 'tilt' ? '<div class="panel opt"><div><b>Tilt sensitivity</b><span>Higher turns more with a smaller tilt</span></div>' + ((s.tsens = s.tsens || 1), seg('tsens', [[0.7, 'Low'], [1, 'Normal'], [1.4, 'High']])) + '</div>' :
@@ -162,7 +172,7 @@ const UI = (() => {
         '<div class="panel opt"><div><b>Ghost car</b><span>Race your own best run</span></div>' + seg('ghost', [[1, 'On'], [0, 'Off']]) + '</div>' +
         '<div class="panel opt"><div><b>Speed in</b></div>' + seg('mph', [[0, 'km/h'], [1, 'mph']]) + '</div>' +
         '<div class="panel opt"><div><b>Vibration</b><span>On phones that support it</span></div>' + seg('vib', [[1, 'On'], [0, 'Off']]) + '</div>' +
-        '<div class="panel opt"><div><b>Graphics quality</b><span>Light turns off shadows and the glow of lamps at night, and draws the workshop lighter. Use it if the game runs slowly</span></div>' + seg('gfx', [[1, 'High'], [0, 'Light']]) + '</div>' +
+        '<div class="panel opt"><div><b>Graphics quality</b><span>Light turns off shadows and the glow of lamps at night, and uses fewer particles. Use it if the game runs slowly</span></div>' + seg('gfx', [[1, 'High'], [0, 'Light']]) + '</div>' +
         (window.Capacitor ? '' : '<div class="panel opt"><div><b>Full screen</b></div><button type="button" class="btn sm" data-a="full">Toggle</button></div>') +
         (settingsFrom === 'pause' ? '' : '<div class="panel opt"><div><b>Erase progress</b><span>' + (confirmReset ? 'This deletes every time, medal, car and credit.' : 'Start the championship again from nothing') + '</span></div>' + (confirmReset ? '<button type="button" class="btn sm" data-a="noerase">Keep</button><button type="button" class="btn sm" style="background:var(--bad);border-color:var(--bad);color:#2a0606" data-a="erase">Erase</button>' : '<button type="button" class="btn sm" data-a="askerase">Erase</button>') + '</div>') +
         '<p class="note" style="padding:6px 14px">' + (window.Capacitor ? 'Progress saves on this device after every stage.' : 'Progress saves in this browser after every stage.') + '</p></div></div></section>';
@@ -174,7 +184,7 @@ const UI = (() => {
         '<p>The car accelerates by itself. Driving help (Easy, Normal or Pro) is in Settings.</p><div class="acts"><button type="button" class="btn" data-a="helpback">Back</button><button type="button" class="btn go" data-a="go" data-v="' + sid + '">Go</button></div></div></section>';
       return '<section class="screen"><div class="panel dlg" role="dialog" aria-modal="true" aria-labelledby="dlg-t"><h2 id="dlg-t">How to drive</h2>' +
         '<div class="keys"><kbd>' + (touchMode ? 'Left half' : 'Left arrow') + '</kbd><span>Turns left. Hold longer to turn harder</span><kbd>' + (touchMode ? 'Right half' : 'Right arrow') + '</kbd><span>Turns right</span><kbd>' + (touchMode ? 'Both thumbs' : 'Down arrow') + '</kbd><span>Brakes</span></div>' +
-        '<p>The car accelerates by itself. Short taps make small corrections; a held thumb gives a smooth arc. Driving help (Easy, Normal or Pro) is in Settings. Slides score drift points, paid as credits at the finish.</p><div class="acts"><button type="button" class="btn" data-a="helpback">Back</button><button type="button" class="btn go" data-a="go" data-v="' + sid + '">Go</button></div></div></section>';
+        '<p>The car accelerates by itself. Short taps make small corrections; hold a side to slide into the bend and let go to straighten. Sliding near the edge of the road scores more, and a clean exit is a PERFECT. Driving help (Easy, Normal or Pro) is in Settings.</p><div class="acts"><button type="button" class="btn" data-a="helpback">Back</button><button type="button" class="btn go" data-a="go" data-v="' + sid + '">Go</button></div></div></section>';
     },
     pause() {
       const st = G.W.stage, lbl = st.endless ? st.name : st.free ? 'Free roam · ' + st.name : (st.bonus ? 'BONUS' : 'SS' + (st.si + 1)) + ' ' + st.name;
@@ -222,30 +232,18 @@ const UI = (() => {
         '<div class="res"><div class="panel side"><h3>Stage times</h3>' + boardRows(o.board, timeCells) + '</div><div style="display:flex;flex-direction:column;gap:10px"><div class="panel pay"><h3 class="pix" style="color:var(--mute);margin:0 0 4px;font-weight:400">Prize money</h3>' + o.pay.map(p => '<div><span>' + esc(p[0]) + '</span><span class="num">+' + fmtCr(p[1]) + '</span></div>').join('') + '<div><span>Total</span><span class="num">+' + fmtCr(o.credits) + ' CR</span></div></div><p class="note" style="margin:0">' + nextM + (G.run.penalty ? ' · includes ' + G.run.penalty + 's of penalties' : '') + '</p>' +
         '<div class="acts">' + (o.champion || o.seasonDone ? '<button type="button" class="btn go" data-a="champ">Season finale</button>' : nxt ? '<button type="button" class="btn go" data-a="drive" data-v="' + esc(nxt.id) + '">Next stage<small>' + esc(nxt.name) + '</small></button>' : '<button type="button" class="btn go" data-a="rally" data-v="' + st.ci + '">Rally board</button>') + '<button type="button" class="btn" data-a="drive" data-v="' + esc(st.id) + '">Retry</button></div></div></div></div></div></section>';
     },
-    workshop(id) {
-      { const d = document.querySelector('.custd'); if (d) custOpen = d.open; }
-      shopJob = null;
-      if (id) shopCar = id;
-      if (!shopCar || !isOwned(shopCar)) shopCar = Save.d.car;
-      const c = CAR_BY_ID[shopCar], u = upOf(c.id), own = CARS.filter(k => isOwned(k.id));
-      return '<section class="screen">' + bar('Workshop', shopFrom) + '<div class="scroll"><div class="wrap"><div class="shopscene' + (shopFull ? ' full' : '') + '" id="shopbox">' + shopBtns() + '</div>' +
-        '<div class="carswap">' + (own.length > 1 ? '<button type="button" class="back" data-a="sprev" aria-label="Previous car">' + ICON_BACK + '</button>' : '') + '<div><b>' + esc(c.name) + '</b><span>' + (shopAnim.t < 2.6 ? 'On its way to the workshop' : 'On the lift') + '</span></div>' + (own.length > 1 ? '<button type="button" class="back" data-a="snext" aria-label="Next car">' + ICON_FWD + '</button>' : '') + '</div><p class="perk sperk">' + esc(perkLine(c.id)) + (c.id === 'quadrado' ? (LANG === 'pt' ? ' · olha a escada no teto!' : ' · see the ladder on the roof!') : '') + '</p>' +
-        (c.id !== Save.d.car ? '<div class="acts"><button type="button" class="btn go sm" data-a="sselect">Drive this car</button></div>' : '') +
-        shopTabs() + (shopTab === 'vis' ? custPanel(c.id, true) : '<p class="shophint">Tap a part to see it. Drag the picture to look round the car.</p><div class="shop panel">' + UP_KINDS.map(k => '<div class="uprow' + (Shop3D.focused === k[0] ? ' sel' : '') + '" data-k="' + k[0] + '"><button type="button" class="uprow-sel" data-a="sfocus" data-v="' + k[0] + '" aria-pressed="' + (Shop3D.focused === k[0]) + '"><b>' + k[1] + '</b><span>' + k[2] + '</span>' + upBar(c.id, k[0], u[k[0]]) + '</button><div class="lv">' + [0, 1, 2].map(i => '<i class="' + (i < u[k[0]] ? 'on' : '') + '"></i>').join('') + '</div>' + (u[k[0]] >= 3 ? '<span class="chip">Max</span>' : '<button type="button" class="btn sm" data-a="upg" data-v="' + k[0] + '"' + (Save.d.credits >= UP_COST[u[k[0]]] ? '' : ' disabled') + '>Upgrade<small>' + fmtCr(UP_COST[u[k[0]]]) + ' CR</small></button>') + '</div>').join('') + '</div>') + (JOBS_ON ? jobsPanel() : '') + '</div></div></section>';
-    },
     champ() {
       const sb = seasonBoard(), win = sb.pos === 1;
       return '<section class="screen">' + bar(win ? 'Champion' : 'Season complete', 'rallies', '<span></span>') + '<div class="scroll"><div class="wrap"><div class="gar"><div class="turn"><canvas id="turn" width="96" height="72"></canvas></div><div class="ginfo"><span class="pix" style="color:var(--hot)">Eight rallies · twenty-four stages</span><h3>' + (win ? 'You won the title' : 'P' + sb.pos + ' in the championship') + '</h3><p>' + (win ? 'Every country, every surface, quicker than all seven rivals. The gold medals are still out there if you want them.' : 'The season is run. Improve any rally result to climb the table and take the title.') + '</p><div class="acts"><button type="button" class="btn go" data-a="rallies">Championship</button></div></div></div><div class="panel side"><h3>Final standings</h3>' + boardRows(sb.rows, r => '<td class="t">' + r.pts + ' pts</td>') + '</div></div></div></section>';
     },
   };
   const AFTER = {
-    workshop() {
-      const b = $('shopbox');
-      if (b && !Shop3D.mount(b)) {
-        b.innerHTML = '<canvas id="shopcv" width="160" height="100"></canvas>';
-        const h = document.querySelector('.shophint');
-        if (h && shopTab === 'up') h.textContent = LANG === 'pt' ? 'Melhore o motor, os pneus e a suspensão abaixo.' : 'Upgrade your engine, tyres and suspension below.';
-      }
+    garage() {
+      const cv = $('turn'); if (!cv) return;
+      let px = null;
+      cv.addEventListener('pointerdown', (e) => { px = e.clientX; garDrag = 1.5; try { cv.setPointerCapture(e.pointerId); } catch (er) {} });
+      cv.addEventListener('pointermove', (e) => { if (px == null) return; garAng += (e.clientX - px) * 0.022; px = e.clientX; garDrag = 1.5; });
+      const up = () => { px = null; }; cv.addEventListener('pointerup', up); cv.addEventListener('pointercancel', up);
     },
     rally(ci) { document.querySelectorAll('[data-mini]').forEach(cv => drawMini(cv, STAGE_BY_ID[cv.dataset.mini], 14, 4)); drawCar($('pickcar'), Save.d.car, Save.d.paint[Save.d.car] || 0, 0.5); },
     settings() {
@@ -259,44 +257,62 @@ const UI = (() => {
       }
     },
   };
-  // ----- the workshop scene: the car drives in off the street and up onto the lift -----
-  let shopCar = null, shopFrom = 'title';
-  const shopAnim = { t: 0, work: 0, sparks: [] };
-  function drawShop(dt) {
-    const A = shopAnim;
-    if ($('shopgl')) {
-      A.t += dt; if (A.work > 0) A.work -= dt;
-      const jb = shopJob != null ? jobsList()[shopJob] : null;
-      if (jb) Shop3D.draw(dt, A, jb.car, jb.paint, { up: { e: 0, t: 0, s: 0 }, cust: Object.assign({}, CUST_DEF) }); else { const id = shopCar || Save.d.car; Shop3D.draw(dt, A, id, Save.d.paint[id] || 0); }
-      if (A.t >= 2.6 && !A.arrived) { A.arrived = true; const sp = document.querySelector('.carswap span'); if (sp) sp.textContent = T('On the lift'); }
-      return;
+  // ----- the garage showcase: a dark rally box, a pool of light on the floor and the car turning in it -----
+  let garTab = 'car', garAng = 0.6, garDrag = 0, _garBg = null;
+  const garFx = { rev: 0, pulse: 0, pulseCol: '#ffd23f', p: [] };
+  function garBg(W, H) {
+    if (_garBg && _garBg.width === W && _garBg.height === H) return _garBg;
+    const cv = makeCanvas(W, H), c = cv.getContext('2d'), fy = Math.round(H * 0.38);
+    // back wall: dark steel panels, a red and yellow rally stripe, a tool board and a notice board
+    c.fillStyle = '#16181e'; c.fillRect(0, 0, W, fy);
+    for (let x = 0; x < W; x += 14) { c.fillStyle = '#1c1f27'; c.fillRect(x, 0, 13, fy - 4); c.fillStyle = '#111318'; c.fillRect(x + 13, 0, 1, fy - 4); }
+    c.fillStyle = '#c2271e'; c.fillRect(0, fy - 8, W, 2); c.fillStyle = '#e8c234'; c.fillRect(0, fy - 6, W, 1);
+    c.fillStyle = '#23262e'; c.fillRect(6, 5, 26, 14); c.fillStyle = '#7d828e'; for (let k = 0; k < 5; k++) c.fillRect(9 + k * 5, 8, 1, 8 - (k % 2) * 3);
+    c.fillStyle = '#23262e'; c.fillRect(W - 30, 4, 22, 16); c.fillStyle = '#2f3440'; c.fillRect(W - 28, 6, 18, 12); c.fillStyle = '#b8a24a'; c.fillRect(W - 26, 8, 6, 2); c.fillRect(W - 26, 12, 10, 1); c.fillRect(W - 26, 15, 8, 1);
+    c.fillStyle = '#0d0e12'; c.fillRect(0, fy - 4, W, 4);
+    // floor: worn concrete with joints running toward the viewer
+    c.fillStyle = '#25272c'; c.fillRect(0, fy, W, H - fy);
+    for (let y = fy + 3, g = 3; y < H; y += g, g += 1) { c.fillStyle = '#202227'; c.fillRect(0, y, W, 1); }
+    c.fillStyle = '#202227';
+    for (let k = -6; k <= 6; k++) { const x0 = W / 2 + k * 9, x1 = W / 2 + k * 26; for (let y = fy; y < H; y++) { const t = (y - fy) / (H - fy); c.fillRect(Math.round(x0 + (x1 - x0) * t), y, 1, 1); } }
+    c.fillStyle = 'rgba(0,0,0,.25)'; for (let i = 0; i < 40; i++) { const x = hashf(i, 1, 3) * W, y = fy + hashf(i, 2, 3) * (H - fy); c.fillRect(x | 0, y | 0, 2 + (i % 3), 1); }
+    // the pool of light under the car, in hard steps like the rest of the pixel art
+    const cx = W / 2, cy = H * 0.64;
+    for (let r = 5; r >= 1; r--) { c.fillStyle = 'rgba(255,236,190,' + (0.05 + (5 - r) * 0.012).toFixed(3) + ')'; c.beginPath(); c.ellipse(cx, cy, r * 10, r * 10 * 0.42, 0, 0, TAU); c.fill(); }
+    // the lamp hanging over it
+    c.fillStyle = '#0d0e12'; c.fillRect(cx - 0.5, 0, 1, 6); c.fillStyle = '#3a3d46'; c.fillRect(cx - 6, 6, 12, 3); c.fillStyle = '#fff2c8'; c.fillRect(cx - 4, 9, 8, 1);
+    const g = c.createRadialGradient(cx, H * 0.6, H * 0.3, cx, H * 0.6, W * 0.7); g.addColorStop(0, 'rgba(0,0,0,0)'); g.addColorStop(1, 'rgba(0,0,0,.55)'); c.fillStyle = g; c.fillRect(0, 0, W, H);
+    return (_garBg = cv);
+  }
+  // a quick burst when something is bought: sparks for parts, a mist in the new colour for paint
+  function garBurst(kind, col) {
+    const cv = $('turn'), W = cv ? cv.width : 96, H = cv ? cv.height : 62, cx = W / 2, cy = H * 0.64;
+    garFx.pulse = 0.5; garFx.pulseCol = col || (kind === 'up' ? '#ffd23f' : '#ffffff');
+    for (let k = 0; k < (kind === 'up' ? 26 : 18); k++) {
+      const a = Math.random() * TAU, sp = 20 + Math.random() * 50;
+      garFx.p.push(kind === 'up' ? { x: cx + Math.cos(a) * 8, y: cy - 4, vx: Math.cos(a) * sp, vy: -20 - Math.random() * 40, g: 90, l: 0.5 + Math.random() * 0.3, c: k % 3 ? '#ffd23f' : '#ff8a3c', s: 1 }
+        : { x: cx + (Math.random() - 0.5) * 30, y: cy - 4 + (Math.random() - 0.5) * 10, vx: Math.cos(a) * sp * 0.4, vy: -8 - Math.random() * 10, g: 0, l: 0.6 + Math.random() * 0.4, c: col || '#ffffff', s: 2 });
     }
-    const cv = $('shopcv'); if (!cv) return;
-    const c = cv.getContext('2d'), W = cv.width, H = cv.height; c.imageSmoothingEnabled = false;
-    A.t += dt; if (A.work > 0) A.work -= dt;
-    const m = getModel('workshop'); bakeModel(m, m.Nang);
-    const bx = 98, by = 66; // where the workshop stands
-    // street, pavement and grass
-    c.fillStyle = '#5a8a46'; c.fillRect(0, 0, W, H);
-    c.fillStyle = '#4c4a47'; c.fillRect(0, by - 18, bx - 20, 30);
-    c.fillStyle = '#e9d27a'; for (let x = (-(A.t * 40) % 14 + 14) % 14 - 14; x < bx - 26; x += 14) c.fillRect(x, by - 3, 7, 1);
-    c.fillStyle = '#9a958c'; c.fillRect(bx - 26, by - 18, 8, 30);
-    c.globalAlpha = 0.3; drawBakedShadow(c, m, bx, by, 0); c.globalAlpha = 1;
-    drawBaked(c, m, bx, by, 0);
-    // the sign over the back wall
-    c.fillStyle = '#d9372e'; c.fillRect(bx - 30, by - 40, 60, 11); c.fillStyle = '#1b1b20'; c.fillRect(bx - 29, by - 29, 2, 6); c.fillRect(bx + 27, by - 29, 2, 6);
-    c.fillStyle = '#fff'; c.font = '8px Silkscreen, monospace'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(LANG === 'pt' ? 'OFICINA' : 'WORKSHOP', bx, by - 34.5);
-    // the car: drives in, stops on the lift; the lift rises while the mechanics work
-    const tx = bx - 1, ty = by + 0, k = smooth(clamp(A.t / 2.4, 0, 1));
-    const x = lerp(-30, tx, k), lift = A.work > 0 ? Math.sin(clamp((1.4 - A.work) / 1.4, 0, 1) * Math.PI) * 6 : 0;
-    const cm = carModel(shopCar || Save.d.car, Save.d.paint[shopCar || Save.d.car] || 0, 0, custOf(shopCar || Save.d.car));
-    c.globalAlpha = 0.3; drawStackShadowLive(c, cm, x, ty, 0, lift); c.globalAlpha = 1;
-    drawStackLive(c, cm, x, ty - lift, 0, { pitch: k < 1 ? -0.02 : 0 });
-    if (k < 1 && Math.random() < 0.5) A.sparks.push({ x: x - 14, y: ty + 2, vx: -20 - Math.random() * 20, vy: -8 * Math.random(), l: 0.5, c: '#b9b2a4' });
-    if (A.work > 0 && Math.random() < 0.8) for (let i = 0; i < 2; i++) A.sparks.push({ x: tx + (Math.random() - 0.5) * 20, y: ty + 4 - lift, vx: (Math.random() - 0.5) * 60, vy: -30 - Math.random() * 30, l: 0.45, c: Math.random() < 0.5 ? '#ffd23f' : '#ff8a3c' });
-    for (const s of A.sparks) { s.l -= dt; s.x += s.vx * dt; s.y += s.vy * dt; s.vy += 90 * dt; if (s.l > 0) { c.fillStyle = s.c; c.fillRect(Math.round(s.x), Math.round(s.y), 1, 1); } }
-    A.sparks = A.sparks.filter(s => s.l > 0);
-    if (A.t >= 2.6 && !A.arrived) { A.arrived = true; const sp = document.querySelector('.carswap span'); if (sp) sp.textContent = T('On the lift'); }
+  }
+  function drawGarage(cv, dt) {
+    const c = cv.getContext('2d'), W = cv.width, H = cv.height, id = CARS[garageIdx].id; c.imageSmoothingEnabled = false;
+    c.drawImage(garBg(W, H), 0, 0);
+    if (garDrag > 0) garDrag -= dt; else garAng += dt * 0.7;
+    garFx.pulse = Math.max(0, garFx.pulse - dt);
+    const rv0 = garFx.rev; garFx.rev = Math.max(0, rv0 - dt);
+    const m = carModel(id, Save.d.paint[id] || 0, 0, custOf(id)), x = W / 2, y = Math.round(H * 0.64);
+    // revving: the body rocks on its springs with the torque, hardest at the top of the blip
+    const rv = garFx.rev, kick = rv > 0 ? Math.sin(Math.min(1, (1.6 - rv) / 0.45) * Math.PI / 2) * Math.min(1, rv / 0.4) : 0;
+    const jig = rv > 0 && Math.random() < kick ? (Math.random() < 0.5 ? -1 : 1) : 0;
+    if (garFx.pulse > 0) { c.globalAlpha = garFx.pulse * 2 > 1 ? 1 : garFx.pulse * 2; c.strokeStyle = garFx.pulseCol; c.lineWidth = 1; const r = 10 + (0.5 - garFx.pulse) * 60; c.beginPath(); c.ellipse(x, y, r, r * 0.42, 0, 0, TAU); c.stroke(); c.globalAlpha = 1; }
+    c.globalAlpha = 0.45; drawStackShadowLive(c, m, x, y, garAng, 0); c.globalAlpha = 1;
+    drawStackLive(c, m, x + jig, y - (kick > 0.3 ? 1 : 0), garAng, { roll: kick * 0.05 * Math.sin(rv * 40), pitch: -kick * 0.06 });
+    // exhaust: smoke while revving, a pop of flame as the revs drop
+    const hl = (m.sw || 30) / 2 - 1, ex = x - Math.cos(garAng) * hl, ey = y - Math.sin(garAng) * hl * SQ - 2;
+    if (rv > 0 && Math.random() < 0.5) garFx.p.push({ x: ex, y: ey, vx: -Math.cos(garAng) * 14 + (Math.random() - 0.5) * 6, vy: -6 - Math.random() * 6, g: 0, l: 0.7, c: '#6a6c74', s: 2 });
+    if (rv0 > 0.55 && rv <= 0.55) for (let k = 0; k < 9; k++) garFx.p.push({ x: ex, y: ey, vx: -Math.cos(garAng) * (20 + Math.random() * 30) + (Math.random() - 0.5) * 16, vy: -Math.sin(garAng) * 12 - Math.random() * 10, g: 30, l: 0.16 + Math.random() * 0.12, c: k % 3 ? '#ffb030' : '#fff4b0', s: 1 });
+    for (const p of garFx.p) { p.l -= dt; p.x += p.vx * dt; p.y += p.vy * dt; p.vy += p.g * dt; if (p.l > 0) { c.globalAlpha = p.s > 1 ? Math.min(0.6, p.l) : 1; c.fillStyle = p.c; c.fillRect(Math.round(p.x), Math.round(p.y), p.s, p.s); } }
+    c.globalAlpha = 1; garFx.p = garFx.p.filter(p => p.l > 0);
   }
   function nextAfter(st) {
     const c = st.country;
@@ -317,26 +333,15 @@ const UI = (() => {
       case 'garage': Audio2.click(); show('garage', v || 'title'); break;
       case 'gprev': Audio2.click(); garageIdx = (garageIdx + CARS.length - 1) % CARS.length; show('garage'); break;
       case 'gnext': Audio2.click(); garageIdx = (garageIdx + 1) % CARS.length; show('garage'); break;
-      case 'paint': { const id = CARS[garageIdx].id; if (isOwned(id) && !custBuy(id, 'paint', v)) break; if (!isOwned(id) && !custOwned(id, 'paint', v)) { Audio2.deny(); toast(LANG === 'pt' ? 'Compre o carro primeiro' : 'Buy the car first'); break; } Audio2.click(); Save.d.paint[id] = +v; Save.store(); show('garage'); } break;
-      case 'upg': { const id = shopCar || Save.d.car, u = upOf(id), lv = u[v] || 0, cost = UP_COST[lv];
+      case 'gtab': if (garTab !== v) { garTab = v; Audio2.click(); show('garage'); } break;
+      case 'grev': { const id = CARS[garageIdx].id; if (Audio2.rev) Audio2.rev(id); garFx.rev = 1.6; } break;
+      case 'upg': { const id = CARS[garageIdx].id; if (!isOwned(id)) { Audio2.deny(); break; } const u = upOf(id), lv = u[v] || 0, cost = UP_COST[lv];
         if (!(lv < 3 && Save.d.credits >= cost)) { Audio2.deny(); break; }
-        const buy = (disc) => { const c2 = Math.round(cost * (1 - disc)); Save.d.credits -= c2; Save.d.up = Save.d.up || {}; Save.d.up[id] = Object.assign(upOf(id), { [v]: lv + 1 }); Save.store(); if (typeof achCheck === 'function') achCheck(false); Audio2.buy(); shopAnim.t = Math.max(shopAnim.t, 2.6); shopAnim.work = 1.4; Shop3D.focus(v, true); show('workshop'); toast(disc ? (LANG === 'pt' ? 'Peça instalada: ' + Math.round(disc * 100) + '% de desconto' : 'Fitted: ' + Math.round(disc * 100) + '% off') : 'Upgrade fitted'); };
+        const buy = (disc) => { const c2 = Math.round(cost * (1 - disc)); Save.d.credits -= c2; Save.d.up = Save.d.up || {}; Save.d.up[id] = Object.assign(upOf(id), { [v]: lv + 1 }); Save.store(); if (typeof achCheck === 'function') achCheck(false); Audio2.buy(); if (Audio2.wrench) Audio2.wrench(); garBurst('up'); show('garage'); toast(disc ? (LANG === 'pt' ? 'Peça instalada: ' + Math.round(disc * 100) + '% de desconto' : 'Fitted: ' + Math.round(disc * 100) + '% off') : 'Upgrade fitted'); };
         buy(0);
       } break;
-      case 'jfix': { const [ji, jk] = String(v).split(':'), l = jobsList(), j = l[+ji]; if (!j) break; const ok = j.k === jk, pay = ok ? 300 : 80; Save.d.credits += pay; dailyHit('job'); Save.d.jobsDone = (Save.d.jobsDone || 0) + 1; achCheck(false); l.splice(+ji, 1); Save.store(); if (ok) { Audio2.wrench ? Audio2.wrench() : Audio2.buy(); } else Audio2.deny(); shopAnim.work = 1.4; Shop3D.focus(j.k, true); toast(ok ? (LANG === 'pt' ? 'Acertou! +300 CR' : 'Spot on! +300 CR') : (LANG === 'pt' ? 'Era ' : 'It was the ') + ({ e: LANG === 'pt' ? 'o motor' : 'engine', t: LANG === 'pt' ? 'o pneu' : 'tyres', s: LANG === 'pt' ? 'a suspensão' : 'suspension' })[j.k] + ' · +80 CR'); show('workshop'); } break;
-      case 'job': { const l = jobsList(), j = l[+v]; if (!j) break; Save.d.credits += j.pay; dailyHit('job'); Save.d.jobsDone = (Save.d.jobsDone || 0) + 1; achCheck(false); l.splice(+v, 1); Save.store(); Audio2.wrench ? Audio2.wrench() : Audio2.buy(); shopAnim.work = 1.4; Shop3D.focus(j.k, true); toast((LANG === 'pt' ? 'Cliente feliz! +' : 'Happy customer! +') + j.pay + ' CR'); show('workshop'); } break;
-      case 'wpaint': { const id = shopCar || Save.d.car; if (!custBuy(id, 'paint', v)) break; el.querySelector('.cpr') && el.querySelector('.cpr').remove(); el.classList.remove('lock'); Save.d.paint[id] = +v; Save.store(); Audio2.spray ? Audio2.spray() : Audio2.click(); shopAnim.work = 1.2; Shop3D.fx('spray'); el.parentElement.querySelectorAll('button').forEach(b => { b.classList.toggle('on', b === el); b.setAttribute('aria-pressed', String(b === el)); }); } break;
-      case 'cust': { const id = shopCar || Save.d.car, k = el.dataset.k; if (!custBuy(id, k, v)) break; el.querySelector('.cpr') && el.querySelector('.cpr').remove(); Save.d.cust = Save.d.cust || {}; const cu = Save.d.cust[id] = Object.assign({}, Save.d.cust[id] || {}); cu[k] = k === 'stripe' ? v : +v; Save.store(); Audio2.click(); Shop3D.fx(k === 'ride' ? 'bounce' : k === 'rim' ? null : 'spray'); if (k !== 'ride' && k !== 'rim' && Audio2.spray) Audio2.spray(); el.parentElement.querySelectorAll('button').forEach(b => { b.classList.toggle('on', b === el); b.setAttribute('aria-pressed', String(b === el)); }); if (k === 'rim' || k === 'ride') Shop3D.focus(k === 'rim' ? 't' : null); } break;
-      case 'stab': if (shopTab !== v) { shopTab = v; Audio2.click(); show('workshop'); } break;
-      case 's3d': { const id = shopCar || Save.d.car;
-        if (v === 'rev') { Shop3D.act('rev'); Audio2.rev && Audio2.rev(id); }
-        else if (v === 'full') { Audio2.click(); shopFull = !shopFull; const b = $('shopbox'); if (b) { b.classList.toggle('full', shopFull); const keep = b.querySelector('#shopgl'); b.querySelectorAll('.sbtns,.s360,.sback').forEach(n => n.remove()); b.insertAdjacentHTML('afterbegin', shopBtns()); if (keep) b.appendChild(keep); } }
-        else { Audio2.click(); const on = !!Shop3D.act(v); el.classList.toggle('on', on); el.setAttribute('aria-pressed', String(on)); }
-      } break;
-      case 'sfocus': custOpen = !!document.querySelector('.custd[open]'); Audio2.click(); Shop3D.focus(Shop3D.focused === v ? null : v); document.querySelectorAll('.uprow').forEach(r => { const on = r.dataset.k === Shop3D.focused; r.classList.toggle('sel', on); const sb = r.querySelector('.uprow-sel'); if (sb) sb.setAttribute('aria-pressed', String(on)); }); break;
-      case 'sselect': Audio2.click(); Save.d.car = shopCar || Save.d.car; Save.store(); show('workshop'); toast('Your car'); break;
-      case 'workshop': shopJob = null; shopFull = false; Shop3D.reset(); Audio2.click(); shopFrom = screen === 'garage' ? 'garage' : 'title'; shopCar = v || Save.d.car; shopAnim.t = 0; shopAnim.work = 0; shopAnim.arrived = false; shopAnim.sparks = []; show('workshop'); break;
-      case 'sprev': case 'snext': { const own = CARS.filter(k => isOwned(k.id)); let i = own.findIndex(k => k.id === shopCar); i = (i + (a === 'snext' ? 1 : own.length - 1)) % own.length; shopCar = own[i].id; shopAnim.t = 0; shopAnim.arrived = false; Audio2.click(); show('workshop'); } break;
+      case 'wpaint': { const id = CARS[garageIdx].id; if (!custBuy(id, 'paint', v)) break; el.querySelector('.cpr') && el.querySelector('.cpr').remove(); el.classList.remove('lock'); Save.d.paint[id] = +v; Save.store(); Audio2.spray ? Audio2.spray() : Audio2.click(); garBurst('paint', cssCol(CAR_BY_ID[id].paints[+v].body)); el.parentElement.querySelectorAll('button').forEach(b => { b.classList.toggle('on', b === el); b.setAttribute('aria-pressed', String(b === el)); }); } break;
+      case 'cust': { const id = CARS[garageIdx].id, k = el.dataset.k; if (!custBuy(id, k, v)) break; el.querySelector('.cpr') && el.querySelector('.cpr').remove(); Save.d.cust = Save.d.cust || {}; const cu = Save.d.cust[id] = Object.assign({}, Save.d.cust[id] || {}); cu[k] = k === 'stripe' ? v : +v; Save.store(); Audio2.click(); garBurst(k === 'rim' ? 'up' : 'paint'); if (k !== 'rim' && Audio2.spray) Audio2.spray(); el.parentElement.querySelectorAll('button').forEach(b => { b.classList.toggle('on', b === el); b.setAttribute('aria-pressed', String(b === el)); }); } break;
       case 'gselect': Audio2.click(); Save.d.car = CARS[garageIdx].id; Save.store(); show('garage'); break;
       case 'gbuy': { const c = CARS[garageIdx]; if (Save.d.credits >= c.price) { Save.d.credits -= c.price; Save.d.owned[c.id] = 1; Save.d.car = c.id; Save.store(); if (typeof achCheck === 'function') achCheck(false); Audio2.buy(); show('garage'); } else Audio2.deny(); } break;
       case 'settings': Audio2.click(); confirmReset = false; show('settings', v || 'title'); break;
@@ -392,7 +397,6 @@ const UI = (() => {
     const st = STAGE_BY_ID[id];
     if (!st) return;
     if (st.bonus && !stageUnlocked(st)) { Audio2.deny(); toast('Finish Rali Brasil to unlock'); return; }
-    Shop3D.release();
     if (typeof endCleanup === 'function') endCleanup();
     clearDust();
     lastStage = st; results = null;
@@ -423,7 +427,7 @@ const UI = (() => {
   }
   // ---- Estrada Sem Fim "Volta ao Mundo" & Modo Fuga ----
   function startEndless(isFuga) {
-    Shop3D.release(); if (typeof endCleanup === 'function') endCleanup(); results = null; clearDust();
+    if (typeof endCleanup === 'function') endCleanup(); results = null; clearDust();
     const fuga = !!isFuga, pt = LANG === 'pt';
     const seed = (Date.now() & 0x7fffffff) >>> 0;
     const E = {
@@ -608,8 +612,7 @@ const UI = (() => {
           gd.querySelector('em').textContent = tilt ? (pt ? 'Toque na tela = freio' : 'Touch = brake') : (pt ? '2 dedos = freio' : '2 thumbs = brake'); }
         if (!on) delete gd.dataset.k; gd.classList.toggle('on', on); } }
     const tc = $('turn');
-    if (screen === 'workshop') drawShop(dt);
-    if (tc) { if (screen === 'champ') { const m = getModel('trophy'); bakeModel(m, 96); const c = tc.getContext('2d'); c.clearRect(0, 0, 96, 72); drawBaked(c, m, 48, 52, ang); } else drawCar(tc, CARS[garageIdx].id, Save.d.paint[CARS[garageIdx].id] || 0, ang); }
+    if (tc) { if (screen === 'champ') { const m = getModel('trophy'); bakeModel(m, 96); const c = tc.getContext('2d'); c.clearRect(0, 0, 96, 72); drawBaked(c, m, 48, 52, ang); } else if (screen === 'garage') drawGarage(tc, dt); else drawCar(tc, CARS[garageIdx].id, Save.d.paint[CARS[garageIdx].id] || 0, ang); }
     if (toastT > 0) { toastT -= dt; if (toastT <= 0) $('toast').classList.remove('on'); }
     pollPad();
     if (!G.run || $('hud').hidden) return;
@@ -634,7 +637,8 @@ const UI = (() => {
     { const hd = $('h-drift'), fl = $('t-float');
       fl.classList.toggle('l', !!(run._holdT > 0 && run._holdDir < 0)); fl.classList.toggle('r', !!(run._holdT > 0 && run._holdDir > 0));
       if (run.dLost > 0) { run.dLost -= dt; hd.hidden = false; hd.className = 'lost'; hd.firstElementChild.textContent = T('Lost it'); hd.lastElementChild.textContent = ''; }
-      else if (run.dOn && run.dCur > 3) { hd.hidden = false; hd.className = ''; hd.firstElementChild.textContent = Math.round(run.dCur); hd.lastElementChild.textContent = T('Drift') + (run.dCombo > 1 ? ' x' + run.dCombo : ''); }
+      else if (run.pfShow > 0) { run.pfShow -= dt; hd.hidden = false; if (hd.className !== 'pf') { hd.className = 'pf'; } hd.firstElementChild.textContent = 'PERFECT'; hd.lastElementChild.textContent = '+' + Math.round(run.pfBonus || 0) + (run.dCombo > 1 ? ' x' + run.dCombo : ''); }
+      else if (run.dOn && run.dCur > 3) { hd.hidden = false; { const cl = (run.dEdge || 1) >= 3 ? 'hot e' + run.dEdge : ''; if (hd.className !== cl) hd.className = cl; } hd.firstElementChild.textContent = Math.round(run.dCur); hd.lastElementChild.textContent = T('Drift') + (run.dCombo > 1 ? ' x' + run.dCombo : ''); if ((run.dEdge || 1) > 1) { const em = document.createElement('em'); em.textContent = T('Edge') + ' x' + run.dEdge; hd.lastElementChild.appendChild(em); } }
       else if (run.dShow > 0) { run.dShow -= dt; hd.hidden = false; hd.className = 'bank'; hd.firstElementChild.textContent = '+' + Math.round(run.dLast); hd.lastElementChild.textContent = T('Total') + ' ' + Math.round(run.dPts || 0); }
       else hd.hidden = true;
       if ((run.dCombo || 0) > (run._hc || 0)) { U.haptic(12); if (run.dCombo === 5) dailyHit('drift'); } run._hc = run.dCombo || 0;
@@ -722,6 +726,7 @@ const UI = (() => {
     if (resetCar(run, pen)) { stuckT = 0; run._offT = 0; toast(msg || (pen ? 'Car reset +2s' : 'Car reset')); return true; }
     return false;
   }
+  U.perfect = (run, bonus) => { run.pfShow = 1.1; run.pfBonus = bonus; const hd = $('h-drift'), fl = $('h-flash'); hd.className = ''; void hd.offsetWidth; hd.className = 'pf'; fl.classList.remove('on'); void fl.offsetWidth; fl.classList.add('on'); };
   U.count = (n) => { const e = $('h-count'); e.hidden = false; e.textContent = n === 0 ? T('GO') : n; e.className = n === 0 ? 'go pop' : 'pop'; void e.offsetWidth; countT = n === 0 ? 0.9 : 1.2; };
   U.split = (run, i) => {
     const best = Save.d.best[run.W.stage.id], e = $('h-delta'), t = run.splitT[i];
@@ -779,7 +784,6 @@ const UI = (() => {
     const back = () => {
       if (G.state === 'race' && screen === '') { pause(); return true; }
       if (G.state === 'paused' && screen === 'pause') { resume(); return true; }
-      if (screen === 'workshop' && shopFull) { const fb = $('ui').querySelector('.sfull'); if (fb) { fb.click(); return true; } }
       const b = screen && screen !== 'title' ? $('ui').querySelector('.back,[data-a="helpback"]') : null;
       if (b) { b.click(); return true; }
       return false;
