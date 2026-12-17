@@ -41,6 +41,22 @@ const Save = {
       if (!isObj(d[k])) d[k] = {};
     }
     if (!isObj(d.free.flags)) d.free.flags = {};
+    // migrate legacy Serra da Neblina (br1) free-roam progress into Vale do Sol (br0)
+    if (isObj(d.free.br1)) {
+      const b1 = d.free.br1;
+      if (num(b1.radar, 0) > num(d.free.radar, 0)) d.free.radar = num(b1.radar, 0);
+      if (num(b1.jump, 0) > num(d.free.jump, 0)) d.free.jump = num(b1.jump, 0);
+      if (num(b1.racha, 0) > num(d.free.racha, 0)) d.free.racha = num(b1.racha, 0);
+      if (num(b1.rachaLv, 0) > num(d.free.rachaLv, 0)) d.free.rachaLv = num(b1.rachaLv, 0);
+      if (isObj(b1.flags)) {
+        const extra = Object.keys(b1.flags).filter(k => b1.flags[k]).length;
+        let rem = extra;
+        for (let k = 0; k < 12 && rem > 0; k++) {
+          if (!d.free.flags[k]) { d.free.flags[k] = 1; rem--; }
+        }
+      }
+      delete d.free.br1;
+    }
     if (!isObj(d.inf)) d.inf = { best: 0, byCar: {}, hist: [] };
     d.inf.best = Math.max(0, num(d.inf.best, 0));
     if (!isObj(d.inf.byCar)) d.inf.byCar = {};

@@ -168,16 +168,6 @@ const BR_FREE = {
 };
 STAGE_SCRIPTS.br0s = STAGE_SCRIPTS.br0n = STAGE_SCRIPTS.br0;
 BR_FREE.stages.forEach((s, si) => { s.country = BR_FREE; s.ci = -1; s.si = si; s.no = 99; s.script = STAGE_SCRIPTS[s.id]; STAGE_BY_ID[s.id] = s; });
-const BR_SERRA = Object.assign({}, BR_FREE, { id: 'br', name: 'Brazil', blurb: 'Mountain roads, araucaria pines, mist and a river ferry.' });
-BR_SERRA.theme = Object.assign({}, BR_FREE.theme, {
-  ground: [0x3a6a32, 0x44783a, 0x4e8642, 0x5a924a], floor: [0x33602c, 0x3c6c34, 0x46783a, 0x508444], hill: 0.8, lake: 0.86, rail: 'rail_corda',
-  forest: { thr: 0.42, dens: 0.42, m: [['araucaria', 5], ['mangueira', 1], ['bush_br', 3], ['ipe_roxo', 0.6]] },
-  open: { dens: 0.07, m: [['araucaria', 3], ['bush_br', 3], ['capim', 3], ['cupinzeiro', 0.6]] },
-  side: { dens: 0.18, m: [['bush_br', 4], ['capim', 5], ['araucaria', 0.5]] },
-  herd: [['vaca', 3], ['cavalo', 2]],
-});
-BR_SERRA.stages = [{ id: 'br1', name: 'Serra da Neblina', tod: 'day', weather: 'fog', free: 1, blurb: 'Mountain roads in the mist. Cross the river on the ferry.' }];
-BR_SERRA.stages.forEach((s, si) => { s.country = BR_SERRA; s.ci = -1; s.si = si; s.no = 99; s.script = STAGE_SCRIPTS[s.id]; STAGE_BY_ID[s.id] = s; });
 // The championship opens in Brazil: red dirt on a farm, gravel in the misty hills, cobbles through a country town.
 // The roads are proven layouts from other rallies, mirrored, so they never cross themselves.
 { const mir = (sc) => sc.replace(/(^| )([lr])(\d)/g, (m, a, d, n) => a + (d === 'l' ? 'r' : 'l') + n).replace(/(m[a-z_0-9]+),([lr]),/g, (m, a, d) => a + ',' + (d === 'l' ? 'r' : 'l') + ',');

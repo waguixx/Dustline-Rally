@@ -1,5 +1,5 @@
 'use strict';
-// challenges on the free-roam maps (Vale do Sol & Serra da Neblina): drift gates with combos, jumps, hidden flags with hot/cold compass, speed radars, and tiered rachas
+// challenges on the free-roam map (Vale do Sol): drift gates with combos, jumps, hidden flags with hot/cold compass, speed radar, and tiered rachas
 const FF_FLAGS = [[120, -1, 38], [300, 1, 92], [470, -1, 130], [660, 1, 46], [770, -1, 145], [905, 1, 88], [1100, -1, 52], [1250, 1, 118], [1450, -1, 155], [1655, 1, 64], [1850, -1, 105], [1990, 1, 56]];
 const FF_GATES = [212, 406, 553, 746, 880, 1027, 1220, 1414, 1561, 1754, 1888, 2034];
 const FF_RADAR = 1150, FF_RACHA = [600, 2070];
@@ -9,17 +9,13 @@ const FF_RACHA_TIERS = [
   { pay: 750, fee: 160, skill: 1.0, cars: ['opalao', 'rebelde', 'onca'] },
 ];
 const FF = { W: null, flags: [], totalFlags: 12, gatesList: FF_GATES, radarFi: FF_RADAR, racha: FF_RACHA, dk: 0, airT: 0, msgT: 0, prevFi: 0, gates: 0, gateCombo: 0, gateComboT: 0, gateCd: {}, rc: null, cool: 0, pingT: 0, hudKey: '' };
-function ffSave(W) {
+function ffSave() {
   const d = Save.d; d.free = d.free || {}; d.free.flags = d.free.flags || {};
-  if (W && W.stage && W.stage.id === 'br1') {
-    d.free.br1 = d.free.br1 || {}; d.free.br1.flags = d.free.br1.flags || {};
-    return d.free.br1;
-  }
   return d.free;
 }
 function freeMapMarks(cv, W) {
   const c = cv.getContext('2d'), inf = cv.info, px = (x) => inf.ox + (x - inf.m.x0) * inf.sc, py = (y) => inf.oy + (y - inf.m.y0) * inf.sc;
-  const want = { igreja_br: ['#fff', 'church'], campinho: ['#3fae5a', 'pitch'], caixa_dagua: ['#5ab0f0', 'tank'], radar_br: ['#ff4a3a', 'radar'], balsa_casa: ['#f2c230', 'ferry'] };
+  const want = { igreja_br: ['#fff', 'church'], campinho: ['#3fae5a', 'pitch'], caixa_dagua: ['#5ab0f0', 'tank'], radar_br: ['#ff4a3a', 'radar'] };
   for (let i = 0; i < W.ox.length; i++) { const m = W.models[W.om[i]]; if (!m) continue; const w = want[m.name || m.key]; if (!w) continue;
     const x = px(W.ox[i]), y = py(W.oy[i]); c.fillStyle = w[0]; c.strokeStyle = '#15171c'; c.lineWidth = 1.5;
     if (w[1] === 'church') { c.fillRect(x - 3, y - 2, 6, 6); c.strokeRect(x - 3, y - 2, 6, 6); c.fillRect(x - 0.75, y - 7, 1.5, 5); c.fillRect(x - 2.5, y - 5.5, 5, 1.5); }
@@ -31,48 +27,10 @@ function freeMapMarks(cv, W) {
 }
 function freePlace(W, add, at, P, hw, person) {
   FF.flags = [];
-  const tr = W.track, rnd = mulberry32(W.seed + 77), isSerra = W.stage.id === 'br1';
-  const fs = ffSave(W), got = fs.flags;
+  const tr = W.track, rnd = mulberry32(W.seed + 77);
+  const fs = ffSave(), got = fs.flags;
   // people on the village pavements
   for (const z of tr.zones || []) if (z.t === 'village' || z.kind === 'village' || z.village) { const i0 = z.i0 != null ? z.i0 : z.i, i1 = z.i1 != null ? z.i1 : i0 + 80; for (let i = i0 + 4; i < i1 - 4; i += 7) if (rnd() < 0.75) { const sd = rnd() < 0.5 ? -1 : 1; at(i, sd * (hw(i) + 5 + rnd() * 5)); if (person) person(P.x, P.y, P.a + (rnd() < 0.5 ? 0 : Math.PI)); } }
-  if (isSerra) {
-    let bridgeFi = Math.round(tr.startI + (tr.finishI - tr.startI) * 0.48);
-    for (const m of tr.marks) if (m.t === 'bridge') {
-      bridgeFi = m.i;
-      at(m.i + 2, hw(m.i) + 16); add('balsa_casa', P.x, P.y, P.a, { force: 1, col: 0 });
-      for (const d of [-22, 22]) { at(m.i + d, -(hw(m.i) + 8)); add('placa_balsa', P.x, P.y, P.a + Math.PI / 2, { force: 1 }); }
-    }
-    const LP = Math.max(100, tr.finishI - tr.startI);
-    // 8 Serra flags scattered along and off-road among the araucaria woods
-    const serraSpec = [[0.08, -1, 46], [0.19, 1, 110], [0.31, -1, 135], [0.43, 1, 60], [0.56, -1, 120], [0.68, 1, 95], [0.79, -1, 140], [0.91, 1, 55]];
-    FF.totalFlags = serraSpec.length;
-    serraSpec.forEach((f, k) => {
-      if (got[k]) return;
-      const fi = Math.round(tr.startI + LP * f[0]);
-      at(fi, f[1] * (hw(fi) + f[2]));
-      const i = add('bandeirinha', P.x, P.y, P.a + 0.4 * f[1], { force: 1, col: 0 });
-      FF.flags.push({ k, i, x: P.x, y: P.y });
-    });
-    // Serra drift gates along twisty curves
-    const gates = [];
-    let lastG = tr.startI + 40;
-    for (let i = tr.startI + 80; i < tr.finishI - 60; i += 8) {
-      if (i - lastG >= 140 && Math.abs(tr.k[i]) > 1 / 340) {
-        gates.push(i); lastG = i;
-        for (const sd of [-1, 1]) { at(i, sd * (hw(i) + 3)); add('poste_portao', P.x, P.y, P.a, { force: 1, col: 0 }); }
-        if (gates.length >= 10) break;
-      }
-    }
-    FF.gatesList = gates;
-    // Ferry speed radar near the bridge
-    FF.radarFi = clamp(bridgeFi + 6, tr.startI + 40, tr.finishI - 40);
-    at(FF.radarFi, hw(FF.radarFi) + 9); add('radar_br', P.x, P.y, P.a + Math.PI / 2, { force: 1 });
-    // Hillclimb racha
-    const r0 = Math.round(tr.startI + LP * 0.22), r1 = Math.round(tr.startI + LP * 0.88);
-    FF.racha = [r0, r1];
-    at(r0 - 28, -(hw(r0) + 28)); FF.rpark = { x: P.x, y: P.y, a: P.a };
-    return;
-  }
   FF.totalFlags = FF_FLAGS.length;
   FF.gatesList = FF_GATES;
   FF.radarFi = FF_RADAR;
@@ -91,7 +49,7 @@ function ffKmh(car) { return Math.round(kmhOf(car.speed) * (Save.d.set.mph ? 0.6
 function ffCross(a, b, g) { return b - a > 0 && b - a < 6 && a < g && b >= g; }
 const FF_ARROWS = ['↑', '↗', '→', '↘', '↓', '↙', '←', '↖'];
 function freeStep(run, dt) {
-  const W = run.W, tr = W.track, car = run.car, fs = ffSave(W), isSerra = W.stage.id === 'br1';
+  const W = run.W, tr = W.track, car = run.car, fs = ffSave();
   if (FF.W !== W) { FF.W = W; FF.prevFi = car.fi; FF.dk = 0; FF.gates = 0; FF.gateCombo = 0; FF.gateComboT = 0; FF.gateCd = {}; FF.rc = null; FF.cool = 0; FF.air = false; FF.pingT = 0; FF.hudKey = ''; G.ghost = null; }
   const fi = car.fi, pf = FF.prevFi; FF.prevFi = fi;
   FF.dk = Math.max(FF.dk * Math.exp(-dt * 2.5), driftK(car));
@@ -147,19 +105,19 @@ function freeStep(run, dt) {
       if (nota >= 6) dailyHit('jump');
       const best = fs.jump || 0, pay = Math.round(nota * 2) + (nota > best ? 15 : 0); if (nota > best) fs.jump = nota; const got = ffPay(pay);
       ffMsg(ffL('Salto: nota ', 'Jump: ') + nota.toFixed(1).replace('.', LANG === 'pt' ? ',' : '.') + (nota > best ? ffL(' (recorde!)', ' (best!)') : ''), '+' + got + ' CR'); } }
-  // speed radar (beach radar on br0, ferry radar on br1)
+  // speed radar (beach radar on Vale do Sol)
   if (ffCross(pf, fi, FF.radarFi) && car.on) {
     const k = Math.round(kmhOf(car.speed)), best = fs.radar || 0; if (k >= 110) dailyHit('radar');
-    const u = Save.d.set.mph ? ' mph' : ' km/h', lbl = isSerra ? ffL('Radar da balsa: ', 'Ferry radar: ') : ffL('Radar da praia: ', 'Beach radar: ');
+    const u = Save.d.set.mph ? ' mph' : ' km/h', lbl = ffL('Radar da praia: ', 'Beach radar: ');
     if (k > best) { fs.radar = k; const pay = best ? 20 : 10, got = ffPay(pay); ffMsg(lbl + ffKmh(car) + u, ffL('Recorde! +', 'Record! +') + got + ' CR'); }
     else { ffMsg(lbl + ffKmh(car) + u, ffL('Recorde: ', 'Record: ') + Math.round(best * (Save.d.set.mph ? 0.621 : 1)) + u); }
   }
-  rachaStep(run, dt, pf, fi, fs, isSerra);
+  rachaStep(run, dt, pf, fi, fs);
   trafficStep(run, dt);
   FF.achT = (FF.achT || 0) + dt; if (FF.achT > 2) { FF.achT = 0; achCheck(false); }
   // hud chips
   const n = Object.keys(fs.flags).length, rLv = (fs.rachaLv || 0) + 1;
-  const key = (isSerra ? 's' : 'v') + n + '|' + FF.gates + '|' + FF.gateCombo + '|' + (fs.radar || 0) + '|' + rLv + '|' + compTxt + '|' + (Save.d.set.mph ? 1 : 0) + LANG;
+  const key = n + '|' + FF.gates + '|' + FF.gateCombo + '|' + (fs.radar || 0) + '|' + rLv + '|' + compTxt + '|' + (Save.d.set.mph ? 1 : 0) + LANG;
   if (key !== FF.hudKey) {
     FF.hudKey = key;
     const e = document.getElementById('h-ff');
@@ -170,7 +128,7 @@ function freeStep(run, dt) {
   }
 }
 // ----- tiered racha: rival waits by the road and races you across the map (tiers 1 -> 3) -----
-function rachaStep(run, dt, pf, fi, fs, isSerra) {
+function rachaStep(run, dt, pf, fi, fs) {
   const car = run.car, tr = run.W.track, btn = document.getElementById('h-racha'), bar = document.getElementById('h-rbar');
   const r0 = FF.racha[0], r1 = FF.racha[1];
   let rc = FF.rc;
@@ -181,11 +139,11 @@ function rachaStep(run, dt, pf, fi, fs, isSerra) {
     const basePool = tier.cars ? CARS.filter(c => tier.cars.includes(c.id)) : CARS;
     const pool = basePool.filter(c => c.id !== car.spec.id);
     const sp = (pool.length ? pool : CARS)[(Math.random() * (pool.length ? pool.length : CARS.length)) | 0];
-    const names = isSerra ? ['Seu Bento', 'Zé da Serra', 'Tião', 'Chico', 'Vitor', 'Léo'] : ['Tonhão', 'Biel', 'Cleitinho', 'Rafinha', 'Zé do Posto', 'Juninho'];
-    rc = FF.rc = { st: 'invite', t: 0, tierIdx, tier, id: sp.id, paint: (Math.random() * sp.paints.length) | 0, name: names[(Math.random() * names.length) | 0], r0, r1, isSerra };
+    const names = ['Tonhão', 'Biel', 'Cleitinho', 'Rafinha', 'Zé do Posto', 'Juninho'];
+    rc = FF.rc = { st: 'invite', t: 0, tierIdx, tier, id: sp.id, paint: (Math.random() * sp.paints.length) | 0, name: names[(Math.random() * names.length) | 0], r0, r1 };
     G.ghost = { x: FF.rpark.x, y: FF.rpark.y, a: FF.rpark.a, model: carModel(sp.id, rc.paint), solid: true };
     btn.textContent = ffL('Aceitar racha Nv ', 'Accept race Lv ') + (tierIdx + 1); btn.hidden = false; btn.onclick = () => rachaGo(run);
-    const goal = isSerra ? ffL('Subida da serra', 'Hillclimb to the summit') : ffL('Até a igreja', 'To the church');
+    const goal = ffL('Até a igreja', 'To the church');
     ffMsg(rc.name + ffL(' chama pra um racha Nv ' + (tierIdx + 1) + '!', ' wants a Lv ' + (tierIdx + 1) + ' race!'),
       goal + ffL('. Ganhou: +' + tier.pay + ' CR. Perdeu: −' + tier.fee + ' CR.', '. Win: +' + tier.pay + ' CR. Lose: −' + tier.fee + ' CR.'));
     FF.msgT = 5;

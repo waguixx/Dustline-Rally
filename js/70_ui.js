@@ -98,10 +98,9 @@ const UI = (() => {
     },
     profile() { achCheck(true); return '<section class="screen">' + bar(LANG === 'pt' ? 'Perfil' : 'Profile', 'title') + '<div class="scroll"><div class="wrap">' + profileHtml() + '</div></div></section>'; },
     freepick() {
-      const pt = LANG === 'pt', L = [['br0', pt ? 'Vale do Sol · dia' : 'Vale do Sol · day', pt ? 'Vila, igreja, praia e fazenda. Desafios, bandeirinhas e racha.' : 'Village, church, beach and farm. Challenges, flags and street races.'],
+      const pt = LANG === 'pt', L = [['br0', pt ? 'Vale do Sol · dia' : 'Vale do Sol · day', pt ? 'Vila, igreja, praia e fazenda. Bandeirinhas, portões de drift, radar, rachas e arbustos quebráveis.' : 'Village, church, beach and farm. Flags, drift gates, speed radar, street races and breakable bushes.'],
         ['br0s', pt ? 'Vale do Sol · pôr do sol' : 'Vale do Sol · sunset', pt ? 'O mesmo vale com o céu laranja.' : 'The same valley under an orange sky.'],
-        ['br0n', pt ? 'Vale do Sol · noite' : 'Vale do Sol · night', pt ? 'Postes acesos na vila e farol ligado.' : 'Street lamps on in the village, headlights on.'],
-        ['br1', 'Serra da Neblina', pt ? 'Estradas de serra, araucárias, neblina, balsa no rio, bandeirinhas, radar e racha.' : 'Mountain roads, araucaria pines, mist, river ferry, flags, radar and hillclimb race.']];
+        ['br0n', pt ? 'Vale do Sol · noite' : 'Vale do Sol · night', pt ? 'Postes acesos na vila e farol ligado.' : 'Street lamps on in the village, headlights on.']];
       return '<section class="screen">' + bar('Free roam', 'title') + '<div class="scroll"><div class="wrap"><div class="fpick">' + L.map(e => '<button type="button" class="panel fp" data-a="freego" data-v="' + e[0] + '"><b>' + e[1] + '</b><span>' + e[2] + '</span></button>').join('') + '</div></div></div></section>';
     },
     rallies() {
