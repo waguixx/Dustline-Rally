@@ -255,7 +255,7 @@ function stepGame(dt) {
   while (G.acc >= DT) {
     G.acc -= DT;
     car0._px = car0.x; car0._py = car0.y; car0._pa = car0.a;
-    if (G.attract || G.auto) { botDrive(run, G.auto || 0.8, inp); inp.direct = false; inp.arcade = false; inp.assist = 0; inp.brake = false; } else if (hasUI) { UI.readInput(inp); if (inp.ctl === 'tilt') tiltDrive(run, inp.tilt, inp.tbrk, inp); else sideDrive(run, inp.L, inp.R, inp); assistDrive(run, inp, Save.d.set.stab == null ? 3 : Save.d.set.stab); cornerAssist(run, inp, Save.d.set.cassist == null ? 2 : Save.d.set.cassist | 0); }
+    if (G.attract || G.auto) { botDrive(run, G.auto || 0.8, inp); inp.direct = false; inp.prof = null; inp.brake = false; } else if (hasUI) { UI.readInput(inp); if (inp.ctl === 'tilt') tiltDrive(run, inp.tilt, inp.tbrk, inp); else sideDrive(run, inp.L, inp.R, inp); assistDrive(run, inp, Save.d.set.stab == null ? 3 : Save.d.set.stab); cornerAssist(run, inp, Save.d.set.cassist == null ? 2 : Save.d.set.cassist | 0); }
     if (FF.rc && FF.rc.st === 'count') { inp.thr = 0; inp.brk = 0; inp.steer = 0; inp.hb = false; }
     if (G.attract && run.state === 'count') run.count = Math.min(run.count, 0.5);
     stepRun(run, inp, FX);

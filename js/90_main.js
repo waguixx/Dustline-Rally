@@ -78,6 +78,8 @@ const FX = {
   finish(run) { if (G.attract) return; Audio2.finish(); if (hasUI) UI.finish(run); },
   endOver(run) { Audio2.finish(); if (hasUI) UI.endOver(run); },
   msg(t) { if (hasUI && !G.attract) UI.toast(t); },
+  perfect(run, bonus) { if (G.attract || !G.run || G.run !== run) return; Audio2.perfect(); if (hasUI) { UI.perfect(run, bonus); UI.haptic(18); } },
+  spin(car) { if (G.attract || !G.run || G.run.car !== car) return; Audio2.whoosh(); if (hasUI) UI.haptic(30); },
 };
 
 function loadStage(stageId, carId, paint, opts) {

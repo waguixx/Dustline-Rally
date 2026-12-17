@@ -103,6 +103,7 @@ const Audio2 = (() => {
     burst(t0 + 0.62, 0.09, 0.32, 'lowpass', 900, 1, 180); tone(70, t0 + 0.62, 0.12, 'sine', 0.28, 40); };
   A.buy = () => { if (ready) [523, 659, 784, 1047].forEach((f, i) => tone(f, ac.currentTime + i * 0.07, 0.16, 'square', 0.07)); };
   A.beep = (n) => { if (ready) tone(n === 0 ? 880 : 440, ac.currentTime, n === 0 ? 0.5 : 0.16, 'square', 0.12); };
+  A.perfect = () => { if (ready) { const t0 = ac.currentTime; [988, 1319, 1976].forEach((f, i) => tone(f, t0 + i * 0.05, 0.16, 'triangle', 0.12)); burst(t0, 0.18, 0.05, 'highpass', 5000, 0.8, null); } };
   A.chime = () => { if (ready) { tone(784, ac.currentTime, 0.12, 'triangle', 0.16); tone(1175, ac.currentTime + 0.09, 0.22, 'triangle', 0.16); } };
   A.finish = () => { if (ready) [523, 659, 784, 1047, 1319].forEach((f, i) => tone(f, ac.currentTime + i * 0.09, 0.3, 'triangle', 0.14)); };
   A.medal = (m) => { if (ready) { const b = [392, 440, 523][m - 1] || 392;[1, 1.25, 1.5, 2, 2.5, 3].forEach((k, i) => tone(b * k, ac.currentTime + i * 0.08, 0.35, 'square', 0.06)); } };

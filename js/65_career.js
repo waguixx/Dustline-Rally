@@ -224,7 +224,7 @@ function bankRun(run) {
   const add = (label, n) => { if (n > 0) { out.pay.push([label, n]); out.credits += n; } };
   add('Stage finished', 150);
   if (run.hits === 0 && run.resets === 0) add('Clean run', 100);
-  add('Drift points', Math.min(400, Math.round((run.dPts || 0) / 8)));
+  add('Drift points', Math.min(400, Math.round((run.dPts || 0) / 50))); // v11: the drift model scores about 6x more points (edge x5, PERFECT), so they pay at 1/50
   const paid = d.paidMedal[stage.id] || 0;
   if (out.medal > paid) { add(MEDAL_NAMES[out.medal] + ' medal', MEDAL_PAY[out.medal] - MEDAL_PAY[paid]); d.paidMedal[stage.id] = out.medal; }
   const nextWasOpen = stage.ci + 1 < COUNTRIES.length && unlocked(stage.ci + 1);
