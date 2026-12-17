@@ -268,7 +268,7 @@ for (let i = 0; i < 8; i++) {
 def('marshal_a', { N: 16, col: 1.5 }, () => vPerson(1, false, { shirt: 0xf58a1f, hat: 0xf5f1e6, legs: 0x2b2b33 }));
 def('marshal_b', { N: 16, col: 1.5 }, () => vPerson(1, true, { shirt: 0xf58a1f, hat: 0xf5f1e6, legs: 0x2b2b33, flag: 0xf6c62c }));
 const HOARD = [[0xd9372e, 0xf5f1e6], [0x2456c9, 0xf6c62c], [0x1b1b20, 0x7be04a], [0xf6c62c, 0x1b1b20], [0xf5f1e6, 0x1ba39c], [0xf08a2c, 0x23262e]];
-HOARD.forEach((h, i) => def('hoard' + i, { N: 48, col: [10, 1.5] }, () => {
+HOARD.forEach((h, i) => def('hoard' + i, { N: 48, col: [10, 1.5], knock: true }, () => {
   const v = new Vox(20, 2, 8);
   v.box(0, 0, 0, 20, 2, 7, (x, y, z) => {
     if (z === 0) return 0x3a3a42;
@@ -315,19 +315,19 @@ function vFlag(bands, vertical, dot) {
   return v;
 }
 const FLAGS = { fi: [[0xf5f5f5, 0x2456a9, 0xf5f5f5], 0], it: [[0x2f9b4f, 0xf5f5f5, 0xd0362e], 1], ke: [[0x1b1b1b, 0xb82a25, 0x2a7a3a], 0], se: [[0x2c6bb3, 0xf5cf2e, 0x2c6bb3], 0], wa: [[0xf5f5f5, 0x2f9b4f], 0, 0xd0362e], ma: [[0xc4302b], 0, 0x2a7a3a], jp: [[0xf5f5f5], 0, 0xc4302b], br: [[0x2f9b4f], 0, 0xf2c230] };
-for (const k in FLAGS) def('flag_' + k, { N: 32, col: 1 }, () => vFlag(FLAGS[k][0], FLAGS[k][1], FLAGS[k][2]));
-def('fence', { N: 48, col: [8, 1], knock: false }, () => { const v = new Vox(16, 1, 6); for (const x of [0, 5, 10, 15]) v.box(x, 0, 0, x + 1, 1, 6, 0x7a5a3c); v.box(0, 0, 2, 16, 1, 3, 0x93704a); v.box(0, 0, 4, 16, 1, 5, 0x93704a); return v; });
-def('fence_white', { N: 48, col: [8, 1] }, () => { const v = new Vox(16, 1, 6); for (const x of [0, 5, 10, 15]) v.box(x, 0, 0, x + 1, 1, 6, 0xe8e4d8); v.box(0, 0, 2, 16, 1, 3, 0xf5f1e6); v.box(0, 0, 4, 16, 1, 5, 0xf5f1e6); return v; });
+for (const k in FLAGS) def('flag_' + k, { N: 32, col: 1, knock: true }, () => vFlag(FLAGS[k][0], FLAGS[k][1], FLAGS[k][2]));
+def('fence', { N: 48, col: [8, 1], knock: true }, () => { const v = new Vox(16, 1, 6); for (const x of [0, 5, 10, 15]) v.box(x, 0, 0, x + 1, 1, 6, 0x7a5a3c); v.box(0, 0, 2, 16, 1, 3, 0x93704a); v.box(0, 0, 4, 16, 1, 5, 0x93704a); return v; });
+def('fence_white', { N: 48, col: [8, 1], knock: true }, () => { const v = new Vox(16, 1, 6); for (const x of [0, 5, 10, 15]) v.box(x, 0, 0, x + 1, 1, 6, 0xe8e4d8); v.box(0, 0, 2, 16, 1, 3, 0xf5f1e6); v.box(0, 0, 4, 16, 1, 5, 0xf5f1e6); return v; });
 def('wall', { N: 48, col: [8, 2] }, () => { const v = new Vox(16, 3, 6); v.box(0, 0, 0, 16, 3, 5, speck([[0x8d8a82, 4], [0xa5a299, 3], [0x76736c, 2], [0x9a8f7c, 1]], 4)); v.box(0, 1, 5, 16, 2, 6, speck([[0x8d8a82, 1], [0x6f6c66, 1]], 2)); return v; });
 def('wall_sand', { N: 48, col: [8, 2] }, () => { const v = new Vox(16, 3, 7); v.box(0, 0, 0, 16, 3, 7, speck([[0xc79a66, 4], [0xd6ab78, 3], [0xb3855a, 2]], 4)); return v; });
-def('hedge', { N: 48, col: [8, 3] }, () => { const v = new Vox(16, 5, 8); v.box(0, 0, 0, 16, 5, 7, leaf(0x2f5a2c, 0x3f7436, 0x55903f, 5)); v.box(0, 1, 7, 16, 4, 8, leaf(0x3f7436, 0x55903f, 0x6aa648, 6)); return v; });
+def('hedge', { N: 48, col: [8, 3], knock: true, soft: true }, () => { const v = new Vox(16, 5, 8); v.box(0, 0, 0, 16, 5, 7, leaf(0x2f5a2c, 0x3f7436, 0x55903f, 5)); v.box(0, 1, 7, 16, 4, 8, leaf(0x3f7436, 0x55903f, 0x6aa648, 6)); return v; });
 def('rail', { N: 48, col: [8, 1] }, () => { const v = new Vox(16, 2, 5); for (const x of [1, 8, 14]) v.box(x, 1, 0, x + 1, 2, 4, 0x6a6a72); v.box(0, 0, 2, 16, 1, 5, (x, y, z) => z === 3 ? 0xb8bcc4 : 0xe6e8ee); return v; });
 def('rail_wood', { N: 48, col: [8, 1.5] }, () => { const v = new Vox(16, 2, 7); for (const x of [0, 7, 15]) v.box(x, 0, 0, x + 1, 2, 7, 0x6b4a30); v.box(0, 0, 5, 16, 2, 6, 0x8a6240); v.box(0, 0, 2, 16, 1, 3, 0x8a6240); return v; });
 def('rail_stone', { N: 48, col: [8, 2] }, () => { const v = new Vox(16, 3, 7); v.box(0, 0, 0, 16, 3, 6, speck([[0x9d968a, 4], [0xb5ae9f, 3], [0x857f74, 2]], 4)); for (const x of [0, 7, 14]) v.box(x, 0, 6, x + 2, 3, 7, 0xb5ae9f); return v; });
 def('lamp', { N: 16, col: 1.2, night: true }, (night) => { const v = new Vox(8, 4, 20); v.box(1, 1, 0, 3, 3, 19, 0x3a3a42); v.box(1, 1, 18, 7, 3, 20, 0x3a3a42); v.box(4, 0, 17, 8, 4, 18, night ? 0xffe6a0 : 0xd8d8de, night ? 2 : 1); return v; });
 def('logs', { N: 48, col: [9, 5] }, () => { const v = new Vox(20, 10, 8); for (let r = 0; r < 3; r++) for (let k = 0; k < 4 - r; k++) { const y = 1 + r * 1.2 + k * 2.4, z = r * 2.2; for (let x = 0; x < 20; x++) for (let dy = 0; dy < 2; dy++) for (let dz = 0; dz < 2; dz++) v.set(x, y + dy, z + dz, x === 0 || x === 19 ? 0xd9b98a : (hashf(x, k, r) < 0.3 ? 0x6b4a30 : 0x7c5838)); } return v; });
 def('bench', { N: 32, col: [5, 2], knock: true }, () => { const v = new Vox(10, 4, 5); v.box(0, 0, 2, 10, 4, 3, 0x8a6240); v.box(0, 0, 3, 10, 1, 5, 0x8a6240); for (const x of [1, 8]) v.box(x, 0, 0, x + 1, 4, 2, 0x3a3a42); return v; });
-def('umbrella', { N: 16, col: 2 }, () => { const v = new Vox(14, 14, 13); v.box(6, 6, 0, 8, 8, 10, 0xd8d8de); v.cyl(7, 7, 10, 13, t => 6.5 - t * 5, (x, y) => (Math.floor((Math.atan2(y - 6.5, x - 6.5) + Math.PI) / TAU * 8) % 2) ? 0xd9372e : 0xf5f1e6); v.cyl(7, 7, 0, 5, 3, 0xe8e4d8); return v; });
+def('umbrella', { N: 16, col: 2, knock: true }, () => { const v = new Vox(14, 14, 13); v.box(6, 6, 0, 8, 8, 10, 0xd8d8de); v.cyl(7, 7, 10, 13, t => 6.5 - t * 5, (x, y) => (Math.floor((Math.atan2(y - 6.5, x - 6.5) + Math.PI) / TAU * 8) % 2) ? 0xd9372e : 0xf5f1e6); v.cyl(7, 7, 0, 5, 3, 0xe8e4d8); return v; });
 def('helipad', { N: 1 }, () => new Vox(1, 1, 1));
 // the workshop: walls without a roof, so the camera sees in. The door is in the left wall
 def('workshop', { N: 4, outline: 'soft' }, () => {
@@ -396,7 +396,7 @@ def('baobab', { N: 24, col: 5, grain: 0.05 }, () => {
 const REDROCK = [0x9a4f32, 0xb5633c, 0xcf7c4a];
 for (let i = 0; i < 3; i++) def('redrock' + i, { N: 32, col: 3.5 + i * 2, grain: 0.05 }, () => vRock({ r: 4 + i * 2.5, h: 3 + i * 2.5, c: REDROCK, seed: 80 + i }));
 def('kopje', { N: 48, col: 12, grain: 0.05 }, () => { const v = new Vox(34, 34, 20), col = speck([[0x9a6a4a, 4], [0xb58058, 4], [0xcf9a6a, 2]], 4), rnd = mulberry32(5); for (let i = 0; i < 9; i++) { const a = rnd() * TAU, d = rnd() * 8, r = 5 + rnd() * 5; v.ell(17 + Math.cos(a) * d, 17 + Math.sin(a) * d, i < 4 ? 0 : 6 + rnd() * 4, r, r * 0.9, 5 + rnd() * 6, col); } return v; });
-def('termite', { N: 1, col: 3 }, () => { const v = new Vox(10, 10, 13); v.cyl(5, 5, 0, 12, t => 4 - t * 3.2, speck([[0xa85a38, 4], [0xbd6c44, 3]], 2)); v.cyl(3, 6, 0, 7, t => 2.2 - t * 1.6, 0xa85a38); return v; });
+def('termite', { N: 1, col: 3, knock: true }, () => { const v = new Vox(10, 10, 13); v.cyl(5, 5, 0, 12, t => 4 - t * 3.2, speck([[0xa85a38, 4], [0xbd6c44, 3]], 2)); v.cyl(3, 6, 0, 7, t => 2.2 - t * 1.6, 0xa85a38); return v; });
 def('drybush', { N: 16, col: 3.2, knock: true, soft: true, grain: 0.08 }, () => vBush({ r: 4, h: 4, c: [0x8a7a3c, 0xa8964a, 0xc4b060], seed: 6 }));
 def('savgrass', { N: 16, outline: 'soft', shadow: false }, () => vGrass({ h: 6, n: 12, spread: 3, c: [0xc9b060, 0xa89648], seed: 2 }));
 for (let i = 0; i < 2; i++) def('hut' + i, { N: 1, col: 7 + i, night: true }, (n) => { const r = 7 + i, S = r * 2 + 4, v = new Vox(S, S, 16); v.cyl(S / 2, S / 2, 0, 6, r - 1, (x, y, z) => (Math.abs(x - S / 2) < 1.5 && y > S / 2 && z < 5) ? (n ? 0xffd77a : 0x3a2a1e) : (hashf(x, y, z) < 0.2 ? 0xa86a44 : 0xb97a50)); if (n) for (let k = 0; k < v.c.length; k++) if (v.f[k] && v.c[k] === 0xffd77a) v.f[k] = 2; v.cyl(S / 2, S / 2, 6, 15, t => r + 1.5 - t * (r + 1), speck([[0xb39a5a, 4], [0xc9b06a, 3], [0x9a8248, 2]], 9)); return v; });
@@ -414,7 +414,7 @@ def('campfire', { N: 1, col: 2, shadow: false }, () => { const v = new Vox(6, 6,
 def('jeep', { N: 48, col: [9, 5] }, () => { const v = new Vox(18, 10, 10); v.box(0, 1, 2, 18, 9, 6, 0x6a7a44); v.box(5, 1, 6, 14, 9, 7, 0x586838); for (const x of [5, 13]) for (const y of [1, 8]) v.box(x, y, 6, x + 1, y + 1, 10, 0x3a3a40); v.box(5, 1, 9, 14, 9, 10, 0xd8ceb0); for (const x of [2, 13]) for (const y of [0, 8]) v.box(x, y, 0, x + 4, y + 2, 4, 0x1b1b20); v.box(17, 2, 3, 18, 8, 5, 0xe6e2d6); v.box(0, 3, 3, 1, 7, 7, 0x1b1b20); return v; });
 def('elephant', { N: 32, col: 7 }, () => vQuad({ L: 14, W: 8, leg: 5, h: 13, neck: 1, body: 0x7a7a80, headL: 5, headH: 6, extra: (v, x0, y0, hx, hz) => { v.box(hx + 4, y0 + 3, 2, hx + 6, y0 + 5, hz + 3, 0x6c6c72); v.box(hx + 1, y0 - 1, hz + 1, hx + 3, y0 + 1, hz + 6, 0x6c6c72); v.box(hx + 1, y0 + 7, hz + 1, hx + 3, y0 + 9, hz + 6, 0x6c6c72); v.set(hx + 5, y0 + 2, hz, 0xf0ede4); v.set(hx + 5, y0 + 5, hz, 0xf0ede4); } }));
 def('stall', { N: 48, col: [8, 5] }, () => { const v = new Vox(18, 12, 12); for (const [x, y] of [[0, 0], [17, 0], [0, 11], [17, 11]]) v.box(x, y, 0, x + 1, y + 1, 9, 0x7a5a3c); v.box(0, 0, 9, 18, 12, 10, (x) => (x >> 1) % 2 ? 0xd9483b : 0xf2c230); v.box(1, 6, 0, 17, 11, 4, 0x93704a); for (let x = 2; x < 16; x += 2) v.set(x, 8, 4, [0xd9483b, 0xf2c230, 0x3fa66b, 0xf08a2c][(x >> 1) % 4]); return v; });
-def('thorn', { N: 48, col: [8, 2] }, () => { const v = new Vox(16, 4, 5); v.box(0, 0, 0, 16, 4, 4, (x, y, z) => hashf(x, y, z) < 0.7 ? (hashf(x, z, 1) < 0.5 ? 0x7a6a48 : 0x93805a) : -1); return v; });
+def('thorn', { N: 48, col: [8, 2], knock: true, soft: true }, () => { const v = new Vox(16, 4, 5); v.box(0, 0, 0, 16, 4, 4, (x, y, z) => hashf(x, y, z) < 0.7 ? (hashf(x, z, 1) < 0.5 ? 0x7a6a48 : 0x93805a) : -1); return v; });
 
 // ----- Sweden -----
 const SN_G = [0x1c3f3a, 0x265247, 0x346b58];
@@ -496,7 +496,7 @@ def('pagoda', { N: 96, col: [9, 9], night: true }, (n) => {
   v.box(12, 12, 33, 14, 14, 40, 0xe8c85a);
   return v;
 });
-def('lantern', { N: 16, col: 2, night: true }, (n) => { const v = new Vox(7, 7, 12), S = 0x9a968c; v.box(2, 2, 0, 5, 5, 1, S); v.box(3, 3, 1, 4, 4, 6, S); v.box(1, 1, 6, 6, 6, 7, S); v.box(2, 2, 7, 5, 5, 9, (x, y) => (x === 3 || y === 3) ? (n ? 0xffd77a : 0x3a3a42) : S, n ? 2 : 1); v.box(0, 0, 9, 7, 7, 10, S); v.box(2, 2, 10, 5, 5, 11, S); v.set(3, 3, 11, S); return v; });
+def('lantern', { N: 16, col: 2, knock: true, night: true }, (n) => { const v = new Vox(7, 7, 12), S = 0x9a968c; v.box(2, 2, 0, 5, 5, 1, S); v.box(3, 3, 1, 4, 4, 6, S); v.box(1, 1, 6, 6, 6, 7, S); v.box(2, 2, 7, 5, 5, 9, (x, y) => (x === 3 || y === 3) ? (n ? 0xffd77a : 0x3a3a42) : S, n ? 2 : 1); v.box(0, 0, 9, 7, 7, 10, S); v.box(2, 2, 10, 5, 5, 11, S); v.set(3, 3, 11, S); return v; });
 def('vending', { N: 32, col: [3, 2.5], night: true }, (n) => { const v = new Vox(7, 5, 12); v.box(0, 0, 0, 7, 5, 12, (x, y, z) => (y === 4 && z > 4 && z < 11 && x > 0 && x < 6) ? (z % 2 ? [0xd0382c, 0x2f74c0, 0xf2c230, 0x3fa66b, 0xf08a2c][x - 1] : 0xf5f5f5) : (z < 1 ? 0x3a3a42 : 0xd9e4ee), n ? 2 : 1); if (n) v.paint((x, y, z, c, top) => (y !== 4 || top) ? shadeCol(c, 0.55) : null); return v; });
 def('keitruck', { N: 48, col: [10, 5.5] }, () => { const v = new Vox(20, 11, 11), W = 0xf0ede4; v.box(0, 0, 1, 20, 11, 5, W); v.box(13, 0, 5, 20, 11, 10, W); v.cut(19, 0, 8, 20, 11, 10); v.box(0, 0, 5, 13, 1, 6, W); v.box(0, 10, 5, 13, 11, 6, W); v.box(0, 0, 5, 1, 11, 6, W); v.paint((x, y, z, c, top, side) => { if (z === 1) return 0x2b2b33; if (x >= 15 && z >= 6 && z <= 8 && side) return 0x2c3d57; return null; }); for (const wx of [2, 14]) for (const y of [0, 10]) v.box(wx, y, 0, wx + 4, y + 1, 3, 0x16161b); v.box(3, 2, 5, 9, 9, 7, 0x93704a); return v; });
 def('sign_jp', { N: 32, col: 1.5, knock: true }, () => { const v = new Vox(9, 2, 18); v.box(4, 0, 0, 5, 2, 11, 0xd8d8de); v.box(0, 0, 10, 9, 2, 18, (x, y, z) => (x === 0 || x === 8 || z === 10 || z === 17) ? 0xf5f5f5 : ((x === 4 && z > 11 && z < 16) || (z === 14 && x > 2 && x < 7) ? 0xf5f5f5 : 0x2456a9), 3); return v; });
@@ -570,7 +570,7 @@ for (const [nm, cols, sd] of [['ipe_amarelo', [0xe8a820, 0xf2c230, 0xffe066], 61
 });
 def('bush_br', { N: 16, col: 3.4, knock: true, soft: true, grain: 0.06 }, () => vBush({ r: 4, h: 5, c: [0x2f6a2c, 0x3f8a36, 0x5aa646], seed: 31 }));
 def('capim', { N: 16, outline: 'soft', shadow: false }, () => vGrass({ h: 6, n: 12, spread: 3, c: [0x9ac860, 0x5a9a3a], seed: 33 }));
-def('cupinzeiro', { N: 1, col: 3 }, () => { const v = new Vox(10, 10, 11); v.cyl(5, 5, 0, 10, t => 4 - t * 3, speck([[0xb5703c, 4], [0xc4804a, 3]], 2)); return v; });
+def('cupinzeiro', { N: 1, col: 3, knock: true }, () => { const v = new Vox(10, 10, 11); v.cyl(5, 5, 0, 10, t => 4 - t * 3, speck([[0xb5703c, 4], [0xc4804a, 3]], 2)); return v; });
 [[0x6ab4e0, 0x2f5fa8, 0xf5f1e6], [0xf08aa8, 0x3f8a4a, 0xf5f1e6], [0xf2c230, 0x2f5fa8, 0xf5f1e6], [0x7ad0b0, 0xd9372e, 0xf5f1e6]].forEach((c, i) =>
   def('casa_br' + i, { N: 96, col: [11, 8], night: true }, (n) => vHouse({ w: 20 + (i % 2) * 4, d: 14, wallH: 9, roof: 'hip', pitch: 0.42, wall: c[0], roofC: 0xb8562e, tiles: 1, door: c[1], shutter: c[1], band: 1, trim: c[2], seed: 20 + i }, n)));
 def('boteco', { N: 96, col: [10, 9], night: true }, (n) => {

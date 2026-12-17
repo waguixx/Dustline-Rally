@@ -41,7 +41,17 @@ const FX = {
     const m = mi >= 0 ? G.W.models[mi] : null, leafy = m && /pine|spruce|birch|oak|sitka|cedar|sakura|maple|olive|cypress|acacia|palm|bush|hedge|poplar|bamboo/.test(m.name);
     for (let k = 0; k < 8; k++) { const a = Math.random() * TAU, s = 30 + Math.random() * 70; spawnP(1, x, y, 4 + Math.random() * 8, Math.cos(a) * s, Math.sin(a) * s, 60 + Math.random() * 60, 0.7, 1, 0, leafy ? (m.name.startsWith('sakura') ? '#f5b5cc' : m.name.startsWith('snow') ? '#ffffff' : '#4f8a45') : (k % 2 ? '#f6c62c' : '#d8d8d8')); }
     if (!G.attract) { Audio2.crash(Math.min(1, imp / 180)); if (hasUI) UI.haptic(40); }
-    if (!G.attract && car.dmg != null) { car.dmg += imp * (car.spec.id === 'besouro' ? 0.6 : 1); const lv = car.dmg > 520 ? 3 : car.dmg > 260 ? 2 : car.dmg > 90 ? 1 : 0; if (lv > car.dmgLvl) { car.dmgLvl = lv; car.model = carModel(car.spec.id, car.paintIdx, lv, car._cu); } }
+    const mult = car.spec.id === 'besouro' ? 0.6 : 1;
+    if (!G.attract && car.dmg != null) { car.dmg += imp * mult; const lv = car.dmg > 520 ? 3 : car.dmg > 260 ? 2 : car.dmg > 90 ? 1 : 0; if (lv > car.dmgLvl) { car.dmgLvl = lv; car.model = carModel(car.spec.id, car.paintIdx, lv, car._cu); } }
+    if (!G.attract && G.run && !G.run.end && G.run.mode !== 'free' && G.run.car === car && G.run.state === 'run') {
+      const hpLoss = (glance ? imp * 0.16 : imp * 0.42) * mult;
+      car.hp = Math.max(0, (car.hp != null ? car.hp : 100) - hpLoss);
+      if (car.hp <= 0) {
+        G.run.wrecked = true; G.run.state = 'done'; G.run.doneT = 0; G.run.finishT = G.run.t;
+        for (let k = 0; k < 14; k++) { const a = Math.random() * TAU, s = 20 + Math.random() * 70; spawnP(0, car.x, car.y, 4, Math.cos(a) * s, Math.sin(a) * s, 26, 0.9, 4, 12, k % 3 === 0 ? '#ff6a28' : '#2a2c32'); }
+        if (hasUI && UI.wrecked) UI.wrecked(G.run);
+      }
+    }
   },
   beep(n) { if (G.attract) return; Audio2.beep(n); if (hasUI) UI.count(n); },
   split(run, i) { if (G.attract) return; Audio2.chime(); if (hasUI) UI.split(run, i); },

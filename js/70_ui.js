@@ -177,8 +177,12 @@ const UI = (() => {
         '<p>The car accelerates by itself. Short taps make small corrections; a held thumb gives a smooth arc. Driving help (Easy, Normal or Pro) is in Settings. Slides score drift points, paid as credits at the finish.</p><div class="acts"><button type="button" class="btn" data-a="helpback">Back</button><button type="button" class="btn go" data-a="go" data-v="' + sid + '">Go</button></div></div></section>';
     },
     pause() {
-      const st = G.W.stage, lbl = st.endless ? st.name : st.free ? 'Free roam · ' + st.name : 'SS' + (st.si + 1) + ' ' + st.name;
+      const st = G.W.stage, lbl = st.endless ? st.name : st.free ? 'Free roam · ' + st.name : (st.bonus ? 'BONUS' : 'SS' + (st.si + 1)) + ' ' + st.name;
       return '<section class="screen"><div class="panel dlg" role="dialog" aria-modal="true" aria-labelledby="dlg-t"><span class="pix" style="color:var(--hot)">' + esc(lbl) + '</span><h2 id="dlg-t">Paused</h2><button type="button" class="btn go" data-a="resume">Resume</button><button type="button" class="btn" data-a="restart">' + (G.run && G.run.end ? (LANG === 'pt' ? 'Recomeçar' : 'Start again') : 'Restart stage') + '</button><button type="button" class="btn" data-a="settings" data-v="pause">Settings</button><button type="button" class="btn" data-a="quit">Leave stage</button></div></section>';
+    },
+    wrecked(o) {
+      const st = G.W.stage, pct = Math.round(clamp(o.pct || 0, 0, 100));
+      return '<section class="screen"><div class="panel dlg" role="dialog" aria-modal="true" aria-labelledby="dlg-t"><span class="pix" style="color:var(--bad)">' + esc(st.name) + ' · ' + pct + '%</span><h2 id="dlg-t">Car wrecked!</h2><p>Too much damage to continue the stage.</p><div class="acts"><button type="button" class="btn go" data-a="drive" data-v="' + esc(st.id) + '">Retry</button><button type="button" class="btn" data-a="rally" data-v="' + st.ci + '">Rally board</button></div></div></section>';
     },
     endres(o) {
       const pt = LANG === 'pt', km = (m) => (m / 1000).toFixed(2).replace('.', pt ? ',' : '.') + ' km', car = CAR_BY_ID[o.car] || CARS[0];
@@ -688,8 +692,26 @@ const UI = (() => {
       const cx = clamp(inf.ox + (car.x - inf.m.x0) * inf.sc, 4, S - 4), cy = clamp(inf.oy + (car.y - inf.m.y0) * inf.sc, 4, S - 4);
       c.fillStyle = '#ff5a1f'; c.strokeStyle = '#fff'; c.lineWidth = 1.5; c.beginPath(); c.arc(cx, cy, 3.5, 0, TAU); c.fill(); c.stroke();
     }
+    // car integrity bar in rally stages (hidden when undamaged)
+    const hpEl = $('h-hp');
+    if (hpEl) {
+      const showHp = !run.end && !run.W.free && car.hp != null && car.hp < 99.5;
+      hpEl.hidden = !showHp;
+      if (showHp) {
+        const pct = clamp(car.hp, 0, 100);
+        hpEl.firstElementChild.style.width = pct.toFixed(1) + '%';
+        hpEl.firstElementChild.style.background = pct > 55 ? '#46d98a' : pct > 25 ? '#f6c62c' : '#ff4a3a';
+      }
+    }
     // results after a breath
-    if (run.state === 'done' && results && run.doneT > 1.7 && screen === '') { if (results.endless) { const cr = results.crashed && !results.fuga; show('endres', results); $('hud').classList.remove('endless', 'fuga'); if (cr) endAuto(); } else { show('results', results); if (results.medal) Audio2.medal(results.medal); } }
+    if (run.state === 'done' && results && run.doneT > 1.7 && screen === '') { if (results.wrecked) { show('wrecked', results); } else if (results.endless) { const cr = results.crashed && !results.fuga; show('endres', results); $('hud').classList.remove('endless', 'fuga'); if (cr) endAuto(); } else { show('results', results); if (results.medal) Audio2.medal(results.medal); } }
+  };
+  U.wrecked = (run) => {
+    wake(false);
+    const tr = run.W.track, pct = clamp((run.car.fi - tr.startI) / Math.max(1, tr.finishI - tr.startI) * 100, 0, 100);
+    results = { wrecked: true, pct };
+    $('h-notes').innerHTML = ''; noteKey = '';
+    toast('Car wrecked!');
   };
   function canReset(run) { return !!(run && !run.end && G.state === 'race' && !G.attract && (run.state === 'run' || run.state === 'free')); }
   function doReset(msg) {

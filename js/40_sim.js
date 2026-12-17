@@ -10,7 +10,7 @@ function makeCar(carId, paint, opt) {
   const spec = (!stock && typeof tunedSpec === 'function') ? tunedSpec(carId) : CAR_BY_ID[carId];
   const cu = (!stock && typeof Save !== 'undefined' && Save.d.owned[carId]) ? custOf(carId) : null;
   return {
-    spec, paintIdx: paint || 0, dmg: 0, dmgLvl: 0, model: carModel(carId, paint || 0, 0, cu), _cu: cu, x: 0, y: 0, a: 0, vx: 0, vy: 0, w: 0, z: 0, vz: 0,
+    spec, paintIdx: paint || 0, dmg: 0, dmgLvl: 0, hp: 100, model: carModel(carId, paint || 0, 0, cu), _cu: cu, x: 0, y: 0, a: 0, vx: 0, vy: 0, w: 0, z: 0, vz: 0,
     steer: 0, thr: 0, brk: 0, hb: false, fi: 0, slip: 0, speed: 0, vf: 0, vl: 0, surf: 1, on: true, water: 0, edge: 0,
     air: false, roll: 0, pitch: 0, squash: 0, rpm: 0, gear: 1, shiftT: 0, sink: 0, hitT: 0, bump: 0, d: 0,
   };
@@ -115,6 +115,8 @@ function stepCar(run, car, inp, dt, fx) {
     if (car.hb) yawMax *= 1.35;
     yawMax *= 1 + 0.3 * trail;
     yawMax *= 1 + 0.15 * loose; // loose ground lets the tail come round
+    // counter-steering into a slide gets crisp front-wheel authority so catching drifts feels responsive
+    if (car.slip > 14 && sign(car.steer) !== 0 && sign(car.steer) === sign(vl)) yawMax *= 1.14;
     if (sp.drive === 'fwd' && car.thr > 0.5) yawMax *= 0.93;
     const wt = car.steer * yawMax * (vf >= -1 ? 1 : -1);
     car.w += (wt - car.w) * Math.min(1, ((inp.direct ? 16 : 13) - 5 * loose) * dt); // on loose ground the car is slower to start and to stop turning
@@ -196,7 +198,7 @@ function collideCar(run, car, fx) {
           if (fl & OB_KNOCK) {
             W.ofl[o] |= OB_GONE;
             const soft = !!(fl & OB_SOFT), heavy = !soft && W.or[o] > 3.2;
-            const slow = soft ? 0.94 : heavy ? 0.9 : 0.97;
+            const slow = soft ? 0.94 : heavy ? 0.91 : 0.97;
             car.vx *= slow; car.vy *= slow;
             if (fx) fx.knock(run, o, car, soft);
             break;
@@ -204,14 +206,22 @@ function collideCar(run, car, fx) {
           car.x += nx * pen; car.y += ny * pen;
           const vn = car.vx * nx + car.vy * ny;
           if (vn < 0) {
+            const spd = Math.hypot(car.vx, car.vy) || 1;
             const tx = -ny, ty = nx, vt = car.vx * tx + car.vy * ty;
-            const e = 0.22;
-            const glance = -vn < 0.35 * (Math.hypot(car.vx, car.vy) || 1);
-            const keep = glance ? (car.spec.id === 'besouro' ? 0.98 : 0.95) : car.spec.id === 'besouro' ? 0.93 : 0.86; car.vx = tx * vt * keep - nx * vn * e; car.vy = ty * vt * keep - ny * vn * e;
+            const cosHit = clamp(-vn / spd, 0, 1);
+            const glance = cosHit < 0.35, direct = cosHit >= 0.55;
+            const e = glance ? 0.14 : direct ? 0.28 : 0.22;
+            const bes = car.spec.id === 'besouro';
+            const keep = glance ? (bes ? 0.98 : 0.95) : direct ? (bes ? 0.78 : 0.66) : (bes ? 0.91 : 0.84);
+            car.vx = tx * vt * keep - nx * vn * e; car.vy = ty * vt * keep - ny * vn * e;
             const imp = -vn;
-            // glancing blows turn the nose away
+            // glancing blows turn the nose away; direct off-centre hits spin the car harder and compress suspension
             const cr = (ca * ny - sa * nx);
-            car.w += clamp(cr * imp * 0.012 * (k - 1) * (glance ? 0.3 : 1), -2.5, 2.5);
+            car.w += clamp(cr * imp * (direct ? 0.018 : 0.012) * (k - 1) * (glance ? 0.3 : 1), -3.2, 3.2);
+            if (imp > 35) {
+              car.squash = Math.max(car.squash, clamp(imp / 145, 0.15, 0.85));
+              car.pitch = clamp(car.pitch - imp / 950, -0.22, 0.18);
+            }
             if (imp > 25 && car.hitT <= 0) { car.hitT = 0.25; run.hits++; if (fx) fx.crash(car, imp, px - nx * CR, py - ny * CR, W.om[o], glance); }
           }
         }

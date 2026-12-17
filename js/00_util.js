@@ -120,6 +120,9 @@ const PT = {
   'Finish Rali Brasil to unlock': 'Termine o Rali Brasil para liberar',
   'Narrow mountain climb packed with hairpins, stone parapets and cliff drops.': 'Subida de serra estreita cheia de grampos seguidos, mureta de pedra e penhasco.',
   'Bonus stage unlocked: Serra do Rastro.': 'Etapa bônus liberada: Serra do Rastro.',
+  'Car wrecked!': 'Carro destruído!',
+  'Too much damage to continue the stage.': 'Dano excessivo para continuar a etapa.',
+  'Integrity': 'Integridade',
 };
 const PT_RX = [
   [/^Top (\d+) in (.+)$/, m => 'Top ' + m[1] + ': ' + tcore(m[2])],
