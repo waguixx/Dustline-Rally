@@ -338,6 +338,17 @@ function renderFrame(G, dt) {
       drawStackLive(ctx, car.model, csx, csy - car.z - carJig, car.a + cam.phi, { roll: car.roll, pitch: carPitch, spread: carSpread });
     } else if (o <= -1000) {
       const g = G.extra[-1000 - o]; drawStackLive(ctx, g.model, _dx[i], _dy[i], g.a + cam.phi, { outline: true });
+      if (g.police) {
+        const ang = g.a + cam.phi, px = -Math.sin(ang) * 3.5, py = Math.cos(ang) * 3.5 * SQ;
+        const fl = Math.sin(G.time * 16 + (g.phase || 0)) >= 0;
+        const lx = _dx[i] + (fl ? -px : px), ly = _dy[i] - 9 + (fl ? -py : py);
+        ctx.save(); ctx.globalCompositeOperation = 'lighter';
+        ctx.fillStyle = fl ? 'rgba(255,36,36,0.68)' : 'rgba(36,112,255,0.68)';
+        ctx.beginPath(); ctx.arc(lx, ly, 9, 0, TAU); ctx.fill();
+        ctx.fillStyle = fl ? '#ff5a5a' : '#68a8ff';
+        ctx.beginPath(); ctx.arc(lx, ly, 3.2, 0, TAU); ctx.fill();
+        ctx.restore();
+      }
     } else if (o === -2) {
       const g = G.ghost;
       ctx.globalAlpha = g.solid ? 1 : 0.42;

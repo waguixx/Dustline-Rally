@@ -170,6 +170,8 @@ function endBuild(E, n, run) {
 }
 function endCleanup(E) {
   E = E || (typeof G !== 'undefined' && G.run && G.run.end) || null;
+  if (typeof G !== 'undefined') G.extra = null;
+  if (typeof Audio2 !== 'undefined' && Audio2.siren) Audio2.siren(0, 0);
   if (!E) return;
   if (E.next && E.next.W2 && E.next.W2.chunks) {
     for (const ch of E.next.W2.chunks.values()) ch.cv.width = 0;
@@ -199,8 +201,188 @@ function endDist(run) { const E = run.end, tr = run.W.track; return E.base + Mat
 // bateu, acabou: on the Endless Road any crash ends the run
 const END_SAFE_M = 150, END_SAFE_T = 4;
 function endSafe(run) { return endDist(run) < END_SAFE_M || run.t < END_SAFE_T; } // a fair start: the first 150 m or 4 s forgive a knock
+function fugaWanted(dist) { return dist < 500 ? 1 : dist < 1250 ? 2 : dist < 2250 ? 3 : dist < 3500 ? 4 : 5; }
+function fugaTargetCops(dist) { return clamp(1 + Math.floor(Math.max(0, dist) / 500), 1, 8); }
+function fugaInitLeg(E, tr) {
+  const span = tr.finishI - tr.startI;
+  const fi0 = Math.round(tr.startI + span * (0.34 + (E.rng ? E.rng() * 0.24 : 0.12)));
+  const len = 46 + (E.rng ? ((E.rng() * 18) | 0) : 8);
+  const fi1 = Math.min(tr.finishI - 30, fi0 + len);
+  const side = E.rng && E.rng() < 0.5 ? -1 : 1;
+  E.shortcut = { fi0, fi1, side, off: 26, used: false };
+}
+function fugaInShortcut(E, tr, car) {
+  const sc = E && E.shortcut;
+  if (!sc || car.fi < sc.fi0 - 3 || car.fi > sc.fi1 + 3) return false;
+  const i = clamp(Math.round(car.fi), 0, tr.n - 1), hw = tr.w[i];
+  const s = (car.d || 0) * sc.side;
+  return s > hw - 4 && s < hw + sc.off + 18;
+}
+function fugaSpawnCop(E, run, idx) {
+  const tr = run.W.track, car = run.car, P = { x: 0, y: 0, a: 0 };
+  const fi = Math.max(2, car.fi - 22 - (idx % 3) * 11);
+  const side = (idx % 2 === 0 ? -1 : 1);
+  const off = side * Math.min(12, tr.w[clamp(Math.round(fi), 0, tr.n - 1)] * 0.45);
+  trackPoint(tr, fi, off, P);
+  return {
+    police: true, model: policeCarModel(),
+    x: P.x, y: P.y, a: P.a, vx: Math.cos(P.a) * Math.max(60, car.speed * 0.85), vy: Math.sin(P.a) * Math.max(60, car.speed * 0.85),
+    speed: Math.max(60, car.speed * 0.85), fi, off, side,
+    flank: side * (11 + (idx % 3) * 4), phase: idx * 1.9 + Math.random() * 2,
+    stunT: 0, hitCd: 0,
+  };
+}
+function fugaHitObstacle(W, p) {
+  if (!W.gstart || !W.ggw) return false;
+  const gx0 = Math.max(0, Math.floor((p.x - 16 - W.gx0) / W.GC));
+  const gx1 = Math.min(W.ggw - 1, Math.floor((p.x + 16 - W.gx0) / W.GC));
+  const gy0 = Math.max(0, Math.floor((p.y - 16 - W.gy0) / W.GC));
+  const gy1 = Math.min(W.ggh - 1, Math.floor((p.y + 16 - W.gy0) / W.GC));
+  const rCar = 7.5;
+  for (let gy = gy0; gy <= gy1; gy++) for (let gx = gx0; gx <= gx1; gx++) {
+    const c = gy * W.ggw + gx;
+    for (let j = W.gstart[c]; j < W.gstart[c + 1]; j++) {
+      const o = W.gitems[j], fl = W.ofl[o];
+      if ((fl & (OB_GONE | OB_SOFT)) || !(fl & (OB_CIRCLE | OB_BOX))) continue;
+      const dx = p.x - W.ox[o], dy = p.y - W.oy[o], rr = rCar + (W.or[o] || 4);
+      const d2 = dx * dx + dy * dy;
+      if (d2 < rr * rr) {
+        const d = Math.sqrt(d2) || 1;
+        p.x += (dx / d) * (rr - d + 2); p.y += (dy / d) * (rr - d + 2);
+        return true;
+      }
+    }
+  }
+  return false;
+}
+function fugaStep(run, dt, fx) {
+  const E = run.end, tr = run.W.track, car = run.car, W = run.W, pt = LANG === 'pt';
+  const d = endDist(run), target = fugaTargetCops(d);
+  if (!E.cops) E.cops = [];
+  if (!E.shortcut) fugaInitLeg(E, tr);
+  if (E.lostT > 0) E.lostT = Math.max(0, E.lostT - dt);
+  if (E.spawnCd > 0) E.spawnCd = Math.max(0, E.spawnCd - dt);
+  // dirt shortcut detection: forgive off-road and throw police off the trail
+  const inSc = fugaInShortcut(E, tr, car);
+  E.inShortcut = inSc;
+  if (inSc) {
+    run._offT = 0;
+    car.surf = SURF.dirt;
+    if (!E.shortcut.used && car.fi > E.shortcut.fi0 + 5) {
+      E.shortcut.used = true;
+      E.lostT = 4.5;
+      if (fx && fx.msg) fx.msg(pt ? 'Atalho! Viaturas perderam o rastro!' : 'Shortcut! Police lost your trail!');
+      if (typeof Audio2 !== 'undefined' && Audio2.chime) Audio2.chime();
+    }
+  }
+  // spawn police up to target count (1 at start, +1 every 500 m, max 8)
+  if (E.cops.length < target && E.spawnCd <= 0 && run.t > 0.4) {
+    const first = E.cops.length === 0 && (E.evaded || 0) === 0;
+    E.cops.push(fugaSpawnCop(E, run, E.cops.length + (E.evaded || 0)));
+    E.spawnCd = 1.6;
+    if (!first && E.cops.length > (E.maxSeen || 1)) {
+      E.maxSeen = E.cops.length;
+      if (fx && fx.msg) fx.msg(pt ? 'Reforço policial! ' + E.cops.length + ' viaturas' : 'Police backup! ' + E.cops.length + ' cruisers');
+    }
+  }
+  const agg = clamp(0.35 + d / 4200, 0.35, 1.0);
+  const baseTop = spdK() * (car.spec.top || 240) * (0.88 + clamp(d / 4500, 0, 0.24));
+  const P = { x: 0, y: 0, a: 0 }, Q = { i: -1, fi: 0, d: 0, ad: 1e9 };
+  let nearCops = 0, minDist = 1e9;
+  for (let i = E.cops.length - 1; i >= 0; i--) {
+    const p = E.cops[i];
+    if (p.hitCd > 0) p.hitCd = Math.max(0, p.hitCd - dt);
+    if (p.stunT > 0) {
+      p.stunT = Math.max(0, p.stunT - dt);
+      p.speed *= Math.max(0, 1 - dt * 2.4);
+      p.x += Math.cos(p.a) * p.speed * dt; p.y += Math.sin(p.a) * p.speed * dt;
+    } else {
+      const dfi = car.fi - p.fi;
+      let desSpd = baseTop;
+      if (E.lostT > 0) desSpd *= 0.6;
+      else if (dfi > 22) desSpd *= (1.14 + agg * 0.14);
+      else if (dfi < -8) desSpd *= 0.82;
+      else if (dfi > 0 && dfi < 16) desSpd = Math.max(desSpd, car.speed * (1.02 + agg * 0.08));
+      p.speed += clamp(desSpd - p.speed, -220 * dt, (140 + agg * 90) * dt);
+      const lookFi = clamp(p.fi + 9 + p.speed * 0.03, 0, tr.n - 1.001);
+      const hw = tr.w[clamp(Math.round(lookFi), 0, tr.n - 1)];
+      let tgtOff;
+      if (E.lostT > 0) {
+        tgtOff = Math.sin(run.t * 3 + p.phase) * hw * 0.7;
+      } else if (Math.abs(dfi) < 18) {
+        // close in and try to box/ram the player
+        const boxOff = (car.d || 0) + (Math.abs(dfi) < 6 ? p.flank * 0.55 : p.flank);
+        tgtOff = clamp(boxOff, -(hw + 8), hw + 8);
+      } else {
+        tgtOff = clamp((car.d || 0) * 0.7 + p.flank * 0.4, -(hw - 5), hw - 5);
+      }
+      trackPoint(tr, lookFi, tgtOff, P);
+      const tgtA = Math.atan2(P.y - p.y, P.x - p.x);
+      const turnRate = (3.4 + agg * 2.0) * dt;
+      p.a += clamp(angDiff(tgtA, p.a), -turnRate, turnRate);
+      p.vx = Math.cos(p.a) * p.speed; p.vy = Math.sin(p.a) * p.speed;
+      p.x += p.vx * dt; p.y += p.vy * dt;
+      // obstacle collision: cruisers can crash into roadside objects and fall behind
+      if (fugaHitObstacle(W, p)) {
+        p.speed *= 0.25; p.stunT = 1.6;
+        if (typeof spawnP === 'function') for (let k = 0; k < 5; k++) spawnP(1, p.x, p.y, 4, (Math.random() - 0.5) * 90, (Math.random() - 0.5) * 90, 40, 0.35, 2, 0, '#ffd452');
+      }
+    }
+    trackQueryLocal(tr, p.x, p.y, p.fi, 26, Q);
+    if (Q.i >= 0) { p.fi = Q.fi; p.off = Q.d; }
+    // player vs cruiser bump/pin
+    const dx = car.x - p.x, dy = car.y - p.y, distP = Math.hypot(dx, dy);
+    if (distP < minDist) minDist = distP;
+    if (distP < 46 && p.stunT <= 0.2) nearCops++;
+    if (distP < 16.5 && distP > 0.01) {
+      const nx = dx / distP, ny = dy / distP, pen = 16.5 - distP;
+      car.x += nx * pen * 0.55; car.y += ny * pen * 0.55;
+      p.x -= nx * pen * 0.45; p.y -= ny * pen * 0.45;
+      car.vx += nx * 28; car.vy += ny * 28;
+      p.speed *= 0.78;
+      if (p.hitCd <= 0) {
+        p.hitCd = 0.4;
+        if (typeof Audio2 !== 'undefined' && Audio2.hit) Audio2.hit(0.32);
+        if (typeof spawnP === 'function') for (let k = 0; k < 5; k++) spawnP(1, (car.x + p.x) * 0.5, (car.y + p.y) * 0.5, 4, (Math.random() - 0.5) * 80, (Math.random() - 0.5) * 80, 45, 0.3, 2, 0, '#ffdf6b');
+      }
+    }
+    // fallen far behind -> evaded!
+    if (car.fi - p.fi > 210) {
+      E.cops.splice(i, 1);
+      E.evaded = (E.evaded || 0) + 1;
+      E.spawnCd = Math.max(E.spawnCd || 0, 2.2);
+      if (fx && fx.msg) fx.msg(pt ? 'Viatura despistada!' : 'Cruiser evaded!');
+      if (typeof Audio2 !== 'undefined' && Audio2.chime) Audio2.chime();
+    }
+  }
+  // cruiser vs cruiser collisions
+  for (let i = 0; i < E.cops.length; i++) {
+    for (let j = i + 1; j < E.cops.length; j++) {
+      const a = E.cops[i], b = E.cops[j], dx = b.x - a.x, dy = b.y - a.y, dd = Math.hypot(dx, dy);
+      if (dd < 15.5 && dd > 0.01) {
+        const nx = dx / dd, ny = dy / dd, pen = (15.5 - dd) * 0.55;
+        a.x -= nx * pen; a.y -= ny * pen; b.x += nx * pen; b.y += ny * pen;
+        a.speed *= 0.65; b.speed *= 0.65;
+        if (a.fi < b.fi) a.stunT = Math.max(a.stunT, 0.85); else b.stunT = Math.max(b.stunT, 0.85);
+        if (typeof spawnP === 'function') for (let k = 0; k < 4; k++) spawnP(1, (a.x + b.x) * 0.5, (a.y + b.y) * 0.5, 4, (Math.random() - 0.5) * 70, (Math.random() - 0.5) * 70, 40, 0.25, 2, 0, '#ffd452');
+      }
+    }
+  }
+  // busted check: surrounded or stopped near police for 3 s
+  const trapped = nearCops >= 1 && (car.speed < 48 || (nearCops >= 2 && car.speed < 96));
+  E.nearCops = nearCops;
+  E.bustT = trapped ? Math.min(3.0, (E.bustT || 0) + dt) : Math.max(0, (E.bustT || 0) - dt * 0.85);
+  G.extra = E.cops;
+  if (typeof Audio2 !== 'undefined' && Audio2.siren) Audio2.siren(run.state === 'run' && E.cops.length ? clamp(1 - minDist / 260, 0.12, 1) : 0, dt);
+  if (E.bustT >= 3.0) {
+    if (typeof Audio2 !== 'undefined' && Audio2.busted) Audio2.busted();
+    endCrash(run, fx, 'busted');
+  }
+}
 function endDustStep(run, dt, fx) {
-  const E = run.end, d = endDist(run), km = d / 1000, pt = LANG === 'pt';
+  const E = run.end;
+  if (E.fuga) { fugaStep(run, dt, fx); return; }
+  const d = endDist(run), km = d / 1000, pt = LANG === 'pt';
   // dynamic event 1: drift combo pushes the dust storm back
   if (run.dLast > 0 && run.dLast !== E._lastDrift) {
     E._lastDrift = run.dLast;
@@ -269,11 +451,15 @@ function endNext(run) {
   for (const m of W2.models) bakeModel(m, m.Nang);
   // same place, same road: the car only changes which world's points it counts along
   const shift = W2.track.startI - tr.finishI; car.fi += shift; if (car._pfi != null) car._pfi += shift;
+  if (E.fuga) {
+    if (E.cops) for (const p of E.cops) p.fi = Math.max(1, p.fi + shift);
+    fugaInitLeg(E, W2.track);
+  }
   if (W2.stitchMap) { const sm = W2.stitchMap; for (let k = 0; k < sm.length; k += 2) W2.ofl[sm[k]] = run.W.ofl[sm[k + 1]]; }
   // repair arch heals more damage and pushes storm back; regular checkpoint patches 45%
   const repairKeep = st.repairArch ? 0.2 : 0.55;
   if (car.dmg) { car.dmg *= repairKeep; const lv = car.dmg > 520 ? 3 : car.dmg > 260 ? 2 : car.dmg > 90 ? 1 : 0; if (lv < car.dmgLvl) { car.dmgLvl = lv; car.model = carModel(car.spec.id, car.paintIdx, lv, car._cu); } }
-  if (st.repairArch) E.dust = Math.max(E.dust - 35, E.base - 380);
+  if (st.repairArch && !E.fuga) E.dust = Math.max(E.dust - 35, E.base - 380);
   // free the old leg: its ground, and the scenery models only it used
   debris.length = 0;
   if (G.W) {
@@ -297,26 +483,59 @@ function endNext(run) {
     _sw: run._sw || 0, _tl: run._tl || 0, _holdT: run._holdT || 0, _holdDir: run._holdDir || 0, _dkOn: run._dkOn || 0,
   };
   G.W = W2; G.run = r2; G.cue = null;
+  if (E.fuga && E.cops) G.extra = E.cops;
   if (wx.kind !== st.weather || wx.next) wx.next = st.weather;
   for (let cy = -2; cy <= 2; cy++) for (let cx = -2; cx <= 2; cx++) getChunk(W2, Math.floor(car.x / CS) + cx, Math.floor(car.y / CS) + cy, true);
   G.chunkBoost = 1.2;
   if (hasUI) UI.endLeg(r2, bonus, st);
 }
-// roadside boards for the rivals' best distances, bonus gate line, and a glowing line across the road at your own record
+// roadside boards for the rivals' best distances, bonus gate line, dirt shortcuts (Fuga), and a glowing line across the road at your own record
 let _endFont = null;
 function drawEndMarks(ctx, world, run) {
   const E = run.end, tr = world.track, legLen = (tr.finishI - tr.startI) * STEP / 7.5, pt = LANG === 'pt';
   if (!_endFont) _endFont = (typeof getComputedStyle === 'function' && document.body ? getComputedStyle(document.body).fontFamily : '') || 'sans-serif';
   const at = (m) => tr.startI + (m - E.base) * 7.5 / STEP, P = {}, Q = {};
-  { const fd = at(E.dust); // the dust storm
+  if (!E.fuga) {
+    const fd = at(E.dust); // the dust storm
     if (fd > run.car.fi - 140 && fd > 1) { ctx.save(); const t = performance.now() / 600, surge = E.surgeT > 0;
       const rgb = surge ? '205,112,56' : '176,128,80';
       for (let j = 0; j < 8; j++) for (let k = -3; k <= 3; k++) { const fi = Math.max(0, fd - j * 5), w = tr.w[Math.min(tr.n - 1, fi | 0)] * 1.7; trackPoint(tr, fi, k / 3 * w + Math.sin(t + j * 1.7 + k) * 8, P);
         const x = scrX(P.x, P.y), y = scrY(P.x, P.y), r = (surge ? 40 : 34) + 10 * Math.sin(t * 1.3 + j + k * 2), g = ctx.createRadialGradient(x, y, 0, x, y, r); g.addColorStop(0, 'rgba(' + rgb + ',' + (j ? 0.56 : 0.36) + ')'); g.addColorStop(1, 'rgba(' + rgb + ',0)'); ctx.fillStyle = g; ctx.fillRect(x - r, y - r, r * 2, r * 2); }
       ctx.restore(); }
+  }
+  // dirt shortcut alongside the road in Modo Fuga
+  if (E.fuga && E.shortcut) {
+    const sc = E.shortcut;
+    if (sc.fi1 > run.car.fi - 40 && sc.fi0 < run.car.fi + 170) {
+      ctx.save();
+      ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+      ctx.beginPath();
+      let started = false;
+      for (let fi = sc.fi0; fi <= sc.fi1; fi += 2) {
+        const u = (fi - sc.fi0) / Math.max(1, sc.fi1 - sc.fi0);
+        const arch = Math.sin(u * Math.PI);
+        const hw = tr.w[clamp(fi | 0, 0, tr.n - 1)];
+        trackPoint(tr, fi, sc.side * (hw + 4 + arch * sc.off), P);
+        const sx = scrX(P.x, P.y), sy = scrY(P.x, P.y);
+        if (!started) { ctx.moveTo(sx, sy); started = true; } else ctx.lineTo(sx, sy);
+      }
+      ctx.strokeStyle = 'rgba(154,96,52,0.88)'; ctx.lineWidth = 18; ctx.stroke();
+      ctx.strokeStyle = 'rgba(202,138,76,0.72)'; ctx.lineWidth = 11; ctx.setLineDash([6, 6]); ctx.stroke();
+      ctx.setLineDash([]);
+      if (!sc.used) {
+        const hw0 = tr.w[clamp(sc.fi0 | 0, 0, tr.n - 1)];
+        trackPoint(tr, sc.fi0, sc.side * (hw0 + 14), P);
+        const lx = scrX(P.x, P.y), ly = scrY(P.x, P.y);
+        ctx.font = '700 9px ' + _endFont; ctx.textAlign = 'center';
+        ctx.fillStyle = '#ffd23f'; ctx.strokeStyle = '#15171c'; ctx.lineWidth = 3;
+        const tx = pt ? 'ATALHO' : 'SHORTCUT';
+        ctx.strokeText(tx, lx, ly - 10); ctx.fillText(tx, lx, ly - 10);
+      }
+      ctx.restore();
     }
+  }
   // mid-leg bonus gate line
-  if (world.stage.bonusGate && !E._gateDone) {
+  if (!E.fuga && world.stage.bonusGate && !E._gateDone) {
     const gfi = (tr.startI + tr.finishI) * 0.5;
     if (gfi > run.car.fi - 30 && gfi < run.car.fi + 150) {
       const w = tr.w[gfi | 0]; trackPoint(tr, gfi, -w, P); trackPoint(tr, gfi, w, Q);
@@ -329,7 +548,7 @@ function drawEndMarks(ctx, world, run) {
       const tx = pt ? 'PORTÃO BÔNUS' : 'BONUS GATE'; ctx.strokeText(tx, (x1 + x2) / 2, Math.min(y1, y2) - 8); ctx.fillText(tx, (x1 + x2) / 2, Math.min(y1, y2) - 8); ctx.restore();
     }
   }
-  for (const r of END_RIVALS) { const m = r[0] * 1000; if (m < E.base || m > E.base + legLen) continue; const fi = at(m); if (fi < run.car.fi - 40 || fi > run.car.fi + 160) continue;
+  if (!E.fuga) for (const r of END_RIVALS) { const m = r[0] * 1000; if (m < E.base || m > E.base + legLen) continue; const fi = at(m); if (fi < run.car.fi - 40 || fi > run.car.fi + 160) continue;
     trackPoint(tr, fi, tr.w[fi | 0] + 14, P); const x = scrX(P.x, P.y), y = scrY(P.x, P.y);
     ctx.save(); ctx.fillStyle = '#2a2b30'; ctx.fillRect(Math.round(x) - 1, Math.round(y) - 26, 3, 26);
     const txt = r[1] + ' · ' + r[0].toFixed(1).replace('.', pt ? ',' : '.') + ' km'; ctx.font = '700 9px ' + _endFont; const w = ctx.measureText(txt).width + 8;
@@ -342,6 +561,18 @@ function drawEndMarks(ctx, world, run) {
 // time's up: pay out and keep the records
 function endBank(run) {
   const E = run.end, d = Save.d, dist = Math.round(E.dist || endDist(run)), id = run.car.spec.id;
+  if (E.fuga) {
+    d.fuga = d.fuga || { best: 0, bestEvaded: 0, byCar: {}, hist: [] };
+    const prev = d.fuga.best || 0, evaded = E.evaded || 0, wanted = fugaWanted(dist);
+    const cr = Math.round(dist / 1000 * 110 + evaded * 55 + wanted * 30 + Math.min(350, (run.dPts || 0) / 22));
+    d.credits += cr; d.stats.dist += dist / 1000; d.stats.air += run.airT || 0; d.stats.hits += run.hits || 0; d.stats.time += run.t;
+    d.fuga.best = Math.max(prev, dist); d.fuga.bestEvaded = Math.max(d.fuga.bestEvaded || 0, evaded);
+    d.fuga.byCar[id] = Math.max(d.fuga.byCar[id] || 0, dist);
+    if (dist >= 20) d.fuga.hist.push({ m: dist, evaded, car: id, day: dayKey() });
+    d.fuga.hist.sort((a, b) => b.m - a.m); d.fuga.hist.length = Math.min(d.fuga.hist.length, 5);
+    Save.store(); try { achCheck(false); } catch (e) { /* ok */ }
+    return { endless: true, fuga: true, dist, evaded, wanted, cr, prev, newBest: dist > prev, car: id, leg: E.lastName || '', crashed: !!E.crashed, cause: E.cause || 'crash', t: run.t };
+  }
   d.inf = d.inf || { best: 0, byCar: {}, hist: [] };
   const prev = d.inf.best || 0, passed = END_RIVALS.filter(r => r[0] * 1000 <= dist).length;
   const lv = endLevel(dist / 1000), mult = 1 + Math.min(1.5, (lv - 1) * 0.15);

@@ -13,7 +13,7 @@ const ENGINE_VOICE = {
   quadrado: { r2: 0.5, r3: 1.505, lr: 0.5, ld: 0.3, fl: 1, q: 2.5 },
 };
 const Audio2 = (() => {
-  let engLfo, lfoG, ac = null, master, comp, engGain, engFilt, o1, o2, o3, skidGain, skidFilt, rollGain, rollFilt, ambGain, ambFilt, crowdGain, musGain, noiseBuf;
+  let engLfo, lfoG, ac = null, master, comp, engGain, engFilt, o1, o2, o3, skidGain, skidFilt, rollGain, rollFilt, ambGain, ambFilt, crowdGain, musGain, noiseBuf, sirOsc, sirFilt, sirGain, sirPhase = 0;
   let musVol = 0.7, vol = 0.8, musicOn = true, musicTimer = null, musStep = 0, musNext = 0, musWanted = false, ready = false, activeRev = null;
   const A = {};
   function init() {
@@ -45,6 +45,12 @@ const Audio2 = (() => {
     crowdGain = ac.createGain(); crowdGain.gain.value = 0; const cf = ac.createBiquadFilter(); cf.type = 'bandpass'; cf.frequency.value = 1100; cf.Q.value = 0.8;
     const lfo = ac.createOscillator(); lfo.frequency.value = 7; const lg = ac.createGain(); lg.gain.value = 300; lfo.connect(lg); lg.connect(cf.frequency); lfo.start();
     noise().connect(cf); cf.connect(crowdGain); crowdGain.connect(master);
+    // police siren (Modo Fuga)
+    sirOsc = ac.createOscillator(); sirOsc.type = 'sawtooth';
+    sirFilt = ac.createBiquadFilter(); sirFilt.type = 'bandpass'; sirFilt.frequency.value = 950; sirFilt.Q.value = 1.6;
+    sirGain = ac.createGain(); sirGain.gain.value = 0;
+    sirOsc.connect(sirFilt); sirFilt.connect(sirGain); sirGain.connect(master);
+    sirOsc.start();
     musGain = ac.createGain(); musGain.gain.value = 0.5 * musVol; musGain.connect(comp);
     ready = true;
     if (musWanted) A.music(true);
@@ -168,8 +174,25 @@ const Audio2 = (() => {
     crowdNear += (near - crowdNear) * Math.min(1, dt * 3);
     crowdGain.gain.setTargetAtTime(crowdNear * 0.11 * gainM, t, 0.1);
   };
+  A.siren = (near, dt) => {
+    if (!ready || !sirGain) return;
+    const t = ac.currentTime, lvl = clamp(near || 0, 0, 1);
+    if (lvl <= 0.01) { sirGain.gain.setTargetAtTime(0, t, 0.08); return; }
+    const rate = lvl > 0.65 ? 3.2 : 1.5;
+    sirPhase = (sirPhase + (dt || 1 / 60) * rate * TAU) % TAU;
+    const f = 680 + (0.5 + 0.5 * Math.sin(sirPhase)) * 460;
+    sirOsc.frequency.setTargetAtTime(f, t, 0.03);
+    sirFilt.frequency.setTargetAtTime(f * 1.15, t, 0.04);
+    sirGain.gain.setTargetAtTime(lvl * 0.085, t, 0.08);
+  };
+  A.busted = () => {
+    if (!ready) return;
+    const t0 = ac.currentTime;
+    tone(360, t0, 0.28, 'sawtooth', 0.14, 180);
+    tone(220, t0 + 0.22, 0.42, 'sawtooth', 0.14, 110);
+  };
   A.tap = () => { init(); if (!ac || !comp) return null; const d = ac.createMediaStreamDestination(); comp.connect(d); return d.stream; }; // the trailer tool records the game's own sound
-  A.silence = () => { if (!ready) return; const t = ac.currentTime; for (const g of [engGain, lfoG, skidGain, rollGain, ambGain, crowdGain]) g.gain.setTargetAtTime(0, t, 0.05); };
+  A.silence = () => { if (!ready) return; const t = ac.currentTime; for (const g of [engGain, lfoG, skidGain, rollGain, ambGain, crowdGain, sirGain]) if (g) g.gain.setTargetAtTime(0, t, 0.05); };
   // the menu tune: a sunny Brazilian funk groove in A minor. Am F C G, a hook that comes back, a lift in the middle
   const HOOK_A = [[[0, 7], [3, 7], [6, 5], [8, 3], [10, 5], [12, 7], [14, 10]], [[0, 12], [3, 10], [6, 7], [10, 5], [12, 3]], [[0, 7], [3, 7], [6, 5], [8, 3], [10, 5], [12, 7], [14, 3]], [[0, 5], [3, 2], [6, -2], [10, 0]]];
   const HOOK_B = [[[0, 12], [2, 12], [4, 10], [6, 12], [8, 15], [11, 12], [14, 10]], [[0, 8], [3, 7], [6, 5], [8, 3], [10, 5], [12, 7]], [[0, 7], [3, 10], [6, 12], [9, 10], [12, 7]], [[0, 5], [3, 7], [6, 2], [9, 3], [12, 0]]];

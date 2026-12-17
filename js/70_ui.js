@@ -92,6 +92,7 @@ const UI = (() => {
         '<p>Eight countries, twenty-four stages, nine Brazilian classics. Every tree, house and car is a stack of flat pixel slices.</p></div>' +
         '<div class="tmenu"><button type="button" class="btn go" data-a="drive" data-v="' + esc(ns.id) + '">' + (drove ? 'Continue' : 'Start rally') + '<small>SS' + (ns.si + 1) + ' ' + esc(ns.name) + ' · ' + esc(ns.country.name) + '</small></button>' +
         '<button type="button" class="btn endb" data-a="endless">' + (LANG === 'pt' ? 'Estrada Sem Fim' : 'Endless Road') + '<small>' + ((Save.d.inf && Save.d.inf.best) ? (LANG === 'pt' ? 'Seu recorde: ' : 'Your record: ') + (Save.d.inf.best / 1000).toFixed(2).replace('.', LANG === 'pt' ? ',' : '.') + ' km' : (LANG === 'pt' ? 'Até onde você chega?' : 'How far can you go?')) + '</small></button>' +
+        '<button type="button" class="btn fugab" data-a="fuga">' + (LANG === 'pt' ? 'Fuga' : 'Chase') + '<small>' + ((Save.d.fuga && Save.d.fuga.best) ? (LANG === 'pt' ? 'Recorde: ' : 'Record: ') + (Save.d.fuga.best / 1000).toFixed(2).replace('.', LANG === 'pt' ? ',' : '.') + ' km' : (LANG === 'pt' ? 'Escape das viaturas!' : 'Outrun the police!')) + '</small></button>' +
         '<div class="row"><button type="button" class="btn sm" data-a="rallies">Rallies</button><button type="button" class="btn sm" data-a="garage">Garage</button><button type="button" class="btn sm" data-a="workshop">Workshop</button><button type="button" class="btn sm" data-a="free">Free roam</button><button type="button" class="btn sm" data-a="profile">Profile</button><button type="button" class="btn sm" data-a="settings">Settings</button></div>' + dailyPanel() +
         '<div class="tstat"><span><b>' + drove + '</b>/' + STAGES.length + ' stages</span><span><b>' + mc.n + '</b> medals</span><span><b>' + fmtCr(Save.d.credits) + '</b> credits</span>' + (Save.ok ? '' : '<span style="color:var(--bad)">' + (window.Capacitor ? 'Saves are blocked on this device' : 'This browser is blocking saves') + '</span>') + '<button type="button" class="langbtn" data-a="lang">' + (LANG === 'pt' ? 'Idioma: Português' : 'Language: English') + '</button></div></div></section>';
     },
@@ -182,6 +183,17 @@ const UI = (() => {
     },
     endres(o) {
       const pt = LANG === 'pt', km = (m) => (m / 1000).toFixed(2).replace('.', pt ? ',' : '.') + ' km', car = CAR_BY_ID[o.car] || CARS[0];
+      if (o.fuga) {
+        const stars = '★'.repeat(o.wanted || 1) + '☆'.repeat(5 - (o.wanted || 1));
+        const ev = o.evaded || 0, bestEv = (Save.d.fuga && Save.d.fuga.bestEvaded) || ev;
+        return '<section class="screen endres">' + bar(pt ? 'Fuga' : 'Chase', 'title') + '<div class="scroll"><div class="wrap"><div class="panel dlg" style="max-width:520px;width:auto;margin:0 auto;box-sizing:border-box">' +
+          '<h2 style="margin:0 0 4px">' + esc(endCause(o.cause)) + '</h2><p style="margin:0">' + (pt ? 'Distância na fuga' : 'Escape distance') + '</p><div class="big">' + km(o.dist) + '</div>' +
+          '<span class="pix" style="color:var(--hot)">' + (o.newBest ? (pt ? 'NOVO RECORDE!' : 'NEW RECORD!') : (pt ? 'Recorde: ' : 'Record: ') + km(Math.max(o.prev, o.dist))) + '</span>' +
+          '<p style="margin:8px 0 4px"><b>' + (pt ? 'Procurado: ' : 'Wanted: ') + '</b><span style="color:#ffd23f;letter-spacing:2px">' + stars + '</span></p>' +
+          '<p style="margin:4px 0"><b>' + (pt ? 'Viaturas despistadas: ' : 'Cruisers evaded: ') + ev + '</b>' + (bestEv > ev ? ' · ' + (pt ? 'Recorde: ' : 'Best: ') + bestEv : '') + '</p>' +
+          '<p>' + esc(car.name) + ' · ' + (o.t ? fmtTime(o.t) + ' · ' : '') + '<b>+' + fmtCr(o.cr) + ' CR</b></p>' +
+          '<div class="acts"><button type="button" class="btn go" data-a="fuga">' + (pt ? 'Fugir de novo' : 'Escape again') + '</button><button type="button" class="btn" data-a="endcopy">' + (pt ? 'Copiar recorde' : 'Copy record') + '</button></div></div></div></div></section>';
+      }
       const rows = END_RIVALS.map(r => ({ n: r[1], m: r[0] * 1000 })).concat([{ n: pt ? 'Você' : 'You', m: o.dist, you: true }]).sort((a, b) => b.m - a.m);
       return '<section class="screen endres">' + bar(pt ? 'Estrada Sem Fim' : 'Endless Road', 'title') + '<div class="scroll"><div class="wrap"><div class="panel dlg" style="max-width:520px;width:auto;margin:0 auto;box-sizing:border-box">' +
         (o.crashed ? '<h2 style="margin:0 0 4px">' + esc(endCause(o.cause)) + '</h2><p style="margin:0">' + (pt ? 'Você percorreu' : 'You drove') + '</p><div class="big">' + km(o.dist) + '</div>' : '') +
@@ -333,9 +345,13 @@ const UI = (() => {
       case 'noerase': confirmReset = false; show('settings'); break;
       case 'erase': Save.reset(); confirmReset = false; applySettings(); show('title'); toast('Progress erased'); break;
       case 'full': try { if (document.fullscreenElement) document.exitFullscreen().catch(() => {}); else $('stage').requestFullscreen().catch(() => toast('Full screen is not available here')); } catch (e) { toast('Full screen is not available here'); } break;
-      case 'endless': Audio2.click(); if (steerMode() === 'tilt') startTilt(true); startEndless(); break;
+      case 'endless': Audio2.click(); if (steerMode() === 'tilt') startTilt(true); startEndless(false); break;
+      case 'fuga': Audio2.click(); if (steerMode() === 'tilt') startTilt(true); startEndless(true); break;
       case 'endstay': cancelEndAuto(); break;
-      case 'endcopy': { cancelEndAuto(); const o = results || {}, pt = LANG === 'pt', txt = 'Dustline Rally · ' + (pt ? 'Estrada Sem Fim' : 'Endless Road') + ' | ' + ((o.dist || 0) / 1000).toFixed(2).replace('.', pt ? ',' : '.') + ' km ' + (pt ? 'com ' : 'in ') + (CAR_BY_ID[o.car] || CARS[0]).name + ' | ' + (pt ? 'Trecho: ' : 'Leg: ') + (o.leg || '');
+      case 'endcopy': { cancelEndAuto(); const o = results || {}, pt = LANG === 'pt';
+        const txt = o.fuga
+          ? 'Dustline Rally · ' + (pt ? 'Fuga' : 'Chase') + ' | ' + ((o.dist || 0) / 1000).toFixed(2).replace('.', pt ? ',' : '.') + ' km · ' + (o.evaded || 0) + (pt ? ' viaturas despistadas' : ' cruisers evaded') + ' ' + (pt ? 'com ' : 'in ') + (CAR_BY_ID[o.car] || CARS[0]).name
+          : 'Dustline Rally · ' + (pt ? 'Estrada Sem Fim' : 'Endless Road') + ' | ' + ((o.dist || 0) / 1000).toFixed(2).replace('.', pt ? ',' : '.') + ' km ' + (pt ? 'com ' : 'in ') + (CAR_BY_ID[o.car] || CARS[0]).name + ' | ' + (pt ? 'Trecho: ' : 'Leg: ') + (o.leg || '');
         const ok = () => toast(pt ? 'Copiado! Cole no WhatsApp' : 'Copied!'), ask = () => prompt(pt ? 'Copiar recorde' : 'Copy record', txt);
         try { navigator.clipboard.writeText(txt).then(ok, ask); } catch (e) { try { ask(); } catch (e2) { /* nothing */ } } } break;
       case 'drive': Audio2.click(); if (steerMode() === 'tilt') startTilt(true); if (!Save.d.seen.help4) { helpFrom = screen || 'title'; show('help', v); } else startStage(v); break;
@@ -343,8 +359,8 @@ const UI = (() => {
       case 'helpback': Audio2.back(); show(helpFrom === 'rally' ? 'rally' : (helpFrom || 'title'), helpFrom === 'rally' ? curCountry : undefined); break;
       case 'resume': resume(); break;
       case 'pause': if (settingsFrom === 'pause') { show('pause'); } break;
-      case 'restart': if (G.run && G.run.end) startEndless(); else startStage(G.W.stage.id); break;
-      case 'quit': wake(false); clearDust(); $('hud').classList.remove('endless'); if (G.run && G.run.end) show('title'); else if (G.W.stage.free) show('freepick'); else show('rally', G.W.stage.ci); break;
+      case 'restart': if (G.run && G.run.end) startEndless(!!G.run.end.fuga); else startStage(G.W.stage.id); break;
+      case 'quit': wake(false); clearDust(); if (typeof endCleanup === 'function') endCleanup(); $('hud').classList.remove('endless', 'fuga'); if (G.run && G.run.end) show('title'); else if (G.W.stage.free) show('freepick'); else show('rally', G.W.stage.ci); break;
       case 'free': Audio2.click(); show('freepick'); break;
       case 'profile': Audio2.click(); show('profile'); break;
       case 'freego': Audio2.click(); if (!Save.d.seen.help4) { helpFrom = screen || 'freepick'; show('help', v); } else startStage(v); break;
@@ -367,7 +383,7 @@ const UI = (() => {
     if (typeof endCleanup === 'function') endCleanup();
     clearDust();
     G.attract = true; G.run = makeRun(G.W, 'onca', 0); G.ghost = null; G.ghostRec = null; G.state = 'attract'; debris.length = 0; results = null;
-    $('hud').hidden = true; $('hud').classList.remove('endless', 'free');
+    $('hud').hidden = true; $('hud').classList.remove('endless', 'fuga', 'free');
   }
   function startStage(id) {
     const st = STAGE_BY_ID[id];
@@ -378,7 +394,7 @@ const UI = (() => {
     clearDust();
     lastStage = st; results = null;
     show(''); $('hud').hidden = true;
-    $('hud').classList.remove('endless');
+    $('hud').classList.remove('endless', 'fuga');
     $('hud').classList.toggle('free', !!st.free);
     const stag = st.bonus ? T('BONUS') : 'SS' + (st.si + 1);
     $('l-ss').textContent = st.free ? T('Free roam') + ' · ' + T('No clock') : T(st.country.rally) + ' · ' + stag + ' · ' + fmt1(kmOf(miniOf(st).len)) + ' km · ' + T(TOD_NAME[st.tod]) + ' · ' + T(WX_NAME[st.weather]);
@@ -402,20 +418,34 @@ const UI = (() => {
     };
     loadStage(id, Save.d.car, Save.d.paint[Save.d.car] || 0, { ghost: st.free ? null : g, mode: st.free ? 'free' : undefined }).then(done);
   }
-  // ---- Estrada Sem Fim "Volta ao Mundo" ----
-  function startEndless() {
-    Shop3D.release(); results = null; clearDust();
-    const seed = (Date.now() & 0x7fffffff) >>> 0, E = { rng: mulberry32(seed), base: 0, legs: 0, left: 0, dust: -220, kmSaid: 0, lvSaid: 1, countriesVisited: 1, targetTod: 'day', best: (Save.d.inf && Save.d.inf.best) || 0, passed: 0, lastName: '', recSaid: false };
+  // ---- Estrada Sem Fim "Volta ao Mundo" & Modo Fuga ----
+  function startEndless(isFuga) {
+    Shop3D.release(); if (typeof endCleanup === 'function') endCleanup(); results = null; clearDust();
+    const fuga = !!isFuga, pt = LANG === 'pt';
+    const seed = (Date.now() & 0x7fffffff) >>> 0;
+    const E = {
+      rng: mulberry32(seed), base: 0, legs: 0, left: 0, dust: -220, kmSaid: 0, lvSaid: 1, countriesVisited: 1, targetTod: 'day',
+      best: fuga ? ((Save.d.fuga && Save.d.fuga.best) || 0) : ((Save.d.inf && Save.d.inf.best) || 0),
+      passed: 0, lastName: '', recSaid: false,
+      fuga, cops: [], evaded: 0, bustT: 0, lostT: 0, spawnCd: 0, maxSeen: 1, nearCops: 0,
+    };
     for (const k in STAGE_BY_ID) if (/^end\d+$/.test(k)) delete STAGE_BY_ID[k];
     E.seed = seed; E.L = {}; E.tod = { amb: null }; const st = endStage(E, 0); STAGE_BY_ID[st.id] = st; E.lastName = st.sub; E.lastLook = st.sub; lastStage = st;
-    show(''); $('hud').hidden = true; $('hud').classList.remove('free'); $('hud').classList.add('endless');
-    $('l-ss').textContent = (LANG === 'pt' ? 'Estrada Sem Fim · Volta ao Mundo' : 'Endless Road · World Tour');
-    $('l-name').textContent = LANG === 'pt' ? 'Volta ao Mundo' : 'World Tour';
-    $('l-blurb').textContent = LANG === 'pt' ? 'Começa fácil no Brasil e passa pelos 8 países, ficando cada vez mais difícil. Fuja da poeira, aproveite os portões bônus e arcos de reparo.' : 'Starts easy in Brazil and tours all 8 countries, getting harder every kilometre. Outrun the dust, hit bonus gates and repair arches.';
+    show(''); $('hud').hidden = true; $('hud').classList.remove('free'); $('hud').classList.add('endless'); $('hud').classList.toggle('fuga', fuga);
+    if (fuga) {
+      $('l-ss').textContent = pt ? 'Modo Fuga · Perseguição' : 'Chase Mode · Police Pursuit';
+      $('l-name').textContent = pt ? 'Fuga' : 'Chase';
+      $('l-blurb').textContent = pt ? 'Fuja das viaturas pela estrada sem fim. Use os atalhos de terra para despistar a polícia e não fique cercado por 3 s!' : 'Outrun the police cruisers on the endless road. Take dirt shortcuts to shake them off and do not get boxed in for 3 s!';
+    } else {
+      $('l-ss').textContent = pt ? 'Estrada Sem Fim · Volta ao Mundo' : 'Endless Road · World Tour';
+      $('l-name').textContent = pt ? 'Volta ao Mundo' : 'World Tour';
+      $('l-blurb').textContent = pt ? 'Começa fácil no Brasil e passa pelos 8 países, ficando cada vez mais difícil. Fuja da poeira, aproveite os portões bônus e arcos de reparo.' : 'Starts easy in Brazil and tours all 8 countries, getting harder every kilometre. Outrun the dust, hit bonus gates and repair arches.';
+    }
     $('l-perk').textContent = perkLine(Save.d.car, null);
     $('l-bar').style.width = '0'; $('loading').hidden = false; Audio2.music(false); Audio2.silence();
     loadStage(st.id, Save.d.car, Save.d.paint[Save.d.car] || 0, {}).then(() => {
       G.run.end = E; G.run.mode = 'endless';
+      if (fuga && typeof fugaInitLeg === 'function') fugaInitLeg(E, G.W.track);
       $('loading').hidden = true; $('hud').hidden = false;
       if (set().rmus) setTimeout(() => { if (G.state === 'race' && screen === '') Audio2.music(true, 'race'); }, 300);
       endLegUI(st); applySettings(); G.W.bakedAll = true; stuckT = 0; if (steerMode() === 'tilt') an.tiltZero = an.tiltRaw; wake(true);
@@ -443,7 +473,7 @@ const UI = (() => {
     E.lastLook = st.sub;
   };
   U.endOver = (run) => { wake(false); results = endBank(run); $('h-notes').innerHTML = ''; noteKey = ''; toast(endCause(run.end && run.end.cause)); };
-  function endCause(c) { const pt = LANG === 'pt'; return c === 'dust' ? (pt ? 'A poeira te pegou!' : 'The dust caught you!') : c === 'lost' ? (pt ? 'Perdeu a estrada!' : 'Lost the road!') : c === 'water' ? (pt ? 'Atolou no rio!' : 'Stuck in the river!') : (pt ? 'Bateu!' : 'Crashed!'); }
+  function endCause(c) { const pt = LANG === 'pt'; return c === 'busted' ? (pt ? 'PRESO!' : 'BUSTED!') : c === 'dust' ? (pt ? 'A poeira te pegou!' : 'The dust caught you!') : c === 'lost' ? (pt ? 'Perdeu a estrada!' : 'Lost the road!') : c === 'water' ? (pt ? 'Atolou no rio!' : 'Stuck in the river!') : (pt ? 'Bateu!' : 'Crashed!'); }
   // after a crash the run starts again by itself in 5 s, unless you choose to stay on the results
   let endAutoT = 0;
   function cancelEndAuto() { if (endAutoT) { clearInterval(endAutoT); endAutoT = 0; } const e = $('endcd'); if (e) e.remove(); }
@@ -461,10 +491,27 @@ const UI = (() => {
   }
   function endHud(run) {
     const E = run.end, dist = endDist(run), pt = LANG === 'pt', kmVal = dist / 1000, km = kmVal.toFixed(2).replace('.', pt ? ',' : '.');
+    const ht = $('h-time');
+    if (E.fuga) {
+      const nc = E.cops ? E.cops.length : 0, w = typeof fugaWanted === 'function' ? fugaWanted(dist) : 1;
+      const stars = '★'.repeat(w) + '☆'.repeat(5 - w);
+      $('h-ss').textContent = km + ' km · ' + (pt ? 'Viaturas: ' : 'Police: ') + nc;
+      const dv = $('h-dust');
+      if (dv) dv.style.opacity = run.state === 'run' && (E.bustT > 0.1 || E.nearCops > 0) ? clamp(0.28 + (E.bustT || 0) / 3 * 0.65, 0, 0.92).toFixed(2) : '0';
+      if (E.bustT > 0.25 && run.state === 'run') {
+        ht.textContent = (pt ? 'PRESO ' : 'BUSTED ') + Math.max(0.1, 3 - E.bustT).toFixed(1) + 's';
+        ht.classList.add('low');
+      } else {
+        ht.textContent = (pt ? 'PROCURADO ' : 'WANTED ') + stars;
+        ht.classList.toggle('low', w >= 4);
+      }
+      if (E.best > 0 && !E.recSaid && dist > E.best) { E.recSaid = true; toast(pt ? 'NOVO RECORDE!' : 'NEW RECORD!'); Audio2.medal && Audio2.medal(3); }
+      return;
+    }
     const lv = typeof endLevel === 'function' ? endLevel(kmVal) : 1;
     const cName = run.W && run.W.country ? (pt ? T(run.W.country.name) : run.W.country.name) : '';
     $('h-ss').textContent = km + ' km · ' + (cName ? cName + ' · ' : '') + (pt ? 'Nv ' : 'Lv ') + lv;
-    const ht = $('h-time'), gap = dist - E.dust;
+    const gap = dist - E.dust;
     { const dv = $('h-dust'); if (dv) dv.style.opacity = run.state === 'run' && (gap < 80 || E.surgeT > 0) ? Math.max(E.surgeT > 0 ? 0.35 : 0, 1 - Math.max(0, gap) / 80).toFixed(2) : '0'; }
     if (gap < 80 && run.state === 'run') { ht.textContent = (pt ? 'Poeira a ' : 'Dust ') + Math.max(0, Math.round(gap)) + ' m'; ht.classList.add('low'); }
     else if (E.surgeT > 0 && run.state === 'run') { ht.textContent = (pt ? 'RAJADA ' : 'SURGE ') + Math.ceil(E.surgeT) + 's'; ht.classList.add('low'); }
@@ -632,11 +679,18 @@ const UI = (() => {
         const gx = clamp(inf.ox + (G.ghost.x - inf.m.x0) * inf.sc, 4, S - 4), gy = clamp(inf.oy + (G.ghost.y - inf.m.y0) * inf.sc, 4, S - 4);
         c.fillStyle = '#3a8bd8'; c.beginPath(); c.arc(gx, gy, 3.2, 0, TAU); c.fill();
       }
+      if (run.end && run.end.fuga && run.end.cops) {
+        const fl = ((performance.now() / 160) | 0) & 1;
+        for (const p of run.end.cops) {
+          const px = clamp(inf.ox + (p.x - inf.m.x0) * inf.sc, 4, S - 4), py = clamp(inf.oy + (p.y - inf.m.y0) * inf.sc, 4, S - 4);
+          c.fillStyle = fl ? '#ff3333' : '#2e7dff'; c.beginPath(); c.arc(px, py, 2.8, 0, TAU); c.fill();
+        }
+      }
       const cx = clamp(inf.ox + (car.x - inf.m.x0) * inf.sc, 4, S - 4), cy = clamp(inf.oy + (car.y - inf.m.y0) * inf.sc, 4, S - 4);
       c.fillStyle = '#ff5a1f'; c.strokeStyle = '#fff'; c.lineWidth = 1.5; c.beginPath(); c.arc(cx, cy, 3.5, 0, TAU); c.fill(); c.stroke();
     }
     // results after a breath
-    if (run.state === 'done' && results && run.doneT > 1.7 && screen === '') { if (results.endless) { const cr = results.crashed; show('endres', results); $('hud').classList.remove('endless'); if (cr) endAuto(); } else { show('results', results); if (results.medal) Audio2.medal(results.medal); } }
+    if (run.state === 'done' && results && run.doneT > 1.7 && screen === '') { if (results.endless) { const cr = results.crashed && !results.fuga; show('endres', results); $('hud').classList.remove('endless', 'fuga'); if (cr) endAuto(); } else { show('results', results); if (results.medal) Audio2.medal(results.medal); } }
   };
   function canReset(run) { return !!(run && !run.end && G.state === 'race' && !G.attract && (run.state === 'run' || run.state === 'free')); }
   function doReset(msg) {

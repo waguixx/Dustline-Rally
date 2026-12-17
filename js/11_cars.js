@@ -550,3 +550,24 @@ function custPanel(id, flat) {
   if (id === 'kombosa') rows.push(['food', 'Food truck', [[0, pt ? 'Não' : 'No'], [1, pt ? 'Sim' : 'Yes']]]);
   return (flat ? '<p class="shophint">' + (pt ? 'O visual de fábrica é grátis. Cada opção nova é paga uma vez e fica sua.' : 'The factory look is free. Each new option is paid for once and stays yours.') + '</p>' : '<details class="custd"' + (custOpen ? ' open' : '') + '><summary><h3 class="custh">' + (pt ? 'Personalizar' : 'Customise') + '<small>' + (pt ? 'visual de fábrica é grátis' : 'factory look is free') + '</small></h3></summary>') + '<div class="cust panel">' + paintRow(id) + rows.map(r => '<div class="custrow"><b>' + r[1] + '</b><div class="cseg">' + r[2].map(o => '<button data-a="cust" data-k="' + r[0] + '" data-v="' + o[0] + '"' + (String(cu[r[0]]) === String(o[0]) ? ' class="on"' : '') + '>' + o[1] + custTag(id, r[0], o[0]) + '</button>').join('') + '</div></div>').join('') + '</div>' + (flat ? '' : '</details>');
 }
+let _policeModel = null;
+function policeCarModel() {
+  if (_policeModel) return _policeModel;
+  const sp = CAR_BY_ID.opalao || CARS[0];
+  const v = buildCarVox(sp, { body: 0x181b22, acc: 0xf4f6f9, style: 'none' }, {});
+  const L = v.sx, W = v.sy, cy = Math.floor(W / 2);
+  let top = 0; for (let z = v.sz - 1; z >= 0 && !top; z--) for (let x = 0; x < L && !top; x++) if (v.get(x, cy, z)) top = z;
+  // black-and-white livery: white doors and roof, black hood and trunk
+  v.paint((x, y, z, c) => (c === 0x181b22 && ((x >= Math.floor(L * 0.28) && x <= Math.floor(L * 0.68) && z >= 2) || z >= top - 1)) ? 0xf4f6f9 : null);
+  // roof lightbar (red left, white centre, blue right)
+  const lx = Math.floor(L * 0.48), lz = Math.min(v.sz - 1, top + 1);
+  for (let y = Math.max(2, cy - 3); y <= Math.min(W - 3, cy + 3); y++) {
+    const col = y < cy ? 0xff2828 : y > cy ? 0x2468ff : 0xf4f6f9;
+    v.set(lx, y, lz, col, 2);
+    if (lx + 1 < L) v.set(lx + 1, y, lz, col, 2);
+  }
+  const m = v.toModel({ noGround: true });
+  m.name = 'police'; m.live = true;
+  _policeModel = m;
+  return _policeModel;
+}

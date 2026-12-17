@@ -8,7 +8,7 @@ const UNLOCK_POS = 5;
 function defaultSave() {
   return {
     v: 1, credits: 0, owned: { besouro: 1 }, car: 'besouro', up: {}, paint: {}, best: {}, paidMedal: {}, paidRally: {}, seen: {}, scoreV: 3, brRally: 1, open: 0,
-    cust: {}, custOwn: {}, free: { flags: {} }, inf: { best: 0, byCar: {}, hist: [] },
+    cust: {}, custOwn: {}, free: { flags: {} }, inf: { best: 0, byCar: {}, hist: [] }, fuga: { best: 0, bestEvaded: 0, byCar: {}, hist: [] },
     set: { lang: null, vol: 0.8, music: 1, notes: 1, cam: 'chase', camV: 3, auto: null, vib: 1, gfx: 1, mph: 0, ghost: 1, steer: 'buttons', assist: 1 },
     stats: { runs: 0, dist: 0, air: 0, hits: 0, time: 0 }, stamp: 0,
   };
@@ -45,6 +45,11 @@ const Save = {
     d.inf.best = Math.max(0, num(d.inf.best, 0));
     if (!isObj(d.inf.byCar)) d.inf.byCar = {};
     if (!Array.isArray(d.inf.hist)) d.inf.hist = [];
+    if (!isObj(d.fuga)) d.fuga = { best: 0, bestEvaded: 0, byCar: {}, hist: [] };
+    d.fuga.best = Math.max(0, num(d.fuga.best, 0));
+    d.fuga.bestEvaded = Math.max(0, Math.floor(num(d.fuga.bestEvaded, 0)));
+    if (!isObj(d.fuga.byCar)) d.fuga.byCar = {};
+    if (!Array.isArray(d.fuga.hist)) d.fuga.hist = [];
     d.credits = Math.max(0, num(d.credits, 0));
     d.open = Math.max(0, Math.floor(num(d.open, 0)));
     d.stamp = Math.max(0, num(d.stamp, 0));
