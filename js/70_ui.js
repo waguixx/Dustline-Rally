@@ -363,10 +363,10 @@ const UI = (() => {
       case 'resume': resume(); break;
       case 'pause': if (settingsFrom === 'pause') { show('pause'); } break;
       case 'restart': if (G.run && G.run.end) startEndless(!!G.run.end.fuga); else startStage(G.W.stage.id); break;
-      case 'quit': wake(false); clearDust(); if (typeof endCleanup === 'function') endCleanup(); $('hud').classList.remove('endless', 'fuga'); if (G.run && G.run.end) show('title'); else if (G.W.stage.free) show('freepick'); else show('rally', G.W.stage.ci); break;
-      case 'free': Audio2.click(); show('freepick'); break;
+      case 'quit': wake(false); clearDust(); if (typeof endCleanup === 'function') endCleanup(); $('hud').classList.remove('endless', 'fuga'); if (G.run && G.run.end) show('title'); else if (G.W.stage.free) show('title'); else show('rally', G.W.stage.ci); break;
       case 'profile': Audio2.click(); show('profile'); break;
-      case 'freego': Audio2.click(); if (!Save.d.seen.help4) { helpFrom = screen || 'freepick'; show('help', v); } else startStage(v); break;
+      case 'free': // one open map only: Vale do Sol, straight in
+      case 'freego': v = 'br0'; Audio2.click(); if (!Save.d.seen.help4) { helpFrom = 'title'; show('help', v); } else startStage(v); break;
       case 'champ': Audio2.medal(3); show('champ'); break;
     }
   }
@@ -692,10 +692,11 @@ const UI = (() => {
       const cx = clamp(inf.ox + (car.x - inf.m.x0) * inf.sc, 4, S - 4), cy = clamp(inf.oy + (car.y - inf.m.y0) * inf.sc, 4, S - 4);
       c.fillStyle = '#ff5a1f'; c.strokeStyle = '#fff'; c.lineWidth = 1.5; c.beginPath(); c.arc(cx, cy, 3.5, 0, TAU); c.fill(); c.stroke();
     }
-    // car integrity bar in rally stages (hidden when undamaged)
+    // car integrity bar in rally stages: always on, flashes red when a knock takes health
     const hpEl = $('h-hp');
     if (hpEl) {
-      const showHp = !run.end && !run.W.free && car.hp != null && car.hp < 99.5;
+      const showHp = !run.end && !run.W.free && car.hp != null;
+      hpEl.classList.toggle('hit', !!(car.hpHitT && performance.now() - car.hpHitT < 450));
       hpEl.hidden = !showHp;
       if (showHp) {
         const pct = clamp(car.hp, 0, 100);

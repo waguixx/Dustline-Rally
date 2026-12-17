@@ -116,6 +116,7 @@ function surfaceAt(W, x, y, hintFi, out) {
   if (!out.on && W.cliffOut && q.i >= 0 && q.d * W.cliffOut[q.i] > half + 11) {
     out.water = 2;
   }
+  if (W.free && out.water === 2) out.water = 1; // free roam: every lake and river can be driven through
   out.shoulder = surf === -1;
   out.surf = surf === -1 ? (out.on ? surf : tr.surf[q.i]) : surf;
   return out;
@@ -662,20 +663,22 @@ function placeScenery(W) {
   if (W.free && tr.bbox) {
     const pad = 900, x0 = tr.bbox[0] - pad, y0 = tr.bbox[1] - pad, x1 = tr.bbox[2] + pad, y1 = tr.bbox[3] + pad;
     W.freeBounds = [x0 - 150, y0 - 150, x1 + 150, y1 + 150];
-    for (let gy = y0; gy <= y1; gy += 72) {
-      for (let gx = x0; gx <= x1; gx += 72) {
-        const x = gx + (rnd() - 0.5) * 60, y = gy + (rnd() - 0.5) * 60;
+    for (let gy = y0; gy <= y1; gy += 54) {
+      for (let gx = x0; gx <= x1; gx += 54) {
+        const x = gx + (rnd() - 0.5) * 46, y = gy + (rnd() - 0.5) * 46;
         trackQuery(tr, x, y, Q);
         if (Q.i >= 0 && Q.ad - tr.w[Q.i] < 460) continue; // already populated by roadside pass
         if (W.rivers.length && riverAt(W, x, y) > -8) continue;
         if (lakeAt(W, x, y, 1e9) > -0.012) continue;
         const fv = fbm(x / 260, y / 260, W.seed + 4, 2);
         if (fv > F.thr + 0.03) {
-          if (rnd() < F.dens * 0.55) add(pick(F.m), x, y, rnd() * TAU, { space: 7 });
+          if (rnd() < F.dens * 0.8) add(pick(F.m), x, y, rnd() * TAU, { space: 7 });
         } else {
           const r = rnd();
-          if (r < 0.28) add(pick(O.m), x, y, rnd() * TAU, { space: 5 });
-          else if (th.herd && r > 0.992) group(x, y, pick(th.herd), 3 + ((rnd() * 4) | 0), 65, rnd() * TAU);
+          if (r < 0.42) add(pick(O.m), x, y, rnd() * TAU, { space: 5 });
+          else if (r < 0.47 && th.side) add(pick(th.side.m), x, y, rnd() * TAU, { space: 4 }); // grass tufts and bushes you can drive through
+          else if (r < 0.475) group(x, y, pick(F.m), 4 + ((rnd() * 4) | 0), 70, 0); // a small grove out in the fields
+          else if (th.herd && r > 0.99) group(x, y, pick(th.herd), 3 + ((rnd() * 4) | 0), 65, rnd() * TAU);
         }
       }
     }

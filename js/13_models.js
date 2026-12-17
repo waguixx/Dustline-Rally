@@ -16,7 +16,7 @@ function getModel(name, night) {
     const v = d.build(!!night);
     m = v.toModel({ grain: d.grain || 0 });
     m.name = name; m.def = d; m.outline = d.outline; m.shadow = d.shadow;
-    m.h = m.n; m.col = d.col || 0; m.knock = !!d.knock; m.soft = !!d.soft; m.Nang = d.N || 48;
+    m.h = m.n; m.col = d.col || 0; m.knock = !!d.knock; m.soft = !!d.soft; m.person = !!d.person; m.Nang = d.N || 48;
     _models[key] = m;
   }
   return m;
@@ -262,11 +262,11 @@ def('arch_start', { N: 48 }, () => vArch(70, 0x2fae5c, 0xf5f1e6, false));
 def('arch_finish', { N: 48 }, () => vArch(70, 0xd9372e, 0xf5f1e6, true));
 def('arch_split', { N: 48 }, () => vArch(70, 0xf6c62c, 0x1b1b20, false));
 for (let i = 0; i < 8; i++) {
-  def('p' + i + 'a', { N: 16, col: 1.5 }, () => vPerson(i, false));
-  def('p' + i + 'b', { N: 16, col: 1.5 }, () => vPerson(i, true));
+  def('p' + i + 'a', { N: 16, col: 1.5, knock: true, person: true }, () => vPerson(i, false));
+  def('p' + i + 'b', { N: 16, col: 1.5, knock: true, person: true }, () => vPerson(i, true));
 }
-def('marshal_a', { N: 16, col: 1.5 }, () => vPerson(1, false, { shirt: 0xf58a1f, hat: 0xf5f1e6, legs: 0x2b2b33 }));
-def('marshal_b', { N: 16, col: 1.5 }, () => vPerson(1, true, { shirt: 0xf58a1f, hat: 0xf5f1e6, legs: 0x2b2b33, flag: 0xf6c62c }));
+def('marshal_a', { N: 16, col: 1.5, knock: true, person: true }, () => vPerson(1, false, { shirt: 0xf58a1f, hat: 0xf5f1e6, legs: 0x2b2b33 }));
+def('marshal_b', { N: 16, col: 1.5, knock: true, person: true }, () => vPerson(1, true, { shirt: 0xf58a1f, hat: 0xf5f1e6, legs: 0x2b2b33, flag: 0xf6c62c }));
 const HOARD = [[0xd9372e, 0xf5f1e6], [0x2456c9, 0xf6c62c], [0x1b1b20, 0x7be04a], [0xf6c62c, 0x1b1b20], [0xf5f1e6, 0x1ba39c], [0xf08a2c, 0x23262e]];
 HOARD.forEach((h, i) => def('hoard' + i, { N: 48, col: [10, 1.5], knock: true }, () => {
   const v = new Vox(20, 2, 8);

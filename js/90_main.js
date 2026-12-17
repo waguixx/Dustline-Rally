@@ -3,6 +3,13 @@
 const G = { state: 'boot', W: null, run: null, ghost: null, ghostRec: null, time: 0, attract: false, acc: 0, last: 0, chunkBudget: 1, cue: null, loadToken: 0, input: { steer: 0, thr: 0, brk: 0, hb: false }, fps: 60 };
 const hasUI = typeof UI !== 'undefined';
 
+// a small cartoon explosion: white flash, orange and yellow sparks, then a grey puff that drifts up
+function poof(x, y, vx, vy) {
+  vx = vx || 0; vy = vy || 0;
+  for (let k = 0; k < 6; k++) { const a = Math.random() * TAU, s = 10 + Math.random() * 30; spawnP(1, x, y, 5, vx * 0.2 + Math.cos(a) * s, vy * 0.2 + Math.sin(a) * s, 40, 0.18, 4, 0, '#fff6d8'); }
+  for (let k = 0; k < 18; k++) { const a = Math.random() * TAU, s = 50 + Math.random() * 120; spawnP(1, x, y, 4 + Math.random() * 6, vx * 0.3 + Math.cos(a) * s, vy * 0.3 + Math.sin(a) * s, 60 + Math.random() * 90, 0.35 + Math.random() * 0.35, k % 3 === 0 ? 2 : 1, 0, ['#ffd23f', '#ff8a1f', '#ff5a1f', '#fff1a8'][k % 4]); }
+  for (let k = 0; k < 10; k++) { const a = Math.random() * TAU, s = 12 + Math.random() * 34; spawnP(0, x + Math.cos(a) * 3, y + Math.sin(a) * 3, 3, vx * 0.15 + Math.cos(a) * s, vy * 0.15 + Math.sin(a) * s, 22 + Math.random() * 18, 0.8 + Math.random() * 0.5, 4, 10, k % 2 ? '#8a8a92' : '#b9b9c2'); }
+}
 const FX = {
   land(car, v) { cam.shake = Math.min(1, cam.shake + v / 260); const col = dustCol(G.W, car.surf); for (let k = 0; k < 10; k++) { const a = Math.random() * TAU; spawnP(0, car.x + Math.cos(a) * 8, car.y + Math.sin(a) * 8, 1, Math.cos(a) * 50 + car.vx * 0.2, Math.sin(a) * 50 + car.vy * 0.2, 6, 0.6, 3, 8, col); } if (!G.attract) { Audio2.thud(Math.min(1, v / 160)); if (G.run && G.run.car === car && hasUI) UI.haptic(20); } },
   jump(car) { if (!G.attract) Audio2.whoosh(); },
@@ -43,16 +50,29 @@ const FX = {
     if (!G.attract) { Audio2.crash(Math.min(1, imp / 180)); if (hasUI) UI.haptic(40); }
     const mult = car.spec.id === 'besouro' ? 0.6 : 1;
     if (!G.attract && car.dmg != null) { car.dmg += imp * mult; const lv = car.dmg > 520 ? 3 : car.dmg > 260 ? 2 : car.dmg > 90 ? 1 : 0; if (lv > car.dmgLvl) { car.dmgLvl = lv; car.model = carModel(car.spec.id, car.paintIdx, lv, car._cu); } }
-    if (!G.attract && G.run && !G.run.end && G.run.mode !== 'free' && G.run.car === car && G.run.state === 'run') {
-      const hpLoss = (glance ? imp * 0.16 : imp * 0.42) * mult;
-      car.hp = Math.max(0, (car.hp != null ? car.hp : 100) - hpLoss);
-      if (car.hp <= 0) {
-        G.run.wrecked = true; G.run.state = 'done'; G.run.doneT = 0; G.run.finishT = G.run.t;
-        for (let k = 0; k < 14; k++) { const a = Math.random() * TAU, s = 20 + Math.random() * 70; spawnP(0, car.x, car.y, 4, Math.cos(a) * s, Math.sin(a) * s, 26, 0.9, 4, 12, k % 3 === 0 ? '#ff6a28' : '#2a2c32'); }
-        if (hasUI && UI.wrecked) UI.wrecked(G.run);
-      }
+    this.hurt(car, (glance ? imp * 0.16 : imp * 0.42) * mult);
+  },
+  // rally stages only: knocks take a bite out of the car's health, and at zero the car is wrecked
+  hurt(car, loss) {
+    if (G.attract || !G.run || G.run.end || G.run.mode === 'free' || G.run.car !== car || G.run.state !== 'run' || !(loss > 0)) return;
+    car.hp = Math.max(0, (car.hp != null ? car.hp : 100) - loss);
+    car.hpHitT = performance.now();
+    if (car.hp <= 0) {
+      G.run.wrecked = true; G.run.state = 'done'; G.run.doneT = 0; G.run.finishT = G.run.t;
+      for (let k = 0; k < 14; k++) { const a = Math.random() * TAU, s = 20 + Math.random() * 70; spawnP(0, car.x, car.y, 4, Math.cos(a) * s, Math.sin(a) * s, 26, 0.9, 4, 12, k % 3 === 0 ? '#ff6a28' : '#2a2c32'); }
+      if (hasUI && UI.wrecked) UI.wrecked(G.run);
     }
   },
+  // running into a person: they vanish in a cartoon puff (flash, sparks, smoke) and the car loses some health
+  person(run, o, car) {
+    const W = run.W, ox = W.ox[o], oy = W.oy[o];
+    poof(ox, oy, car.vx, car.vy);
+    cam.shake = Math.min(1, cam.shake + 0.22);
+    if (!G.attract) { Audio2.crash(0.45); if (Audio2.pop) Audio2.pop(); if (hasUI) UI.haptic(30); }
+    this.hurt(car, 8 * (car.spec.id === 'besouro' ? 0.6 : 1));
+  },
+  // a cruiser shoving the player (Modo Fuga)
+  ram(car, kick) { if (!G.attract && hasUI) UI.haptic(Math.min(60, 15 + kick / 4)); },
   beep(n) { if (G.attract) return; Audio2.beep(n); if (hasUI) UI.count(n); },
   split(run, i) { if (G.attract) return; Audio2.chime(); if (hasUI) UI.split(run, i); },
   finish(run) { if (G.attract) return; Audio2.finish(); if (hasUI) UI.finish(run); },

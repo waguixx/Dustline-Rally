@@ -198,9 +198,10 @@ function collideCar(run, car, fx) {
           if (fl & OB_KNOCK) {
             W.ofl[o] |= OB_GONE;
             const soft = !!(fl & OB_SOFT), heavy = !soft && W.or[o] > 3.2;
-            const slow = soft ? 0.94 : heavy ? 0.91 : 0.97;
+            const mo = W.om[o] >= 0 ? W.models[W.om[o]] : null, pers = !!(mo && mo.person);
+            const slow = pers ? 0.9 : soft ? 0.94 : heavy ? 0.91 : 0.97;
             car.vx *= slow; car.vy *= slow;
-            if (fx) fx.knock(run, o, car, soft);
+            if (fx) { if (pers && fx.person) fx.person(run, o, car); else fx.knock(run, o, car, soft); }
             break;
           }
           car.x += nx * pen; car.y += ny * pen;
