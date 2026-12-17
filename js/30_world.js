@@ -259,7 +259,11 @@ function renderChunk(W, cx, cy) {
             if ((hp & 7) === 0) col = shadeCol(col, 0.82);
           } else {
             const fogT = clamp((jag - 34) / 48, 0, 1);
-            col = mixCol(shadeCol(cl[0], 0.44), 0x7c909e, 0.25 + fogT * 0.42 + dth * 0.08);
+            const abyss = mixCol(shadeCol(cl[0], 0.44), 0x7c909e, 0.25 + fogT * 0.42 + dth * 0.08);
+            // v12: far below, the valley floor comes up out of the mist, so the drop ends well inside the track index range
+            // instead of being cut off in straight lines where the index stops
+            const vt = clamp((jag - 64 + dth * 8 + (vnoise(wx / 23, wy / 23, seed + 31) - 0.5) * 14) / 20, 0, 1);
+            col = vt <= 0 ? abyss : mixCol(abyss, mixCol(col, 0x7c909e, 0.32 * (1 - vt)), vt);
           }
         }
       }
