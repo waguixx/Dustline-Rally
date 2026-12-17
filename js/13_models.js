@@ -524,9 +524,6 @@ def('araucaria', { N: 24, col: 1.6, grain: 0.05 }, () => {
   v.ell(c, c, h - 1, 9, 9, 2.2, (x, y, z) => hashf(x, y, z + 5) < 0.5 ? 0x2a5229 : 0x3a6a34);
   return v;
 });
-def('rail_corda', { N: 48, col: [8, 1.5] }, () => { const v = new Vox(16, 2, 7); for (const x of [0, 8, 15]) v.box(x, 0, 0, x + 1, 2, 7, 0x5a4030); v.box(0, 0, 0, 16, 2, 2, (x) => x % 3 ? 0x8a6240 : 0x6b4a30); for (let x = 0; x < 16; x++) v.set(x, 0, 6 - Math.round(Math.abs(Math.sin(x / 8 * Math.PI)) * 1.2), 0xd8c8a0); return v; });
-def('balsa_casa', { N: 24, col: 0 }, () => { const v = new Vox(22, 14, 14); v.box(0, 0, 0, 22, 14, 2, (x) => x % 3 ? 0x8a6240 : 0x6b4a30); v.box(7, 3, 2, 15, 11, 9, 0xe8e0cc); v.box(8, 2, 5, 14, 12, 7, 0x2a3a4f); v.box(6, 2, 9, 16, 12, 11, 0xb8342c); v.box(0, 0, 2, 22, 1, 4, 0xd8c8a0); v.box(0, 13, 2, 22, 14, 4, 0xd8c8a0); return v; });
-def('placa_balsa', { N: 16, col: 1 }, () => { const v = new Vox(12, 2, 16); v.box(5, 0, 0, 7, 2, 10, 0x5a4030); v.box(0, 0, 9, 12, 2, 16, (x, y, z) => (z === 9 || z === 15 || x === 0 || x === 11) ? 0xf2f0ea : 0x2a6f3a); return v; });
 // ----- Brazil (the free-roam map) -----
 function copyVox(t, v, ox, oy, oz) { for (let i = 0; i < v.c.length; i++) if (v.f[i]) { const x = i % v.sx, y = Math.floor(i / v.sx) % v.sy, z = Math.floor(i / (v.sx * v.sy)); t.set(x + (ox || 0), y + (oy || 0), z + (oz || 0), v.c[i], v.f[i]); } return t; }
 for (let i = 0; i < 2; i++) def('coqueiro' + i, { N: 24, col: 1.6, grain: 0.05 }, () => {

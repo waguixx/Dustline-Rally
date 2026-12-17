@@ -166,7 +166,7 @@ function coneSprite() {
   x.fillStyle = g2; x.fillRect(0, 0, 260, 200);
   return _cone;
 }
-const GLOWS = [['lamp', 60, 16], ['lantern', 36, 8], ['vending', 40, 7], ['cabin', 46, 6], ['cottage', 46, 6], ['sauna', 36, 5], ['villa', 50, 8], ['farm', 46, 6], ['church', 50, 8], ['hut', 36, 5], ['kasbah', 46, 7], ['ktower', 40, 10], ['minka', 50, 6], ['shop', 50, 8], ['pagoda', 50, 12], ['chapel', 46, 7], ['gazebo', 44, 8], ['service', 54, 8], ['casa_br', 46, 6], ['igreja_br', 54, 10], ['boteco', 46, 7], ['balsa_casa', 44, 6], ['workshop', 54, 8], ['campfire', 42, 4], ['icehut', 36, 5], ['phonebox', 32, 7]];
+const GLOWS = [['lamp', 60, 16], ['lantern', 36, 8], ['vending', 40, 7], ['cabin', 46, 6], ['cottage', 46, 6], ['sauna', 36, 5], ['villa', 50, 8], ['farm', 46, 6], ['church', 50, 8], ['hut', 36, 5], ['kasbah', 46, 7], ['ktower', 40, 10], ['minka', 50, 6], ['shop', 50, 8], ['pagoda', 50, 12], ['chapel', 46, 7], ['gazebo', 44, 8], ['service', 54, 8], ['casa_br', 46, 6], ['igreja_br', 54, 10], ['boteco', 46, 7], ['workshop', 54, 8], ['campfire', 42, 4], ['icehut', 36, 5], ['phonebox', 32, 7]];
 function modelGlow(m) {
   if (m.glow !== undefined) return m.glow;
   m.glow = null;

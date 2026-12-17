@@ -90,7 +90,7 @@ const UI = (() => {
       const ns = nextStage(), mc = medalCount(), drove = Object.keys(Save.d.best).length;
       return '<section class="screen clear" id="s-title"><div class="logo"><h1>Dustline</h1><div class="dust"><i></i><i></i><i></i><i></i><span class="plate">RALLY</span></div>' +
         '<p>Eight countries, twenty-four stages, nine Brazilian classics. Every tree, house and car is a stack of flat pixel slices.</p></div>' +
-        '<div class="tmenu"><button type="button" class="btn go" data-a="drive" data-v="' + esc(ns.id) + '">' + (drove ? 'Continue' : 'Start rally') + '<small>SS' + (ns.si + 1) + ' ' + esc(ns.name) + ' · ' + esc(ns.country.name) + '</small></button>' +
+        '<div class="tmenu"><button type="button" class="btn go" data-a="drive" data-v="' + esc(ns.id) + '">' + (drove ? 'Continue' : 'Start rally') + '<small>' + (ns.bonus ? 'BONUS' : 'SS' + (ns.si + 1)) + ' ' + esc(ns.name) + ' · ' + esc(ns.country.name) + '</small></button>' +
         '<button type="button" class="btn endb" data-a="endless">' + (LANG === 'pt' ? 'Estrada Sem Fim' : 'Endless Road') + '<small>' + ((Save.d.inf && Save.d.inf.best) ? (LANG === 'pt' ? 'Seu recorde: ' : 'Your record: ') + (Save.d.inf.best / 1000).toFixed(2).replace('.', LANG === 'pt' ? ',' : '.') + ' km' : (LANG === 'pt' ? 'Até onde você chega?' : 'How far can you go?')) + '</small></button>' +
         '<button type="button" class="btn fugab" data-a="fuga">' + (LANG === 'pt' ? 'Fuga' : 'Chase') + '<small>' + ((Save.d.fuga && Save.d.fuga.best) ? (LANG === 'pt' ? 'Recorde: ' : 'Record: ') + (Save.d.fuga.best / 1000).toFixed(2).replace('.', LANG === 'pt' ? ',' : '.') + ' km' : (LANG === 'pt' ? 'Escape das viaturas!' : 'Outrun the police!')) + '</small></button>' +
         '<div class="row"><button type="button" class="btn sm" data-a="rallies">Rallies</button><button type="button" class="btn sm" data-a="garage">Garage</button><button type="button" class="btn sm" data-a="workshop">Workshop</button><button type="button" class="btn sm" data-a="free">Free roam</button><button type="button" class="btn sm" data-a="profile">Profile</button><button type="button" class="btn sm" data-a="settings">Settings</button></div>' + dailyPanel() +
@@ -407,7 +407,7 @@ const UI = (() => {
     const done = () => {
       $('loading').hidden = true; $('hud').hidden = false; if (!st.free && set().rmus) setTimeout(() => { if (G.state === 'race' && screen === '') Audio2.music(true, 'race'); }, 300);
       noteIdx = 0; saidTo = -1; voiced = -1; noteKey = ''; lastSurf = -1; surfT = 0; deltaT = 0;
-      $('h-notes').innerHTML = ''; $('h-delta').hidden = true; $('h-count').hidden = true; $('h-wrong').hidden = true; $('h-reset').hidden = true;
+      $('h-notes').innerHTML = ''; $('h-delta').hidden = true; $('h-count').hidden = true; $('h-wrong').hidden = true; $('h-reset').hidden = true; if ($('h-hp')) $('h-hp').hidden = true;
       $('h-ss').textContent = st.free ? T('Free roam') + ' · ' + st.name : stag + ' ' + st.name;
       // split ticks on the progress bar
       const tr = G.W.track, pr = $('h-prog'); pr.querySelectorAll('b').forEach(b => b.remove());
@@ -456,7 +456,7 @@ const UI = (() => {
   }
   function endLegUI(st) {
     noteIdx = 0; saidTo = -1; voiced = -1; noteKey = ''; lastSurf = -1; surfT = 0; deltaT = 0;
-    $('h-notes').innerHTML = ''; $('h-delta').hidden = true; $('h-wrong').hidden = true; $('h-reset').hidden = true; $('h-prog').querySelectorAll('b').forEach(b => b.remove());
+    $('h-notes').innerHTML = ''; $('h-delta').hidden = true; $('h-wrong').hidden = true; $('h-reset').hidden = true; if ($('h-hp')) $('h-hp').hidden = true; $('h-prog').querySelectorAll('b').forEach(b => b.remove());
     for (const k in _mini) if (/^end\d+$/.test(k) && k !== st.id) delete _mini[k];
     const S = 84, hm = $('h-map'); hm.width = hm.height = S; hm.style.width = hm.style.height = S + 'px'; mapBase = makeCanvas(S, S); mapBase.info = drawMini(mapBase, st, 8, 2); mapBase.S = S;
   }

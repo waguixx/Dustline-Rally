@@ -146,6 +146,7 @@ const PT_RX = [
   [/^You are up to P(\d+)\.$/, m => 'Você subiu para P' + m[1] + '.'],
   [/^A top-(\d+) result opens the next country\.$/, m => 'Ficar no top ' + m[1] + ' libera o próximo país.'],
   [/^(.+) P(\d+)$/, m => tcore(m[1]) + ' P' + m[2]],
+  [/^\/(\d+) stages$/, m => '/' + m[1] + ' etapas'],
 ];
 function tcore(s) {
   if (Object.prototype.hasOwnProperty.call(PT, s)) return PT[s];

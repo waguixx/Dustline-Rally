@@ -255,6 +255,7 @@ function fugaHitObstacle(W, p) {
   }
   return false;
 }
+const _fp = { x: 0, y: 0, a: 0 }, _fq = { i: -1, fi: 0, d: 0, ad: 1e9 };
 function fugaStep(run, dt, fx) {
   const E = run.end, tr = run.W.track, car = run.car, W = run.W, pt = LANG === 'pt';
   const d = endDist(run), target = fugaTargetCops(d);
@@ -287,7 +288,7 @@ function fugaStep(run, dt, fx) {
   }
   const agg = clamp(0.35 + d / 4200, 0.35, 1.0);
   const baseTop = spdK() * (car.spec.top || 240) * (0.88 + clamp(d / 4500, 0, 0.24));
-  const P = { x: 0, y: 0, a: 0 }, Q = { i: -1, fi: 0, d: 0, ad: 1e9 };
+  const P = _fp, Q = _fq;
   let nearCops = 0, minDist = 1e9;
   for (let i = E.cops.length - 1; i >= 0; i--) {
     const p = E.cops[i];
@@ -342,7 +343,7 @@ function fugaStep(run, dt, fx) {
       p.speed *= 0.78;
       if (p.hitCd <= 0) {
         p.hitCd = 0.4;
-        if (typeof Audio2 !== 'undefined' && Audio2.hit) Audio2.hit(0.32);
+        if (typeof Audio2 !== 'undefined' && Audio2.crash) Audio2.crash(0.32);
         if (typeof spawnP === 'function') for (let k = 0; k < 5; k++) spawnP(1, (car.x + p.x) * 0.5, (car.y + p.y) * 0.5, 4, (Math.random() - 0.5) * 80, (Math.random() - 0.5) * 80, 45, 0.3, 2, 0, '#ffdf6b');
       }
     }
