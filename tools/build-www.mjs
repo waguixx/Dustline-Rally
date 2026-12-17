@@ -15,7 +15,7 @@ if (existsSync(uiPath) && /\bTEST_ALL_CARS\s*=\s*true\b/.test(readFileSync(uiPat
 rmSync(out, { recursive: true, force: true });
 mkdirSync(out);
 const filter = (src) => !basename(src).startsWith('.');
-for (const item of ['index.html', 'css', 'js', 'vendor', 'fonts', 'assets']) {
+for (const item of ['index.html', 'css', 'js', 'fonts', 'assets']) {
   const src = join(root, item);
   if (!existsSync(src)) { console.warn(`Skipping missing path: ${item}`); continue; }
   cpSync(src, join(out, item), { recursive: true, filter });

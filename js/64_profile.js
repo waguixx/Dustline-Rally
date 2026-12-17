@@ -11,10 +11,9 @@ const ACHS = [
   ['racha3', 200, 'Rei do racha', 'Street king', 'Ganhe 3 rachas', 'Win 3 street races', (d) => ((d.free || {}).rachaW || 0) >= 3],
   ['jump9', 150, 'Voador', 'Flyer', 'Tire nota 9 num salto', 'Score 9 on a jump', (d) => ((d.free || {}).jump || 0) >= 9],
   ['radar', 150, 'Pé embaixo', 'Flat out', 'Passe no radar a 150 km/h', 'Hit the radar at 150 km/h', (d) => ((d.free || {}).radar || 0) >= 150],
-  ['jobs5', 200, 'Mecânico de confiança', 'Trusted mechanic', 'Atenda 5 clientes', 'Fix 5 customers\' cars', (d) => (d.jobsDone || 0) >= 5],
   ['km50', 200, 'Estradeiro', 'Road warrior', 'Rode 50 km nas etapas', 'Drive 50 km of stages', (d) => d.stats.dist >= 50],
   ['champ', 600, 'Campeão', 'Champion', 'Vença o campeonato', 'Win the championship', () => { const sb = seasonBoard(); return sb.complete && sb.pos === 1; }],
-].filter(a => JOBS_ON || a[0] !== 'jobs5');
+];
 function achCheck(quiet) {
   if (typeof Save === 'undefined') return; const d = Save.d; d.ach = d.ach || {}; let got = [];
   for (const a of ACHS) if (!d.ach[a[0]]) { let ok = false; try { ok = a[6](d); } catch (e) { ok = false; } if (ok) { d.ach[a[0]] = 1; d.credits += a[1]; got.push(a); } }
@@ -37,7 +36,7 @@ function profileHtml() {
   const box = (v, l) => '<div><b>' + v + '</b><span>' + l + '</span></div>';
   const mins = Math.round(d.stats.time / 60);
   return '<div class="pstats">' + box(d.stats.runs, pt ? 'Etapas corridas' : 'Stages driven') + box(d.stats.dist.toFixed(1).replace('.', pt ? ',' : '.') + ' km', pt ? 'Distância' : 'Distance') + box(mc.n + ' / ' + mc.g, pt ? 'Medalhas / ouros' : 'Medals / golds') + box(mins + ' min', pt ? 'Tempo de prova' : 'Time racing') +
-    box(Math.round(d.stats.air) + ' s', pt ? 'No ar' : 'Airtime') + box(d.stats.hits, pt ? 'Batidas' : 'Knocks') + box(fr.rachaW || 0, pt ? 'Rachas ganhos' : 'Races won') + (JOBS_ON ? box(d.jobsDone || 0, pt ? 'Clientes atendidos' : 'Customers') : '') + '</div>' +
+    box(Math.round(d.stats.air) + ' s', pt ? 'No ar' : 'Airtime') + box(d.stats.hits, pt ? 'Batidas' : 'Knocks') + box(fr.rachaW || 0, pt ? 'Rachas ganhos' : 'Races won') + '</div>' +
     infHtml(d, pt) + '<h3 class="custh">' + (pt ? 'Conquistas' : 'Achievements') + '<small>' + n + '/' + ACHS.length + '</small></h3><div class="cust panel">' +
     ACHS.map(a => { const ok = (d.ach || {})[a[0]]; return '<div class="ach' + (ok ? ' ok' : '') + '"><i>' + (ok ? '★' : '?') + '</i><div><b>' + a[pt ? 2 : 3] + '</b><span>' + a[pt ? 4 : 5] + '</span></div><em>' + (ok ? (pt ? 'feito' : 'done') : '+' + a[1] + ' CR') + '</em></div>'; }).join('') + '</div>';
 }

@@ -54,7 +54,7 @@ const PT = {
   'Fixed': 'Fixa', 'Steady': 'Estável', 'Tight': 'Colada', 'Auto accelerate': 'Acelerar sozinho', 'The car drives itself forward. You steer and brake': 'O carro acelera sozinho. Você só vira e freia',
   'Ghost car': 'Carro fantasma', 'Race your own best run': 'Corra contra seu melhor tempo', 'Speed in': 'Velocidade em', 'Vibration': 'Vibração', 'On phones that support it': 'Em celulares compatíveis',
   'Shadows': 'Sombras', 'Turn off if the game runs slowly': 'Desligue se o jogo ficar lento', 'Graphics quality': 'Qualidade gráfica', 'Light': 'Leve',
-  'Light turns off shadows and the glow of lamps at night, and draws the workshop lighter. Use it if the game runs slowly': 'Leve desliga as sombras e o brilho das luzes à noite e desenha a oficina mais leve. Use se o jogo ficar lento', 'Full screen': 'Tela cheia', 'Toggle': 'Alternar',
+  'Light turns off shadows and the glow of lamps at night, and uses fewer particles. Use it if the game runs slowly': 'Leve desliga as sombras e o brilho das luzes à noite e usa menos partículas. Use se o jogo ficar lento', 'Full screen': 'Tela cheia', 'Toggle': 'Alternar',
   'Erase progress': 'Apagar progresso', 'This deletes every time, medal, car and credit.': 'Isso apaga todos os tempos, medalhas, carros e créditos.', 'Start the championship again from nothing': 'Recomeçar o campeonato do zero', 'Keep': 'Manter', 'Erase': 'Apagar',
   'Progress saves in this browser after every stage.': 'O progresso é salvo neste navegador após cada etapa.',
   'Progress saves on this device after every stage.': 'O progresso é salvo neste aparelho após cada etapa.',

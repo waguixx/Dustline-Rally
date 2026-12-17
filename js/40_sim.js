@@ -247,7 +247,7 @@ function collideCar(run, car, fx) {
             if (fx) { if (pers && fx.person) fx.person(run, o, car); else fx.knock(run, o, car, soft); }
             break;
           }
-          car.x += nx * pen; car.y += ny * pen; car._contact = 0.15;
+          car.x += nx * pen; car.y += ny * pen; car._contact = 0.15; car._cx = px - nx * CR; car._cy = py - ny * CR; car._cm = W.om[o];
           const vn = car.vx * nx + car.vy * ny;
           if (vn < 0) {
             const spd = Math.hypot(car.vx, car.vy) || 1;

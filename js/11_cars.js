@@ -87,7 +87,7 @@ const OLD_CAR = { pikku: 'besouro', volpe: 'gaivota', tundra: 'sertanejo', kestr
 const CAR_BY_ID = {}; CARS.forEach(c => CAR_BY_ID[c.id] = c);
 
 function rimCol(base, rim) {
-  return rim === 1 ? 0xe0b238 : rim === 2 ? 0xf2f6fa : rim === 3 ? 0x4e525a : base;
+  return rim === 1 ? 0xc8302a : rim === 2 ? 0xe0b238 : rim === 3 ? 0x4e525a : base; // sport: black with a red rim, gold rally rims, wide off-road
 }
 function applyRide(v, sp, ride) {
   if (!ride) return v;
@@ -420,7 +420,7 @@ function carModel(id, paintIdx, dmg, cu, up) {
   paintIdx = (((paintIdx | 0) % sp.paints.length) + sp.paints.length) % sp.paints.length;
   dmg = dmg || 0;
   if (!up && cu && typeof upOf === 'function') up = upOf(id);
-  const rim = cu ? (cu.rim | 0) : 0, ride = cu ? (cu.ride | 0) : 0;
+  const rim = cu ? (cu.rim | 0) : 0, ride = 0; // ride height was taken out of the shop (v11)
   const cuk = cu ? [cu.stripe || 'auto', cu.sticker || 0, cu.food || 0, rim, ride].join('.') : '';
   const upk = up && (up.e || up.t || up.s) ? (up.e | 0) + '.' + (up.t | 0) + '.' + (up.s | 0) : '';
   const key = id + ':' + paintIdx + (dmg ? ':d' + dmg : '') + (cuk && cuk !== 'auto.0.0.0.0' ? ':c' + cuk : '') + (upk ? ':u' + upk : '');
@@ -446,8 +446,7 @@ function carModel(id, paintIdx, dmg, cu, up) {
 const CUST_ROWS = () => {
   const pt = LANG === 'pt';
   const rows = [
-    ['rim', pt ? 'Rodas' : 'Wheels', [[0, 'Original'], [1, pt ? 'Esportivas' : 'Sport'], [2, pt ? 'Cromadas' : 'Chrome'], [3, 'Off-road']]],
-    ['ride', pt ? 'Altura' : 'Ride height', [[-1, pt ? 'Rebaixado' : 'Lowered'], [0, 'Original'], [1, pt ? 'Levantado' : 'Raised']]],
+    ['rim', pt ? 'Rodas' : 'Wheels', [[0, 'Original'], [1, pt ? 'Esportivas' : 'Sport'], [2, pt ? 'Douradas' : 'Gold'], [3, 'Off-road']]],
     ['stripe', pt ? 'Faixas' : 'Stripes', [['auto', 'Original'], ['none', pt ? 'Sem' : 'None'], ['center', pt ? 'Central' : 'Centre'], ['twin', pt ? 'Dupla' : 'Twin'], ['side', pt ? 'Lateral' : 'Side']]],
     ['sticker', pt ? 'Adesivo' : 'Sticker', [[0, pt ? 'Nenhum' : 'None'], [1, pt ? 'Número' : 'Number'], [2, pt ? 'Bandeira' : 'Flag'], [3, pt ? 'Chamas' : 'Flames']]],
   ];
@@ -467,17 +466,17 @@ function paintRow(id) {
   const sp = CAR_BY_ID[id], cur = Save.d.paint[id] || 0, hx = (c) => '#' + c.toString(16).padStart(6, '0');
   return '<div class="custrow"><b>' + (LANG === 'pt' ? 'Pintura' : 'Paint') + '</b><div class="cseg">' + sp.paints.map((p, i) => '<button class="sw' + (i === cur ? ' on' : '') + (custOwned(id, 'paint', i) ? '' : ' lock') + '" data-a="wpaint" data-v="' + i + '" style="background:linear-gradient(135deg,' + hx(p.body) + ' 0 60%,' + hx(p.acc) + ' 60%)" aria-label="Paint ' + (i + 1) + '">' + custTag(id, 'paint', i) + '</button>').join('') + '</div></div>';
 }
-const JOBS_ON = false; // workshop customers are switched off for now (code kept for a better version later)
+let custOpen = false;
 const DAILY_POOL = [
   ['stage', 2, 'Termine 2 etapas', 'Finish 2 stages'], ['gate', 5, 'Passe por 5 portões de derrapagem', 'Slide through 5 drift gates'], ['racha', 1, 'Ganhe um racha', 'Win a street race'],
-  ['job', 2, 'Atenda 2 clientes na oficina', 'Fix 2 customers\' cars'], ['jump', 1, 'Faça um salto nota 6 ou mais', 'Score 6 or more on a jump'], ['radar', 1, 'Passe no radar da praia acima de 110 km/h', 'Hit the beach radar above 110 km/h'],
+  ['jump', 1, 'Faça um salto nota 6 ou mais', 'Score 6 or more on a jump'], ['radar', 1, 'Passe no radar da praia acima de 110 km/h', 'Hit the beach radar above 110 km/h'],
   ['medal', 1, 'Ganhe uma medalha de ouro', 'Win a gold medal'], ['drift', 3, 'Faça 3 combos de derrapagem x5', 'Land 3 drift combos of x5'],
 ];
 function dayKey() { const d = new Date(); return d.getFullYear() + '-' + (d.getMonth() + 1) + '-' + d.getDate(); }
 function dailyGoals() {
   const d = Save.d, day = dayKey();
-  if (!JOBS_ON && d.daily && d.daily.g && d.daily.g.some(x => x.k === 'job')) d.daily = null;
-  if (!d.daily || d.daily.day !== day) { let h = 0; for (const c of day) h = (h * 31 + c.charCodeAt(0)) >>> 0; const pool = DAILY_POOL.filter(p => JOBS_ON || p[0] !== 'job'), g = [];
+  if (d.daily && d.daily.g && d.daily.g.some(x => !DAILY_POOL.some(p => p[0] === x.k))) d.daily = null; // goals that no longer exist (workshop customers)
+  if (!d.daily || d.daily.day !== day) { let h = 0; for (const c of day) h = (h * 31 + c.charCodeAt(0)) >>> 0; const pool = DAILY_POOL.slice(), g = [];
     while (g.length < 3) { h = (h * 1103515245 + 12345) >>> 0; const p = pool.splice(h % pool.length, 1)[0]; g.push({ k: p[0], need: p[1], n: 0 }); }
     d.daily = { day, g, bonus: 0 }; Save.store(); }
   return d.daily;
@@ -530,7 +529,7 @@ function perkHere(id, st) { // true when this stage's ground suits the car's per
   return true;
 }
 function perkLine(id, st) { const pt = LANG === 'pt', c = CAR_BY_ID[id]; return '★ ' + (c ? c.name + ': ' : '') + perkOf(id) + (st && perkHere(id, st) ? (pt ? ' · bônus ativo nesta etapa' : ' · perk active on this stage') : ''); }
-const CUST_PRICE = { paint: 1500, rim: [0, 1500, 2500, 2000], ride: { '-1': 1000, '0': 0, '1': 1000 }, stripe: { auto: 0, none: 300, center: 800, twin: 800, side: 800 }, sticker: [0, 900, 1200, 1500], food: [0, 3000] };
+const CUST_PRICE = { paint: 1500, rim: [0, 1500, 2500, 2000], stripe: { auto: 0, none: 300, center: 800, twin: 800, side: 800 }, sticker: [0, 900, 1200, 1500], food: [0, 3000] };
 const crFmt = (n) => Math.round(n).toLocaleString(LANG === 'pt' ? 'pt-BR' : 'en-GB');
 function custPrice(k, v) { if (k === 'paint') return +v >= 2 ? CUST_PRICE.paint : 0; const t = CUST_PRICE[k]; if (!t) return 0; return (Array.isArray(t) ? t[+v] : t[String(v)]) || 0; }
 function custOwned(id, k, v) {

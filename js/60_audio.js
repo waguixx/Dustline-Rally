@@ -111,6 +111,7 @@ const Audio2 = (() => {
   A.crash = (v) => { if (ready) { burst(ac.currentTime, 0.3, 0.35 * v + 0.1, 'lowpass', 2400, 1, 300); tone(80, ac.currentTime, 0.22, 'sine', 0.4 * v + 0.1, 36); tone(310, ac.currentTime, 0.07, 'square', 0.07, 120); } };
   A.knock = () => { if (ready) { burst(ac.currentTime, 0.09, 0.2, 'bandpass', 1500, 2, 600); tone(240, ac.currentTime, 0.06, 'square', 0.06, 110); } };
   A.pop = () => { if (!ready) return; const t0 = ac.currentTime; burst(t0, 0.22, 0.34, 'lowpass', 1400, 0.8, 160); tone(150, t0, 0.18, 'sine', 0.22, 45); tone(900, t0, 0.05, 'square', 0.05, 300); };
+  A.backfire = (big) => { if (!ready) return; const t0 = ac.currentTime; burst(t0, big ? 0.12 : 0.08, big ? 0.3 : 0.18, 'lowpass', 900, 0.9, 120); tone(70, t0, 0.07, 'square', big ? 0.12 : 0.07, 45); };
   A.crunch = () => { if (!ready) return; const t0 = ac.currentTime; burst(t0, 0.14, 0.14, 'bandpass', 1900, 1.4, 750); burst(t0 + 0.03, 0.1, 0.1, 'highpass', 2800, 0.9, 1400); };
   A.ping = (prox) => { if (!ready) return; const p = clamp(prox || 0, 0, 1); tone(520 + p * 660, ac.currentTime, 0.075, 'sine', 0.045 + p * 0.045, 620 + p * 740); };
   A.splash = () => { if (ready) burst(ac.currentTime, 0.5, 0.3, 'bandpass', 2600, 0.7, 700); };

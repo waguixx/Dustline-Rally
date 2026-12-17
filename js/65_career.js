@@ -75,8 +75,10 @@ const Save = {
     { const up = {}; for (const k in d.up) { const nk = OLD_CAR[k] || k; if (CAR_BY_ID[nk] && isObj(d.up[k])) { const cur = up[nk] || { e: 0, t: 0, s: 0 }, src = d.up[k]; up[nk] = { e: Math.max(cur.e, num(src.e, 0)), t: Math.max(cur.t, num(src.t, 0)), s: Math.max(cur.s, num(src.s, 0)) }; } } d.up = up; }
     { const cu = {}; for (const k in d.cust) { const nk = OLD_CAR[k] || k; if (CAR_BY_ID[nk] && isObj(d.cust[k])) cu[nk] = Object.assign({}, cu[nk] || {}, d.cust[k]); } d.cust = cu; }
     { const co = {}; for (const k in d.custOwn) { if (!d.custOwn[k]) continue; const i = k.indexOf(':'); if (i > 0) { const cid = k.slice(0, i), nk = OLD_CAR[cid] || cid; if (CAR_BY_ID[nk]) co[nk + k.slice(i)] = 1; } } for (const id in d.paint) { if (d.paint[id] > 0 && CAR_BY_ID[id]) co[id + ':paint:' + d.paint[id]] = 1; } d.custOwn = co; }
-    if (Array.isArray(d.jobs)) d.jobs = d.jobs.filter(j => isObj(j)).map(j => { const cid = OLD_CAR[j.car] || j.car; return CAR_BY_ID[cid] ? Object.assign({}, j, { car: cid }) : null; }).filter(Boolean);
-    else if (d.jobs != null) delete d.jobs;
+    // v11: the workshop customers and the ride height are gone. Old saves drop them; ride heights already paid for are refunded
+    delete d.jobs; delete d.jobsDone; if (isObj(d.ach)) delete d.ach.jobs5;
+    for (const id in d.cust) delete d.cust[id].ride;
+    for (const k in d.custOwn) if (/:ride:/.test(k)) { if (!/:ride:0$/.test(k)) d.credits += 1000; delete d.custOwn[k]; }
     { const bc = {}; for (const k in d.inf.byCar) { const nk = OLD_CAR[k] || k, v = num(d.inf.byCar[k], 0); if (CAR_BY_ID[nk] && v > 0) bc[nk] = Math.max(bc[nk] || 0, v); } d.inf.byCar = bc; }
     d.inf.hist = d.inf.hist.filter(h => isObj(h) && Number.isFinite(h.m)).map(h => { const cid = OLD_CAR[h.car] || h.car; return Object.assign({}, h, { car: CAR_BY_ID[cid] ? cid : 'besouro' }); });
     for (const sid in d.best) { const b = d.best[sid]; if (!isObj(b) || !Number.isFinite(b.t) || b.t <= 0) { delete d.best[sid]; continue; } if (b.car && OLD_CAR[b.car]) b.car = OLD_CAR[b.car]; }
@@ -132,10 +134,10 @@ const Save = {
   },
 };
 
-// workshop: each car can have its engine, tyres and suspension improved three times
+// garage upgrades: each car can have its engine, tyres and suspension improved three times
 const UP_COST = [400, 1000, 2400];
 const UP_KINDS = [['e', 'Engine', 'More power and top speed'], ['t', 'Tyres', 'More grip on every surface'], ['s', 'Suspension', 'Better on loose ground and bumps']];
-const CUST_DEF = { rim: 0, ride: 0, stripe: 'auto', sticker: 0, food: 0 };
+const CUST_DEF = { rim: 0, stripe: 'auto', sticker: 0, food: 0 };
 function custOf(id) { const c = (Save.d.cust || {})[id] || {}; return Object.assign({}, CUST_DEF, c); }
 function custVox(v, sp, pt, cu) {
   const B = pt.body, L = v.sx, W = v.sy, cy = (W - 1) / 2;
@@ -247,7 +249,6 @@ function bankRun(run) {
   out.champion = sb.complete && sb.pos === 1 && !(seasonBefore.complete && seasonBefore.pos === 1);
   out.seasonDone = sb.complete && !seasonBefore.complete;
   d.credits += out.credits;
-  if (JOBS_ON && typeof jobAdd === 'function') jobAdd();
   dailyHit('stage'); if (out.medal === 3) dailyHit('medal');
   setTimeout(() => { if (typeof achCheck === 'function') achCheck(false); }, 2500);
   d.stats.runs++; d.stats.dist += run.W.track.length / 7.5 / 1000; d.stats.air += run.airT; d.stats.hits += run.hits; d.stats.time += t;
