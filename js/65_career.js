@@ -7,29 +7,61 @@ const RALLY_PAY = [3000, 2200, 1600, 1100, 800, 400, 200, 100];
 const UNLOCK_POS = 5;
 function defaultSave() {
   return {
-    v: 1, credits: 0, owned: { besouro: 1 }, car: 'besouro', up: {}, paint: {}, best: {}, paidMedal: {}, paidRally: {}, seen: {}, scoreV: 3, open: 0,
+    v: 1, credits: 0, owned: { besouro: 1 }, car: 'besouro', up: {}, paint: {}, best: {}, paidMedal: {}, paidRally: {}, seen: {}, scoreV: 3, brRally: 1, open: 0,
+    cust: {}, custOwn: {}, free: { flags: {} }, inf: { best: 0, byCar: {}, hist: [] },
     set: { lang: null, vol: 0.8, music: 1, notes: 1, cam: 'chase', camV: 3, auto: null, vib: 1, gfx: 1, mph: 0, ghost: 1, steer: 'buttons', assist: 1 },
     stats: { runs: 0, dist: 0, air: 0, hits: 0, time: 0 }, stamp: 0,
   };
 }
 const Save = {
-  d: defaultSave(), ok: true,
+  d: defaultSave(), ok: true, _localStamp: 0, _mirrorReady: false,
   load() {
+    this._localStamp = 0;
+    this._mirrorReady = !this.prefs();
     try {
       const s = localStorage.getItem(SAVE_KEY);
-      if (s) this.merge(JSON.parse(s));
+      if (s) {
+        const o = JSON.parse(s);
+        this._localStamp = (o && typeof o.stamp === 'number' && Number.isFinite(o.stamp)) ? o.stamp : 0;
+        this.merge(o);
+      }
     } catch (e) { this.ok = false; }
   },
   merge(o) {
     if (!o || o.v !== 1) return;
+    const isObj = (x) => x && typeof x === 'object' && !Array.isArray(x);
+    const num = (x, def) => (typeof x === 'number' && Number.isFinite(x)) ? x : def;
     const d = defaultSave();
-    for (const k in o) if (k === 'set' || k === 'stats') Object.assign(d[k], o[k]); else d[k] = o[k];
+    for (const k in o) {
+      if (k === 'set' || k === 'stats') { if (isObj(o[k])) Object.assign(d[k], o[k]); }
+      else d[k] = o[k];
+    }
     if (!(d.set.camV >= 3)) { d.set.camV = 3; d.set.cam = 'chase'; } // the steady view follows the road, so left and right on the screen stay the car's left and right
-    { const own = { besouro: 1 }; for (const k in (d.owned || {})) own[OLD_CAR[k] || k] = 1; for (const k in own) if (!CAR_BY_ID[k]) delete own[k]; d.owned = own; }
-    { const pt = {}; for (const k in (d.paint || {})) pt[OLD_CAR[k] || k] = d.paint[k]; d.paint = pt; }
-    d.car = OLD_CAR[d.car] || d.car; if (!CAR_BY_ID[d.car]) d.car = 'besouro'; d.up = d.up || {}; // version 3 made the fixed view the default
+    for (const k of ['best', 'paidMedal', 'paidRally', 'seen', 'up', 'ach', 'cust', 'custOwn', 'free']) {
+      if (!isObj(d[k])) d[k] = {};
+    }
+    if (!isObj(d.free.flags)) d.free.flags = {};
+    if (!isObj(d.inf)) d.inf = { best: 0, byCar: {}, hist: [] };
+    d.inf.best = Math.max(0, num(d.inf.best, 0));
+    if (!isObj(d.inf.byCar)) d.inf.byCar = {};
+    if (!Array.isArray(d.inf.hist)) d.inf.hist = [];
+    d.credits = Math.max(0, num(d.credits, 0));
+    d.open = Math.max(0, Math.floor(num(d.open, 0)));
+    d.stamp = Math.max(0, num(d.stamp, 0));
+    for (const k of ['runs', 'dist', 'air', 'hits', 'time']) d.stats[k] = Math.max(0, num(d.stats[k], 0));
+    { const own = { besouro: 1 }; if (isObj(d.owned)) for (const k in d.owned) own[OLD_CAR[k] || k] = 1; for (const k in own) if (!CAR_BY_ID[k]) delete own[k]; d.owned = own; }
+    { const pt = {}; if (isObj(d.paint)) for (const k in d.paint) { const nk = OLD_CAR[k] || k; if (CAR_BY_ID[nk]) pt[nk] = d.paint[k] | 0; } d.paint = pt; }
+    { const up = {}; for (const k in d.up) { const nk = OLD_CAR[k] || k; if (CAR_BY_ID[nk] && isObj(d.up[k])) { const cur = up[nk] || { e: 0, t: 0, s: 0 }, src = d.up[k]; up[nk] = { e: Math.max(cur.e, num(src.e, 0)), t: Math.max(cur.t, num(src.t, 0)), s: Math.max(cur.s, num(src.s, 0)) }; } } d.up = up; }
+    { const cu = {}; for (const k in d.cust) { const nk = OLD_CAR[k] || k; if (CAR_BY_ID[nk] && isObj(d.cust[k])) cu[nk] = Object.assign({}, cu[nk] || {}, d.cust[k]); } d.cust = cu; }
+    { const co = {}; for (const k in d.custOwn) { if (!d.custOwn[k]) continue; const i = k.indexOf(':'); if (i > 0) { const cid = k.slice(0, i), nk = OLD_CAR[cid] || cid; if (CAR_BY_ID[nk]) co[nk + k.slice(i)] = 1; } } for (const id in d.paint) { if (d.paint[id] > 0 && CAR_BY_ID[id]) co[id + ':paint:' + d.paint[id]] = 1; } d.custOwn = co; }
+    if (Array.isArray(d.jobs)) d.jobs = d.jobs.filter(j => isObj(j)).map(j => { const cid = OLD_CAR[j.car] || j.car; return CAR_BY_ID[cid] ? Object.assign({}, j, { car: cid }) : null; }).filter(Boolean);
+    else if (d.jobs != null) delete d.jobs;
+    { const bc = {}; for (const k in d.inf.byCar) { const nk = OLD_CAR[k] || k, v = num(d.inf.byCar[k], 0); if (CAR_BY_ID[nk] && v > 0) bc[nk] = Math.max(bc[nk] || 0, v); } d.inf.byCar = bc; }
+    d.inf.hist = d.inf.hist.filter(h => isObj(h) && Number.isFinite(h.m)).map(h => { const cid = OLD_CAR[h.car] || h.car; return Object.assign({}, h, { car: CAR_BY_ID[cid] ? cid : 'besouro' }); });
+    for (const sid in d.best) { const b = d.best[sid]; if (!isObj(b) || !Number.isFinite(b.t) || b.t <= 0) { delete d.best[sid]; continue; } if (b.car && OLD_CAR[b.car]) b.car = OLD_CAR[b.car]; }
+    d.car = OLD_CAR[d.car] || d.car; if (!CAR_BY_ID[d.car]) d.car = 'besouro'; // version 3 made the fixed view the default
     this.d = d;
-    if (!o.brRally) { if (Object.keys(d.best || {}).length || d.open) d.open = (d.open || 0) + 1; d.brRally = 1; }
+    if (!o.brRally) { if (Object.keys(d.best || {}).length || d.open) d.open = (d.open || 0) + 1; d.brRally = 1; try { localStorage.setItem(SAVE_KEY, JSON.stringify(d)); } catch (e) { /* ignore */ } }
     if (!(o.scoreV >= 3)) { // version 9 changed the handling: old times no longer compare, so they are cleared. Open rallies, cars and credits stay.
       let open = d.open || 0;
       try { for (let ci = 1; ci < COUNTRIES.length && unlocked(ci); ci++) open = Math.max(open, ci); } catch (e) { /* keep what we have */ }
@@ -46,18 +78,36 @@ const Save = {
   setGhost(id, g) { try { localStorage.setItem(GHOST_KEY + id, JSON.stringify(g)); } catch (e) { /* storage full or blocked: the ghost is a nicety */ } },
   // in the Android app the save is also kept in the app's own storage, which survives a cleared WebView cache
   prefs() { const C = window.Capacitor; return C && C.Plugins && C.Plugins.Preferences ? C.Plugins.Preferences : null; },
-  mirror() { const P = this.prefs(); if (!P) return; clearTimeout(this._mt); this._mt = setTimeout(() => { try { P.set({ key: SAVE_KEY, value: JSON.stringify(this.d) }).catch(() => {}); } catch (e) { /* no app storage */ } }, 400); },
+  mirror() {
+    const P = this.prefs(); if (!P || !this._mirrorReady) return;
+    clearTimeout(this._mt);
+    this._mt = setTimeout(() => { this._mt = null; try { P.set({ key: SAVE_KEY, value: JSON.stringify(this.d) }).catch(() => {}); } catch (e) { /* no app storage */ } }, 400);
+  },
+  flushMirror() {
+    const P = this.prefs(); if (!P || !this._mirrorReady) return;
+    clearTimeout(this._mt); this._mt = null;
+    try { P.set({ key: SAVE_KEY, value: JSON.stringify(this.d) }).catch(() => {}); } catch (e) { /* no app storage */ }
+  },
   async initMirror(onPull) {
-    const P = this.prefs(); if (!P) return;
-    try { const r = await P.get({ key: SAVE_KEY }); const o = r && r.value ? JSON.parse(r.value) : null;
-      if (o && (o.stamp || 0) > (this.d.stamp || 0)) { this.merge(o); try { localStorage.setItem(SAVE_KEY, JSON.stringify(this.d)); } catch (e) { /* app copy is enough */ } if (onPull) onPull(); }
-      else if (this.d.stamp) this.mirror();
-    } catch (e) { /* no app storage */ }
+    const P = this.prefs(); if (!P) { this._mirrorReady = true; return; }
+    try {
+      const r = await P.get({ key: SAVE_KEY });
+      const o = r && r.value ? JSON.parse(r.value) : null;
+      const oStamp = (o && typeof o.stamp === 'number' && Number.isFinite(o.stamp)) ? o.stamp : 0;
+      if (o && oStamp > (this._localStamp || 0)) {
+        this.merge(o);
+        this._localStamp = this.d.stamp || oStamp;
+        try { localStorage.setItem(SAVE_KEY, JSON.stringify(this.d)); } catch (e) { /* app copy is enough */ }
+        if (onPull) onPull();
+      }
+      this._mirrorReady = true;
+      if ((this.d.stamp || 0) > oStamp) this.flushMirror();
+    } catch (e) { this._mirrorReady = true; /* no app storage */ }
   },
   reset() {
     const set = this.d.set;
     try { for (const s of STAGES) localStorage.removeItem(GHOST_KEY + s.id); } catch (e) { /* ignore */ }
-    this.d = defaultSave(); this.d.set = set; this.store();
+    this.d = defaultSave(); this.d.set = set; this.store(); this._localStamp = this.d.stamp; this.flushMirror();
   },
 };
 
@@ -93,6 +143,7 @@ function tunedSpec(id) {
   return Object.assign({}, b, { power: b.power * (1 + 0.045 * u.e), top: b.top * (1 + 0.03 * u.e), grip: b.grip * (1 + 0.025 * u.t), steer: b.steer * (1 + 0.012 * u.t), loose: b.loose * (1 + 0.05 * u.s) });
 }
 const PACE_PAR = { 0.85: 1.16, 1: 1, 1.15: 0.89 }; // measured: how much longer a stage takes at each Game speed
+function bestTime(b) { if (typeof b === 'string') b = Save.d.best[b]; if (!b) return null; return b.pace != null ? b.t * ((PACE_PAR[PACE] || 1) / (PACE_PAR[b.pace] || 1)) : b.t; }
 function parOf(stage) { return ((typeof PARS !== 'undefined' && PARS[stage.id]) || stage_lenGuess(stage)) * (PACE_PAR[PACE] || 1); }
 function stage_lenGuess(stage) { return 60; }
 function medalTimes(stage) { const p = parOf(stage); return [p * 1.4, p * 1.2, p * 1.07]; } // bronze, silver, gold
@@ -116,7 +167,7 @@ function rallyBoard(country) {
   const best = Save.d.best, done = country.stages.filter(s => best[s.id]);
   if (!done.length) return null;
   const rows = RIVALS.map((r, i) => ({ name: r.name, flag: r.flag, t: done.reduce((a, s) => a + rivalTime(s, i), 0) }));
-  rows.push({ name: 'You', you: true, flag: 'br', t: done.reduce((a, s) => a + best[s.id].t, 0) });
+  rows.push({ name: 'You', you: true, flag: 'br', t: done.reduce((a, s) => a + bestTime(best[s.id]), 0) });
   rows.sort((a, b) => a.t - b.t);
   rows.forEach((r, i) => { r.pos = i + 1; r.gap = r.t - rows[0].t; });
   return { rows, complete: done.length === country.stages.length, done: done.length, pos: rows.find(r => r.you).pos };
@@ -144,19 +195,20 @@ function medalCount() { let n = 0, g = 0; for (const s of STAGES) { const b = Sa
 // bank a finished run; returns what changed, for the results screen
 function bankRun(run) {
   const stage = run.W.stage, c = stage.country, d = Save.d, t = run.finishT;
-  const prev = d.best[stage.id] || null;
+  const prev = d.best[stage.id] || null, prevT = prev ? bestTime(prev) : null;
   const posBefore = rallyPos(c), seasonBefore = seasonBoard();
-  const out = { t, prev: prev ? prev.t : null, newBest: !prev || t < prev.t, medal: medalFor(stage, t), pay: [], credits: 0, unlockedNext: false };
+  const out = { t, prev: prevT, newBest: !prev || t < prevT, medal: medalFor(stage, t), pay: [], credits: 0, unlockedNext: false };
   const add = (label, n) => { if (n > 0) { out.pay.push([label, n]); out.credits += n; } };
   add('Stage finished', 150);
   if (run.hits === 0 && run.resets === 0) add('Clean run', 100);
   add('Drift points', Math.min(400, Math.round((run.dPts || 0) / 8)));
   const paid = d.paidMedal[stage.id] || 0;
   if (out.medal > paid) { add(MEDAL_NAMES[out.medal] + ' medal', MEDAL_PAY[out.medal] - MEDAL_PAY[paid]); d.paidMedal[stage.id] = out.medal; }
-  const nextWasOpen = unlocked(stage.ci + 1);
+  const nextWasOpen = stage.ci + 1 < COUNTRIES.length && unlocked(stage.ci + 1);
   if (out.newBest) {
-    d.best[stage.id] = { t, splits: run.splitT.slice(), medal: Math.max(out.medal, prev ? prev.medal : 0), car: run.car.spec.id };
-    Save.setGhost(stage.id, { data: packGhost(run.rec), car: run.car.spec.id, paint: d.paint[run.car.spec.id] || 0, t });
+    d.best[stage.id] = { t, pace: PACE, splits: run.splitT.slice(), medal: Math.max(out.medal, prev ? prev.medal : 0), car: run.car.spec.id };
+    const gd = packGhost(run.rec);
+    if (gd) Save.setGhost(stage.id, { data: gd, car: run.car.spec.id, paint: d.paint[run.car.spec.id] || 0, t });
   } else if (out.medal > prev.medal) prev.medal = out.medal;
   const posAfter = rallyPos(c);
   out.rallyPos = posAfter; out.rallyDone = posAfter > 0; out.rallyJust = posAfter > 0 && posBefore === 0;
@@ -164,14 +216,16 @@ function bankRun(run) {
     const paidR = d.paidRally[c.id] || 9;
     if (posAfter < paidR) { add(c.rally + ' P' + posAfter, RALLY_PAY[posAfter - 1] - (paidR <= 8 ? RALLY_PAY[paidR - 1] : 0)); d.paidRally[c.id] = posAfter; }
   }
-  out.unlockedNext = !nextWasOpen && stage.ci + 1 < COUNTRIES.length && unlocked(stage.ci + 1);
+  const nextOpenNow = stage.ci + 1 < COUNTRIES.length && unlocked(stage.ci + 1);
+  if (nextOpenNow) d.open = Math.max(d.open || 0, stage.ci + 1);
+  out.unlockedNext = !nextWasOpen && nextOpenNow;
   const sb = seasonBoard();
   out.champion = sb.complete && sb.pos === 1 && !(seasonBefore.complete && seasonBefore.pos === 1);
   out.seasonDone = sb.complete && !seasonBefore.complete;
   d.credits += out.credits;
-  if (typeof jobAdd === 'function') jobAdd();
+  if (JOBS_ON && typeof jobAdd === 'function') jobAdd();
   dailyHit('stage'); if (out.medal === 3) dailyHit('medal');
-  setTimeout(() => achCheck(false), 2500);
+  setTimeout(() => { if (typeof achCheck === 'function') achCheck(false); }, 2500);
   d.stats.runs++; d.stats.dist += run.W.track.length / 7.5 / 1000; d.stats.air += run.airT; d.stats.hits += run.hits; d.stats.time += t;
   Save.store();
   out.board = stageBoard(stage, t);

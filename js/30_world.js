@@ -2,6 +2,8 @@
 // ---------- world: ground texture, water, scenery ----------
 const CS = 128;
 const BAYER = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5];
+const VINE_COS = [Math.cos(0.2), Math.cos(0.8), Math.cos(1.4), Math.cos(2.0)];
+const VINE_SIN = [Math.sin(0.2), Math.sin(0.8), Math.sin(1.4), Math.sin(2.0)];
 const ALIGNED = { rail: 1, wall: 1, hedge: 1, fence: 1, fence_white: 1, wall_sand: 1, vine: 1, thorn: 1, rail_wood: 1, rail_stone: 1, gate: 1 };
 const OB_CIRCLE = 1, OB_BOX = 2, OB_KNOCK = 4, OB_ANIM = 8, OB_GONE = 16, OB_SOFT = 32;
 
@@ -9,7 +11,8 @@ function strSeed(s) { let h = 2166136261; for (let i = 0; i < s.length; i++) h =
 
 function buildWorld(stage) {
   const c = stage.country, th = c.theme;
-  const tr = buildTrack(stage.script, c.surf, c.width, stage.trackOpt);
+  const trackOpt = stage.trackOpt ? (stage.free ? Object.assign({}, stage.trackOpt, { loop: true }) : stage.trackOpt) : (stage.free ? { loop: true } : null);
+  const tr = buildTrack(stage.script, c.surf, c.width, trackOpt);
   const tod = stage.todObj || TOD[stage.tod] || TOD.day;
   const W = {
     stage, country: c, theme: th, track: tr, free: !!stage.free, seed: strSeed(stage.seedKey || stage.id) & 0xffff, night: stage.endless ? false : !!tod.lights, tod,
@@ -34,7 +37,7 @@ function buildWorld(stage) {
     const xs = [], ys = [], ws = [];
     for (let u = lo; u <= hi; u += 10) { const p = pt(u); xs.push(p[0]); ys.push(p[1]); const e = Math.min(u - lo, hi - u); ws.push(gorge ? 58 * Math.min(1, e / 150) : m.t === 'ford' ? 20 : 23 + (e < 30 ? (30 - e) * 0.9 : 0)); }
     const rv = { x: Float32Array.from(xs), y: Float32Array.from(ys), w: Float32Array.from(ws), n: xs.length, mark: m, bridge: m.t === 'bridge' || gorge, gorge, span: gorge ? 20 : 14 }; // a gorge is a dry ravine with a thin river at the bottom: off the bridge the car falls in
-    rv.index = new PolyIndex(rv.x, rv.y, rv.n, 60, 64);
+    rv.index = new PolyIndex(rv.x, rv.y, rv.n, gorge ? 72 : 60, 64);
     m.river = rv; W.rivers.push(rv);
   }
   placeScenery(W);
@@ -120,12 +123,16 @@ function renderChunk(W, cx, cy) {
     ni[k] = tr.index.nearest(wx, wy); if (ni[k] >= 0) anyTrack = true;
   }
   let anyRiver = false;
-  for (const rv of W.rivers) { if (!rv.index.cellEmpty(x0, y0) || !rv.index.cellEmpty(x0 + S, y0) || !rv.index.cellEmpty(x0, y0 + S) || !rv.index.cellEmpty(x0 + S, y0 + S) || !rv.index.cellEmpty(x0 + S / 2, y0 + S / 2)) anyRiver = true; }
+  for (const rv of W.rivers) {
+    for (let ry = 0; ry <= 2 && !anyRiver; ry++) for (let rx = 0; rx <= 2; rx++) {
+      if (!rv.index.cellEmpty(x0 + S * rx / 2, y0 + S * ry / 2)) { anyRiver = true; break; }
+    }
+  }
   const q = { i: -1, fi: 0, d: 0, ad: 1e9 };
-  const roadP = th.road, kerbs = !!th.kerbs, frozen = !!th.frozen;
+  const roadP = th.road, roadFallback = roadP[Object.keys(roadP)[0]] || ROADS.tarmac, kerbs = !!th.kerbs, frozen = !!th.frozen;
   const forestThr = th.forest.thr, tuft = th.tuft, tc0 = th.tuftC[0], tc1 = th.tuftC[1];
-  const startI = tr.cont && !tr.first ? -1e9 : tr.startI, finishI = tr.cont ? -1e9 : tr.finishI, splits = tr.splits;
-  const jumps = tr.marks.filter(m => m.t === 'jump').map(m => m.i);
+  const startI = tr.cont && !tr.first ? -1e9 : tr.startI, finishI = (tr.cont || tr.loop) ? -1e9 : tr.finishI, splits = tr.splits;
+  const jumps = tr.jumps;
   const iceC = ROADS.ice.c;
   for (let py = 0; py < S; py++) {
     const wy = y0 + py, gyf = py / G, gy = gyf | 0, fy = gyf - gy;
@@ -141,7 +148,11 @@ function renderChunk(W, cx, cy) {
       // --- track ---
       let ad = 1e9, half = 0, ti = -1;
       if (anyTrack) {
-        const n0 = ni[(fy > 0.5 ? k2 : k) + (fx > 0.5 ? 1 : 0)];
+        const na = ni[k], nb = ni[k + 1], nc = ni[k2], nd = ni[k2 + 1];
+        let n0 = ni[(fy > 0.5 ? k2 : k) + (fx > 0.5 ? 1 : 0)];
+        if ((na >= 0 && nb >= 0 && Math.abs(na - nb) > 8) || (na >= 0 && nc >= 0 && Math.abs(na - nc) > 8) || (na >= 0 && nd >= 0 && Math.abs(na - nd) > 8) || (nb >= 0 && nc >= 0 && Math.abs(nb - nc) > 8) || (nb >= 0 && nd >= 0 && Math.abs(nb - nd) > 8) || (nc >= 0 && nd >= 0 && Math.abs(nc - nd) > 8)) {
+          n0 = tr.index.nearest(wx, wy);
+        }
         if (n0 >= 0) {
           let bi = n0, bd = 1e18;
           const a = n0 - 4 < 0 ? 0 : n0 - 4, b = n0 + 4 >= tr.n ? tr.n - 1 : n0 + 4;
@@ -158,8 +169,8 @@ function renderChunk(W, cx, cy) {
       let col = ramp[idx < 0 ? 0 : idx > 3 ? 3 : idx | 0];
       if (zone === 2 && th.field && ad > half + 26) {
         if (th.field === 'vine') {
-          const hc = hash2(wx >> 8, wy >> 8, seed + 5), an = (hc & 3) * 0.6 + 0.2;
-          const v = ((wx * Math.cos(an) + wy * Math.sin(an)) % 9 + 9) % 9;
+          const hc = hash2(wx >> 8, wy >> 8, seed + 5), ai = hc & 3;
+          const v = ((wx * VINE_COS[ai] + wy * VINE_SIN[ai]) % 9 + 9) % 9;
           if (v < 3.2) col = (hp & 3) === 0 ? 0x86a842 : (hp & 12) === 0 ? 0x4c7230 : 0x5f8a38;
         } else if (th.field === 'rice') {
           const ux = ((wx % 46) + 46) % 46, uy = ((wy % 34) + 34) % 34;
@@ -190,7 +201,7 @@ function renderChunk(W, cx, cy) {
             wet = 2;
             if (frozen) {
               const iv = vnoise(wx / 34, wy / 34, seed + 6);
-              col = iceC[(1 + iv * 2.4 + dth) | 0];
+              col = iceC[clamp((1 + iv * 2.4 + dth) | 0, 0, 3)];
               if (vnoise(wx / 20, wy / 20, seed + 8) > 0.7 - dth * 0.1) col = 0xf0f6fc;
               else if (((wx * 3 + wy * 7 + (hash2(wx >> 5, wy >> 5, seed) & 31)) % 41) === 0) col = 0xe8f4fb;
             } else {
@@ -220,7 +231,21 @@ function renderChunk(W, cx, cy) {
       }
       // --- road ---
       if (ti >= 0 && ad < half + 9) {
-        const sid = tr.surf[ti], key = SURFS[sid].key, u = q.d, s = q.fi * STEP;
+        let sid = tr.surf[ti];
+        // dithered surface transition along track when surface changes nearby
+        if (ti > 2 && ti < tr.n - 3) {
+          const prevS = tr.surf[ti - 3], nextS = tr.surf[ti + 3];
+          if (prevS !== sid || nextS !== sid) {
+            for (let k = -3; k <= 3; k++) {
+              const s2 = tr.surf[ti + k];
+              if (s2 !== sid) {
+                const dist = Math.abs(k - (q.fi - ti));
+                if (dist < 2.6 && (dist / 2.6) < 0.5 + dth * 0.95) { sid = s2; break; }
+              }
+            }
+          }
+        }
+        const key = SURFS[sid].key, u = q.d, s = q.fi * STEP, curv = tr.k[ti], acurv = Math.abs(curv);
         const loose = sid === 1 || sid === 2 || sid === 3 || sid === 4 || sid === 6;
         const e = loose ? (vnoise(wx / 9, wy / 9, seed + 11) - 0.5) * 6 : 0;
         const edge = ad + e - half;
@@ -236,22 +261,33 @@ function renderChunk(W, cx, cy) {
             col = hv < 22 ? c[0] : hv < 44 ? c[2] : hv < 49 ? c[3] : c[1];
             if (vnoise(wx / 40, wy / 40, seed + 12) > 0.66) col = shadeCol(col, 0.9);
             if (Math.abs(au - half * 0.45) < 3.2 && ((hp >> 8) & 3) === 0) col = c[0];
+            // rubber apex line on corners
+            if (acurv > 1 / 170) {
+              const apexU = sign(curv) * half * 0.52, da = Math.abs(u - apexU);
+              if (da < 5.5 && (da / 5.5) < 0.65 + dth * 0.7) col = shadeCol(col, 0.78);
+            }
             if (ad > half - 3.4 && ad < half - 1.4 && ((hp >> 10) & 15) > 0) col = ROADS.tarmac.line;
             if (au < 0.95 && (s % 26) < 13 && ((hp >> 10) & 15) > 1) col = th.field === 'rice' ? 0xe0b040 : ROADS.tarmac.line;
           } else if (key === 'cobble') {
             const c = ROADS.cobble.c, ox = (wy >> 2) & 1 ? 2 : 0;
             col = (((wx + ox) & 3) === 0 || (wy & 3) === 0) ? c[0] : c[1 + hash2((wx + ox) >> 2, wy >> 2, seed) % 3];
+            if (acurv > 1 / 160) {
+              const apexU = sign(curv) * half * 0.5, da = Math.abs(u - apexU);
+              if (da < 4.5 && (da / 4.5) < 0.55 + dth * 0.7) col = shadeCol(col, 0.84);
+            }
           } else if (key === 'ice') {
             const iv = vnoise(wx / 30, wy / 30, seed + 6);
-            col = iceC[(0.6 + iv * 3 + dth) | 0];
+            col = iceC[clamp((0.6 + iv * 3 + dth) | 0, 0, 3)];
             if (((wx * 3 + wy * 5 + (hash2(wx >> 5, wy >> 5, seed) & 31)) % 37) === 0) col = 0xeef7fc;
             if (ad > half - 3) col = 0xf4f8fc;
           } else {
-            const c = (roadP[key] || roadP[Object.keys(roadP)[0]]).c;
+            const c = (roadP[key] || roadFallback).c;
             let ri = 2 + dth * 0.9;
             const rut = Math.abs(au - half * 0.42);
             if (rut < half * 0.13) ri -= 1.0; else if (au < half * 0.15) ri += 0.8;
             if (edge > -4.5) ri -= 0.9;
+            // outer berm buildup on loose-surface corners
+            if (acurv > 1 / 160 && -sign(curv) * u > half * 0.6) ri += (edge > -4 ? 1.1 : -0.6);
             if (hv < 16) ri -= 1; else if (hv < 30) ri += 1;
             col = c[ri < 0 ? 0 : ri > 3 ? 3 : ri | 0];
             if (key === 'mud') {
@@ -271,7 +307,7 @@ function renderChunk(W, cx, cy) {
           const dfS = q.fi - startI, dfF = q.fi - finishI;
           if ((dfS > -1.6 && dfS < 0) || (dfF > -1.6 && dfF < 0)) col = ((((u + 200) / 3) | 0) + (((s + 0.5) / 3) | 0)) & 1 ? 0x18181c : 0xf2f0ea;
           for (let j = 0; j < splits.length; j++) { const d = q.fi - splits[j]; if (d > -0.7 && d < 0) col = 0xf6c62c; }
-          for (let j = 0; j < jumps.length; j++) { const d = q.fi - jumps[j]; if (d > -4 && d <= 0) col = shadeCol(col, 1.1 + (d + 4) * 0.035); else if (d > 0 && d < 3.5) col = shadeCol(col, 0.72 + d * 0.06); }
+          for (let j = 0; j < jumps.length; j++) { const d = q.fi - jumps[j].i; if (d > -4 && d <= 0) col = shadeCol(col, 1.1 + (d + 4) * 0.035); else if (d > 0 && d < 3.5) col = shadeCol(col, 0.72 + d * 0.06); }
         } else if (!wet) {
           const sedge = ad - half;
           if (key === 'tarmac' || key === 'cobble') {
@@ -280,7 +316,7 @@ function renderChunk(W, cx, cy) {
           } else if (key === 'snow') {
             col = edge < 5 ? (edge > 3.2 ? 0xb9cbe0 : 0xffffff) : col;
           } else if (key !== 'ice') {
-            const c = (roadP[key] || roadP[Object.keys(roadP)[0]]).c;
+            const c = (roadP[key] || roadFallback).c;
             if (edge / 7 < 0.5 + dth * 1.3) col = c[(hp & 3) === 0 ? 1 : 0];
           }
         }
@@ -314,7 +350,7 @@ function trimChunks(W, frame, max) {
 
 // ----- scenery placement -----
 function placeScenery(W) {
-  const tr = W.track, th = W.theme, rnd = mulberry32(W.seed * 7 + 13), P = { x: 0, y: 0, a: 0 }, Q = { i: -1, fi: 0, d: 0, ad: 1e9 };
+  const tr = W.track, th = W.theme, rnd = mulberry32(W.seed * 7 + 13), P = { x: 0, y: 0, a: 0 }, Q = { i: -1, fi: 0, d: 0, ad: 1e9 }, QA = { i: -1, fi: 0, d: 0, ad: 1e9 };
   const occ = new Map();
   const mIdx = (name) => {
     let i = W.modelIdx[name];
@@ -338,9 +374,17 @@ function placeScenery(W) {
     else if (col > 0) { fl |= OB_CIRCLE; r = col; }
     const fr = Math.max(r * 0.9, o && o.space || 2.5);
     if (x !== x || y !== y) return -1;
+    if (!(o && o.allowRoad)) {
+      trackQuery(tr, x, y, QA);
+      if (QA.i >= 0) {
+        const rad = (fl & OB_BOX) ? Math.abs(hx * Math.sin(rot - tr.a[QA.i])) + Math.abs(hy * Math.cos(rot - tr.a[QA.i])) : r;
+        if (QA.ad < tr.w[QA.i] + rad + 1.5) return -1;
+      }
+    }
     if (hasGorge && !(o && o.force) && riverAt(W, x, y) > -5 && W._rv.gorge) return -1;
     if (!(o && o.force) && !free(x, y, fr)) return -1;
     if (m && m.knock) fl |= OB_KNOCK;
+    if (m && m.soft) fl |= OB_SOFT;
     if (o && o.anim) fl |= OB_ANIM;
     const k = Math.floor(x / 32) * 100003 + Math.floor(y / 32);
     let l = occ.get(k); if (!l) { l = []; occ.set(k, l); }
@@ -359,8 +403,9 @@ function placeScenery(W) {
   const person = (x, y, rot) => { const k = (rnd() * 8) | 0; mIdx('p' + k + 'a'); mIdx('p' + k + 'b'); return add('p' + k + 'a', x, y, rot, { anim: 1, space: 2.2 }); };
   const faceRoad = (side, a) => side > 0 ? a - Math.PI : a;
   const arch = (name, i) => {
-    at(i, 0); add(name, P.x, P.y, P.a, { force: 1, col: 0 });
-    for (const sd of [-1, 1]) { at(i, sd * 34.5); add(null, P.x, P.y, 0, { force: 1, col: 3.2 }); }
+    at(i, 0); add(name, P.x, P.y, P.a, { force: 1, col: 0, allowRoad: 1 });
+    const pOff = Math.max(37.5, hw(i) + 4.8);
+    for (const sd of [-1, 1]) { at(i, sd * pOff); add(null, P.x, P.y, 0, { force: 1, col: 3.2 }); }
   };
   const crowd = (i0, i1, side, deep) => {
     for (let i = i0; i < i1; i += 4) {
@@ -379,26 +424,43 @@ function placeScenery(W) {
   if (stA) arch('arch_start', tr.startI); if (!W.free && !cont) arch('arch_finish', tr.finishI);
   if (W.free && typeof freePlace === 'function') freePlace(W, add, at, P, hw, person);
   if (stA) { crowd(tr.startI - 34, tr.startI + 22, -1, 3); crowd(tr.startI - 34, tr.startI + 22, 1, 3); }
-  if (!cont) { crowd(tr.finishI - 30, tr.finishI + 50, -1, 3); crowd(tr.finishI - 30, tr.finishI + 50, 1, 3); }
+  if (!cont && !W.free) { crowd(tr.finishI - 30, tr.finishI + 50, -1, 3); crowd(tr.finishI - 30, tr.finishI + 50, 1, 3); }
   if (!cont) { // service park behind the start, time control after the finish
     const i = tr.startI - 30, h = hw(i);
     at(i, -(h + 52)); add('service', P.x, P.y, P.a, {}); at(i + 9, -(h + 50)); add('van', P.x, P.y, P.a + 0.2, {});
     at(i, h + 50); add('gazebo0', P.x, P.y, P.a, {}); at(i + 8, h + 54); add('van', P.x, P.y, P.a + Math.PI - 0.15, {});
-    at(tr.finishI + 62, -(hw(tr.finishI) + 14)); add('gazebo2', P.x, P.y, P.a, {});
-    at(tr.finishI + 62, hw(tr.finishI) + 12); add('marshal_a', P.x, P.y, P.a, { anim: 1 }); mIdx('marshal_b');
-    for (const sd of [-1, 1]) for (let k = 0; k < 3; k++) { at(tr.startI - 4 - k * 9, sd * (hw(tr.startI) + 3)); add('cone', P.x, P.y, 0, {}); }
+    if (!W.free) {
+      at(tr.finishI + 62, -(hw(tr.finishI) + 14)); add('gazebo2', P.x, P.y, P.a, {});
+      mIdx('marshal_a'); mIdx('marshal_b');
+      at(tr.finishI + 62, hw(tr.finishI) + 12); add('marshal_a', P.x, P.y, P.a, { anim: 1 });
+    }
+    for (const sd of [-1, 1]) for (let k = 0; k < 3; k++) { at(tr.startI - 4 - k * 9, sd * (hw(tr.startI) + 3.6)); add('cone', P.x, P.y, 0, {}); }
   }
   for (const si of tr.splits) {
-    for (const sd of [-1, 1]) { at(si, sd * (hw(si) + 5)); add('cp_flag', P.x, P.y, P.a + (sd > 0 ? Math.PI / 2 : -Math.PI / 2), { force: 1 }); }
-    at(si - 3, hw(si) + 11); add('marshal_a', P.x, P.y, faceRoad(1, P.a), { anim: 1 }); mIdx('marshal_b');
+    for (const sd of [-1, 1]) {
+      for (const ex of [5, 9, 13]) {
+        at(si, sd * (hw(si) + ex));
+        if (add('cp_flag', P.x, P.y, P.a + (sd > 0 ? Math.PI / 2 : -Math.PI / 2), { force: 1 }) >= 0) break;
+      }
+    }
+    mIdx('marshal_a'); mIdx('marshal_b');
+    for (const ex of [11, 15, 19]) {
+      at(si - 3, hw(si) + ex);
+      if (add('marshal_a', P.x, P.y, faceRoad(1, P.a), { anim: 1 }) >= 0) break;
+    }
   }
   for (const z of tr.zones) if (z.t === 'crowd') { crowd(z.i0, z.i1, -1, 2); crowd(z.i0, z.i1, 1, 2); }
   // marks
   for (const m of tr.marks) {
-    if (m.t === 'jump') for (const sd of [-1, 1]) { at(m.i - 16, sd * (hw(m.i) + 6)); add('caution', P.x, P.y, P.a + Math.PI / 2 + (sd > 0 ? 0 : 0), {}); }
+    if (m.t === 'jump') for (const sd of [-1, 1]) { at(m.i - 16, sd * (hw(m.i) + 6)); add('caution', P.x, P.y, P.a + Math.PI / 2, {}); }
     if (m.t === 'bridge' || m.t === 'gorge') {
       const ex = m.t === 'gorge' ? 8 : 0;
-      for (let i = m.i - 12 - ex; i <= m.i + 8 + ex; i += 4) for (const sd of [-1, 1]) { at(i + 2, sd * (hw(i) + 1.5)); add(th.rail, P.x, P.y, P.a + (sd > 0 ? Math.PI : 0), { force: 1 }); }
+      for (let i = m.i - 12 - ex; i <= m.i + 12 + ex; i += 4) for (const sd of [-1, 1]) {
+        at(i, sd * (hw(i) + 2.2));
+        trackQuery(tr, P.x, P.y, QA);
+        if (QA.i >= 0 && Math.abs(QA.fi - i) > 20 && QA.ad < tr.w[QA.i] + 4) continue;
+        add(th.rail, P.x, P.y, P.a + (sd > 0 ? Math.PI : 0), { force: 1, allowRoad: 1 });
+      }
     }
     if (m.t === 'ford') for (const sd of [-1, 1]) { at(m.i - 18, sd * (hw(m.i) + 6)); add('board', P.x, P.y, P.a + Math.PI / 2, {}); }
     if (m.t === 'land') { at(m.i, m.side * (hw(m.i) + m.off)); add(m.model, P.x, P.y, faceRoad(m.side, P.a), { force: 1 }); }
@@ -412,13 +474,13 @@ function placeScenery(W) {
       for (let k = 0; k < cnt; k++) { const fi = mid + (k - (cnt - 1) / 2) * 4.2; at(fi, out * (hw(fi) + 9)); add(n.sev === 1 ? 'chev_red' : 'chev', P.x, P.y, P.a + (n.dir > 0 ? 0 : Math.PI), {}); }
     }
     if (n.sev <= 2) {
-      for (let k = -1; k <= 1; k++) { at(mid + k * 2.4, n.dir * (hw(mid) + 3.5)); add(tarmac ? 'tyres_red' : (k ? 'tyres' : 'bale'), P.x, P.y, P.a, {}); }
+      for (let k = -1; k <= 1; k++) { const nm = tarmac ? 'tyres_red' : (k ? 'tyres' : 'bale'); at(mid + k * 2.4, n.dir * (hw(mid) + (nm === 'bale' ? 6.2 : 5.2))); add(nm, P.x, P.y, P.a, {}); }
       if (rnd() < 0.6) { // fans love a hairpin
         const i0 = Math.round(mid - 5);
         for (let i = i0; i < i0 + 10; i += 3) { at(i, out * (hw(i) + 22)); add('tape', P.x, P.y, P.a, {}); for (let k = 0; k < 4; k++) if (rnd() < 0.7) { at(i + rnd() * 3, out * (hw(i) + 27 + rnd() * 7)); person(P.x, P.y, faceRoad(out, P.a)); } }
       }
     }
-    if (n.sev <= 4 && tarmac && rnd() < 0.5) { at(n.i - 6, out * (hw(n.i) + 3)); add('cone', P.x, P.y, 0, {}); at(n.i - 3, out * (hw(n.i) + 3)); add('cone', P.x, P.y, 0, {}); }
+    if (n.sev <= 4 && tarmac && rnd() < 0.5) { at(n.i - 6, out * (hw(n.i) + 3.6)); add('cone', P.x, P.y, 0, {}); at(n.i - 3, out * (hw(n.i) + 3.6)); add('cone', P.x, P.y, 0, {}); }
   }
   // villages
   for (const z of tr.zones) if (z.t === 'village') {
@@ -426,7 +488,9 @@ function placeScenery(W) {
       let s = z.i0 * STEP + rnd() * 20;
       while (s < z.i1 * STEP) {
         const name = pick(th.village.houses), m = getModel(name, W.night);
-        const len = m.def.col ? m.def.col[0] * 2 : m.sw, dep = m.def.col ? m.def.col[1] * 2 : m.sh;
+        const col = m.def.col;
+        const len = Array.isArray(col) ? col[0] * 2 : (col ? col * 2 : m.sw);
+        const dep = Array.isArray(col) ? col[1] * 2 : (col ? col * 2 : m.sh);
         const fi = (s + len / 2) / STEP, h = hw(fi);
         if (curvAt(fi) < 1 / 90 && curvAt(fi - 4) < 1 / 90 && curvAt(fi + 4) < 1 / 90) {
           at(fi, side * (h + 13 + dep / 2 + rnd() * 5));
@@ -502,9 +566,27 @@ function placeScenery(W) {
       const lv = lakeAt(W, x, y, Q.i >= 0 ? Q.ad : 1e9);
       if (lv > -0.012) {
         const e2 = Q.i >= 0 ? Q.ad - tr.w[Q.i] : 999;
-        // pink birds wade at the shore; ice fishers and their huts sit out on a frozen lake
-        if (th.shoreBirds && lv < 0.005 && e2 > 26 && rnd() < 0.16) { const nb = 3 + ((rnd() * 6) | 0), ha = rnd() * TAU; for (let k = 0; k < nb; k++) { const bx = x + (rnd() - 0.5) * 30, by = y + (rnd() - 0.5) * 30, l2 = lakeAt(W, bx, by, 1e9); if (l2 > -0.02 && l2 < 0.006) add(th.shoreBirds, bx, by, ha + (rnd() - 0.5) * 2, { space: 3 }); } }
+        // pink birds wade at the shore; ice fishers and their huts sit out on a frozen lake; docks and boats on open lakes
+        if (th.shoreBirds && lv < 0.005 && e2 > 26 && rnd() < 0.16) {
+          const nb = 3 + ((rnd() * 6) | 0), ha = rnd() * TAU;
+          for (let k = 0; k < nb; k++) {
+            const bx = x + (rnd() - 0.5) * 30, by = y + (rnd() - 0.5) * 30;
+            trackQuery(tr, bx, by, Q);
+            if (Q.i >= 0 && Q.ad - tr.w[Q.i] <= 16) continue;
+            const l2 = lakeAt(W, bx, by, Q.i >= 0 ? Q.ad : 1e9);
+            if (l2 > -0.02 && l2 < 0.006) add(th.shoreBirds, bx, by, ha + (rnd() - 0.5) * 2, { space: 3 });
+          }
+        }
         if (th.frozen && lv > 0.004 && e2 > 16 && e2 < 150 && rnd() < 0.045) { const nm = pick([['icehut', 3], ['snowman', 1], ['parked0', 0.7], ['woodpile', 0.8]]); if (add(nm, x, y, rnd() * TAU, { space: 8 }) >= 0 && nm === 'icehut') for (let k = 0; k < 2; k++) person(x + (rnd() - 0.5) * 22, y + (rnd() - 0.5) * 22, rnd() * TAU); }
+        else if (!th.frozen && th.lakeProps && e2 > 22 && e2 < 180 && rnd() < 0.09) {
+          const nm = pick(th.lakeProps);
+          if (nm === 'dock' && lv > -0.008 && lv < 0.012) {
+            const gx = lakeAt(W, x + 6, y, 1e9) - lakeAt(W, x - 6, y, 1e9), gy = lakeAt(W, x, y + 6, 1e9) - lakeAt(W, x, y - 6, 1e9);
+            add('dock', x, y, Math.atan2(gy, gx), { space: 14 });
+          } else if (nm !== 'dock' && lv > 0.006) {
+            add(nm, x, y, rnd() * TAU, { space: 10 });
+          }
+        }
         continue;
       }
       const side = o2 > 0 ? 1 : -1;
@@ -513,8 +595,8 @@ function placeScenery(W) {
         const name = pick(SD.m);
         if (ALIGNED[name]) {
           if (curvAt(fi) > 1 / 110 && name !== 'rail') continue;
-          at(fi, side * (h + 4.5)); add(name, P.x, P.y, ta + (side > 0 ? Math.PI : 0), {});
-        } else if (name === 'snowpole') { at(fi, side * (h + 2)); add(name, P.x, P.y, 0, {}); }
+          at(fi, side * (h + 4.8)); add(name, P.x, P.y, ta + (side > 0 ? Math.PI : 0), {});
+        } else if (name === 'snowpole') { at(fi, side * (h + 2.6)); add(name, P.x, P.y, 0, {}); }
         else add(name, x, y, rnd() * TAU, { space: 3 });
         continue;
       }
@@ -527,8 +609,29 @@ function placeScenery(W) {
         const r = rnd();
         if (r < O.dens * fall) add(pick(O.m), x, y, rnd() * TAU, { space: 4 });
         else if (th.herd && edge > 60 && r > 0.9965) {
-          const name = pick(th.herd), n = 3 + ((rnd() * 5) | 0), ha = rnd() * TAU;
-          for (let k = 0; k < n; k++) add(name, x + (rnd() - 0.5) * 60, y + (rnd() - 0.5) * 60, ha + (rnd() - 0.5) * 1.5, { space: 7 });
+          group(x, y, pick(th.herd), 3 + ((rnd() * 5) | 0), 60, rnd() * TAU);
+        }
+      }
+    }
+  }
+  // open-country scatter for free roam so the entire explorable map has bushes, trees and life
+  if (W.free && tr.bbox) {
+    const pad = 900, x0 = tr.bbox[0] - pad, y0 = tr.bbox[1] - pad, x1 = tr.bbox[2] + pad, y1 = tr.bbox[3] + pad;
+    W.freeBounds = [x0 - 150, y0 - 150, x1 + 150, y1 + 150];
+    for (let gy = y0; gy <= y1; gy += 72) {
+      for (let gx = x0; gx <= x1; gx += 72) {
+        const x = gx + (rnd() - 0.5) * 60, y = gy + (rnd() - 0.5) * 60;
+        trackQuery(tr, x, y, Q);
+        if (Q.i >= 0 && Q.ad - tr.w[Q.i] < 460) continue; // already populated by roadside pass
+        if (W.rivers.length && riverAt(W, x, y) > -8) continue;
+        if (lakeAt(W, x, y, 1e9) > -0.012) continue;
+        const fv = fbm(x / 260, y / 260, W.seed + 4, 2);
+        if (fv > F.thr + 0.03) {
+          if (rnd() < F.dens * 0.55) add(pick(F.m), x, y, rnd() * TAU, { space: 7 });
+        } else {
+          const r = rnd();
+          if (r < 0.28) add(pick(O.m), x, y, rnd() * TAU, { space: 5 });
+          else if (th.herd && r > 0.992) group(x, y, pick(th.herd), 3 + ((rnd() * 4) | 0), 65, rnd() * TAU);
         }
       }
     }
@@ -541,6 +644,7 @@ function placeScenery(W) {
   W.ofl = Uint8Array.from(W.ofl); W.or = Float32Array.from(W.or); W.ohx = Float32Array.from(W.ohx); W.ohy = Float32Array.from(W.ohy);
   W.oph = new Uint8Array(n); for (let i = 0; i < n; i++) W.oph[i] = (rnd() * 255) | 0;
   const GC = 96; W.GC = GC;
+  if (n === 0) { W.gx0 = W.gy0 = 0; W.ggw = W.ggh = 0; W.gstart = new Int32Array(1); W.gitems = new Int32Array(0); return; }
   let x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9;
   for (let i = 0; i < n; i++) { x0 = Math.min(x0, W.ox[i]); x1 = Math.max(x1, W.ox[i]); y0 = Math.min(y0, W.oy[i]); y1 = Math.max(y1, W.oy[i]); }
   W.gx0 = x0 - 1; W.gy0 = y0 - 1; W.ggw = Math.ceil((x1 - x0 + 2) / GC) + 1; W.ggh = Math.ceil((y1 - y0 + 2) / GC) + 1;

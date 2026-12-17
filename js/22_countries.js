@@ -147,7 +147,6 @@ const COUNTRIES = [
   },
 ];
 const STAGES = [], STAGE_BY_ID = {};
-COUNTRIES.forEach((c, ci) => c.stages.forEach((s, si) => { s.country = c; s.ci = ci; s.si = si; s.no = STAGES.length; s.script = STAGE_SCRIPTS[s.id]; STAGES.push(s); STAGE_BY_ID[s.id] = s; }));
 
 // the free-roam map: not part of the championship
 const BR_FREE = {
@@ -160,7 +159,7 @@ const BR_FREE = {
     forest: { thr: 0.52, dens: 0.36, m: [['mangueira', 3], ['coqueiro0', 2], ['coqueiro1', 2], ['bananeira', 3], ['ipe_amarelo', 1.2], ['ipe_roxo', 1], ['bush_br', 3]] },
     open: { dens: 0.06, m: [['coqueiro0', 2], ['coqueiro1', 2], ['ipe_amarelo', 1.5], ['ipe_roxo', 1], ['mangueira', 1.5], ['bananeira', 2], ['bush_br', 3], ['cupinzeiro', 1.5], ['capim', 3]] },
     side: { dens: 0.18, m: [['bush_br', 4], ['bananeira', 1.5], ['capim', 5], ['coqueiro0', 0.6]] },
-    village: { houses: [['casa_br0', 3], ['casa_br1', 3], ['casa_br2', 3], ['casa_br3', 3], ['boteco', 1.5], ['igreja_br', 0.3]], props: [['orelhao', 1.5], ['stall', 1.5], ['umbrella', 1], ['bench', 1], ['parked0', 1.5], ['parked1', 1], ['parked2', 1], ['parked3', 0.8], ['lamp', 1]], fence: 'wall' },
+    village: { houses: [['casa_br0', 3], ['casa_br1', 3], ['casa_br2', 3], ['casa_br3', 3], ['boteco', 1.5], ['igreja_br', 0.3]], props: [['orelhao', 1.5], ['stall', 1.5], ['umbrella', 1], ['bench', 1], ['parked0', 1.5], ['parked1', 1], ['parked2', 1], ['parked3', 0.8], ['lamp', 3]], fence: 'wall' },
     herd: [['vaca', 4], ['cavalo', 1]], herdEvery: 120, campEvery: 420, camp: [['parked0', 1], ['parked1', 1], ['parked2', 1], ['parked4', 1], ['umbrella', 1]], rail: 'rail_wood',
   },
   stages: [{ id: 'br0', name: 'Vale do Sol', tod: 'day', weather: 'clear', free: 1, blurb: 'Free roam. No clock and no rivals: drive anywhere, on or off the road.' },
@@ -179,20 +178,17 @@ BR_SERRA.theme = Object.assign({}, BR_FREE.theme, {
 });
 BR_SERRA.stages = [{ id: 'br1', name: 'Serra da Neblina', tod: 'day', weather: 'fog', free: 1, blurb: 'Mountain roads in the mist. Cross the river on the ferry.' }];
 BR_SERRA.stages.forEach((s, si) => { s.country = BR_SERRA; s.ci = -1; s.si = si; s.no = 99; s.script = STAGE_SCRIPTS[s.id]; STAGE_BY_ID[s.id] = s; });
-// lamps light the village at night
-BR_FREE.theme.village = Object.assign({}, BR_FREE.theme.village, { props: BR_FREE.theme.village.props.concat([['lamp', 3]]) });
 // The championship opens in Brazil: red dirt on a farm, gravel in the misty hills, cobbles through a country town.
 // The roads are proven layouts from other rallies, mirrored, so they never cross themselves.
 { const mir = (sc) => sc.replace(/(^| )([lr])(\d)/g, (m, a, d, n) => a + (d === 'l' ? 'r' : 'l') + n).replace(/(m[a-z_0-9]+),([lr]),/g, (m, a, d) => a + ',' + (d === 'l' ? 'r' : 'l') + ',');
   STAGE_SCRIPTS.bra1 = 'tdirt ' + mir(STAGE_SCRIPTS.fi1);
-  STAGE_SCRIPTS.bra2 = 'tgravel w48 ' + mir(STAGE_SCRIPTS.wa1).replace(/tmud/g, 'tdirt').replace(/ttarmac/g, 'tgravel');
+  STAGE_SCRIPTS.bra2 = 'tgravel w48 ' + mir(STAGE_SCRIPTS.wa1);
   STAGE_SCRIPTS.bra3 = 'tdirt ' + mir(STAGE_SCRIPTS.it1).replace(/ttarmac w46/g, 'tdirt w50').replace(/ttarmac/g, 'tdirt'); }
 const BR_RALLY = { id: 'br', name: 'Brazil', rally: 'Rali Brasil', surf: 'dirt', width: 50, blurb: 'Home ground: red dirt, misty hills and a country town.', theme: Object.assign({}, BR_FREE.theme),
   stages: [{ id: 'bra1', name: 'Fazenda Boa Vista', tod: 'day', weather: 'clear', blurb: 'Red dirt between the cattle fields. Five crests to fly.' },
     { id: 'bra2', name: 'Serra da Garoa', tod: 'day', weather: 'fog', blurb: 'Gravel through the hills in the drizzle. Trust the notes.' },
     { id: 'bra3', name: 'Vila Esperança', tod: 'sunset', weather: 'clear', blurb: 'Through the town square on the cobbles at sunset.' }] };
 COUNTRIES.unshift(BR_RALLY);
-STAGES.length = 0;
 COUNTRIES.forEach((c, ci) => c.stages.forEach((s, si) => { s.country = c; s.ci = ci; s.si = si; s.no = STAGES.length; s.script = STAGE_SCRIPTS[s.id]; STAGES.push(s); STAGE_BY_ID[s.id] = s; }));
 // rivals: pace factor against par, lower is quicker
 const RIVALS = [

@@ -16,10 +16,19 @@ function getModel(name, night) {
     const v = d.build(!!night);
     m = v.toModel({ grain: d.grain || 0 });
     m.name = name; m.def = d; m.outline = d.outline; m.shadow = d.shadow;
-    m.h = m.n; m.col = d.col || 0; m.knock = !!d.knock; m.Nang = d.N || 48;
+    m.h = m.n; m.col = d.col || 0; m.knock = !!d.knock; m.soft = !!d.soft; m.Nang = d.N || 48;
     _models[key] = m;
   }
   return m;
+}
+function clearModelCache(keepSet) {
+  const has = keepSet ? (keepSet.has ? (s) => keepSet.has(s) : (s) => keepSet.includes(s)) : null;
+  for (const k of Object.keys(_models)) {
+    const m = _models[k];
+    if (has && (has(k) || (m && has(m.name)))) continue;
+    disposeModel(m);
+    delete _models[k];
+  }
 }
 // colour helpers for builders
 function speck(cols, seed) { // weighted random pick per voxel: [[colour, weight], ...]
@@ -140,7 +149,7 @@ function vHouse(o, night) {
     const onX = fy === 0 || fy === d - 1, onY = fx === 0 || fx === w - 1;
     if (z === 0) return shadeCol(o.wall, 0.72);
     if (o.band && z === H - 1) return o.trim;
-    const floors = o.floors || (H > 9 ? 2 : 1);
+    const floors = o.floors != null ? o.floors : (H > 9 ? 2 : 1);
     for (let f = 0; f < floors; f++) {
       const zb = 2 + f * 5;
       if (z >= zb && z <= zb + 2) {
@@ -159,6 +168,7 @@ function vHouse(o, night) {
     return o.wall;
   };
   v.box(1, 1, 0, w + 1, d + 1, H, wallFn);
+  if (night) for (let i = 0; i < v.c.length; i++) if (v.f[i] && v.c[i] === litC) v.f[i] = 2;
   // door on the front (+y)
   const dx = 1 + (o.doorX != null ? o.doorX : Math.floor(w / 2));
   v.box(dx - 1, d, 0, dx + 2, d + 1, 5, o.door || 0x5a3a26);
@@ -179,7 +189,6 @@ function vHouse(o, night) {
       const a = k, xb = w + 1 - k, yb = d + 1 - k; if (a > xb || a > yb) break;
       const z = H + Math.floor(k * (o.pitch || 1)); topZ = z;
       v.box(a, a, z, xb + 1, yb + 1, z + 1, roofC);
-      if (o.pitch && o.pitch < 1 && k % 2 === 1) continue;
     }
   } else { // flat with parapet
     v.box(1, 1, H, w + 1, d + 1, H + 1, o.roofC);
@@ -213,14 +222,16 @@ function vPerson(i, up, o) {
   return v;
 }
 function vQuad(o) { // four-legged animal along x
-  const L = o.L, W = o.W, v = new Vox(L + 4, W + 2, o.h + o.neck + 6);
-  const b = o.body, x0 = 1, y0 = 1;
+  const L = o.L, W = o.W, x0 = 1, y0 = 1;
+  const nx = x0 + L - 1, hx = nx + Math.floor(o.neck * (o.lean || 0.3)), hz = o.h + o.neck - 2;
+  const sx = Math.max(L + 4, hx + (o.headL || 2) + (o.extraX || 3));
+  const sz = Math.max(o.h + o.neck + 6, hz + (o.headH || 2) + 5);
+  const v = new Vox(sx, W + 2, sz);
+  const b = o.body;
   for (const lx of [x0 + 1, x0 + L - 2]) for (const ly of [y0, y0 + W - 1]) v.box(lx, ly, 0, lx + 2, ly + 1, o.leg, o.legC != null ? o.legC : b);
   v.box(x0, y0, o.leg, x0 + L, y0 + W, o.h, b);
   // neck and head toward +x
-  const nx = x0 + L - 1;
   for (let k = 0; k < o.neck; k++) v.box(nx + Math.floor(k * (o.lean || 0.3)), y0 + (W > 2 ? 1 : 0), o.h + k - 1, nx + 1 + Math.floor(k * (o.lean || 0.3)), y0 + W - (W > 2 ? 1 : 0), o.h + k, o.neckC != null ? o.neckC : b);
-  const hx = nx + Math.floor(o.neck * (o.lean || 0.3)), hz = o.h + o.neck - 2;
   v.box(hx, y0 + (W > 2 ? 1 : 0), hz, hx + (o.headL || 2), y0 + W - (W > 2 ? 1 : 0), hz + (o.headH || 2), o.head != null ? o.head : b);
   if (o.pattern) v.paint((x, y, z, c) => c === b ? o.pattern(x, y, z) : null);
   if (o.extra) o.extra(v, x0, y0, hx, hz);
@@ -237,7 +248,7 @@ def('barrel_blue', { N: 1, col: 3, knock: true }, () => { const v = new Vox(7, 7
 def('tape', { N: 48, outline: false, shadow: false }, () => { const v = new Vox(16, 1, 7); v.box(0, 0, 0, 1, 1, 7, 0xf0ede4); v.box(15, 0, 0, 16, 1, 7, 0xf0ede4); for (let x = 1; x < 15; x++) v.set(x, 0, 5, (x >> 1) % 2 ? 0xd9372e : 0xf5f1e6, 2); return v; });
 def('chev', { N: 48, col: 2, knock: true }, () => { const v = new Vox(13, 2, 11); v.box(1, 0, 0, 2, 2, 5, 0x6a6a72); v.box(11, 0, 0, 12, 2, 5, 0x6a6a72); v.box(0, 0, 4, 13, 2, 11, (x, y, z) => ((x + Math.abs(z - 7) + 40) % 5 < 2) ? 0x1b1b20 : 0xf6c62c, 3); return v; });
 def('chev_red', { N: 48, col: 2, knock: true }, () => { const v = new Vox(13, 2, 11); v.box(1, 0, 0, 2, 2, 5, 0x6a6a72); v.box(11, 0, 0, 12, 2, 5, 0x6a6a72); v.box(0, 0, 4, 13, 2, 11, (x, y, z) => ((x + Math.abs(z - 7) + 40) % 5 < 2) ? 0xd9372e : 0xf5f1e6, 3); return v; });
-def('caution', { N: 32, col: 1.5, knock: true }, () => { const v = new Vox(9, 2, 14); v.box(4, 0, 0, 5, 2, 7, 0x6a6a72); for (let z = 6; z < 13; z++) { const hw = Math.round((12 - z) * 0.62); for (let x = 4 - hw; x <= 4 + hw; x++) v.set(x, 0, z, (x === 4 && z > 7 && z < 11) || (x === 4 && z === 7) ? 0x1b1b20 : (x === 4 - hw || x === 4 + hw || z === 6 ? 0xd9372e : 0xf6c62c), 3); for (let x = 4 - hw; x <= 4 + hw; x++) v.set(x, 1, z, 0xb9b9c2); } return v; });
+def('caution', { N: 32, col: 1.5, knock: true }, () => { const v = new Vox(9, 2, 14); v.box(4, 0, 0, 5, 2, 6, 0x6a6a72); for (let z = 5; z < 13; z++) { const hw = Math.round((12 - z) * 0.58); for (let x = 4 - hw; x <= 4 + hw; x++) v.set(x, 0, z, (x === 4 && ((z >= 8 && z <= 10) || z === 6)) ? 0x1b1b20 : (x === 4 - hw || x === 4 + hw || z === 5 ? 0xd9372e : 0xf6c62c), 3); for (let x = 4 - hw; x <= 4 + hw; x++) v.set(x, 1, z, 0xb9b9c2); } return v; });
 def('board', { N: 32, col: 1.5, knock: true }, () => { const v = new Vox(9, 2, 13); v.box(1, 0, 0, 2, 2, 6, 0x6a6a72); v.box(7, 0, 0, 8, 2, 6, 0x6a6a72); v.box(0, 0, 5, 9, 2, 13, (x, y, z) => (z === 5 || z === 12 || x === 0 || x === 8) ? 0x1b1b20 : ((x === 2 || x === 4 || x === 6) && z > 6 && z < 11 ? 0x1b1b20 : 0xf6c62c), 3); return v; });
 def('cp_flag', { N: 32, col: 1.5 }, () => { const v = new Vox(3, 9, 22); v.box(1, 0, 0, 2, 1, 22, 0xd8d8de); v.box(1, 1, 14, 2, 9, 21, (x, y, z) => ((y >> 1) + (z >> 1)) % 2 ? 0xf6c62c : 0x1b1b20, 3); return v; });
 function vArch(span, colA, colB, check) {
@@ -247,9 +258,9 @@ function vArch(span, colA, colB, check) {
   v.box(1, 0, 26, 5, span + 10, 27, colB);
   return v;
 }
-def('arch_start', { N: 96 }, () => vArch(58, 0x2fae5c, 0xf5f1e6, false));
-def('arch_finish', { N: 96 }, () => vArch(58, 0xd9372e, 0xf5f1e6, true));
-def('arch_split', { N: 96 }, () => vArch(58, 0xf6c62c, 0x1b1b20, false));
+def('arch_start', { N: 48 }, () => vArch(70, 0x2fae5c, 0xf5f1e6, false));
+def('arch_finish', { N: 48 }, () => vArch(70, 0xd9372e, 0xf5f1e6, true));
+def('arch_split', { N: 48 }, () => vArch(70, 0xf6c62c, 0x1b1b20, false));
 for (let i = 0; i < 8; i++) {
   def('p' + i + 'a', { N: 16, col: 1.5 }, () => vPerson(i, false));
   def('p' + i + 'b', { N: 16, col: 1.5 }, () => vPerson(i, true));
@@ -341,8 +352,8 @@ for (let i = 0; i < 2; i++) def('spruce' + i, { N: 16, col: 2.2, grain: 0.06 }, 
 for (let i = 0; i < 2; i++) def('birch' + i, { N: 24, col: 1.8, grain: 0.05 }, () => vBroad({ r: 6 + i, h: 24 + i * 3, cr: 6, tr: 1.2, trunk: 0xe9e6dc, birch: 1, c: [0x5f9a3a, 0x7fb548, 0xa5cf5a], seed: 31 + i, blobs: 3 }));
 const GRANITE = [0x77777c, 0x8e8e92, 0xa9a9ad];
 for (let i = 0; i < 3; i++) def('boulder' + i, { N: 32, col: 3.5 + i * 1.5, grain: 0.05 }, () => vRock({ r: 4 + i * 2, h: 3 + i * 1.5, c: GRANITE, seed: 40 + i, moss: 0.25 }));
-def('bush_fi', { N: 16, grain: 0.06 }, () => vBush({ r: 4, h: 5, c: [0x2f6a38, 0x3f8443, 0x5a9e4a], seed: 3 }));
-def('berry', { N: 16, grain: 0.06 }, () => vBush({ r: 3, h: 3, c: [0x35603a, 0x457a40, 0x4f8a45], seed: 4, flower: 0x6a5acd }));
+def('bush_fi', { N: 16, col: 3.2, knock: true, soft: true, grain: 0.06 }, () => vBush({ r: 4, h: 5, c: [0x2f6a38, 0x3f8443, 0x5a9e4a], seed: 3 }));
+def('berry', { N: 16, col: 2.6, knock: true, soft: true, grain: 0.06 }, () => vBush({ r: 3, h: 3, c: [0x35603a, 0x457a40, 0x4f8a45], seed: 4, flower: 0x6a5acd }));
 def('cabin_red', { N: 96, col: [13, 9], night: true }, (n) => vHouse({ w: 24, d: 16, wallH: 8, roof: 'gable', wall: 0xa8342c, trim: 0xf2efe6, band: 1, roofC: 0x3a3a42, door: 0xf2efe6, chimney: 1, seed: 1 }, n));
 def('cabin_yellow', { N: 96, col: [11, 8], night: true }, (n) => vHouse({ w: 20, d: 14, wallH: 8, roof: 'gable', wall: 0xe0b548, trim: 0xf2efe6, band: 1, roofC: 0x5a3a34, door: 0x6b4a30, chimney: 1, seed: 2 }, n));
 def('sauna', { N: 96, col: [7, 6], night: true }, (n) => vHouse({ w: 12, d: 10, wallH: 6, roof: 'gable', wall: 0x6b4a30, roofC: 0x2f2f36, door: 0x3a2a1e, chimney: 1, chimC: 0x55555c, seed: 3, floors: 1 }, n));
@@ -386,9 +397,9 @@ const REDROCK = [0x9a4f32, 0xb5633c, 0xcf7c4a];
 for (let i = 0; i < 3; i++) def('redrock' + i, { N: 32, col: 3.5 + i * 2, grain: 0.05 }, () => vRock({ r: 4 + i * 2.5, h: 3 + i * 2.5, c: REDROCK, seed: 80 + i }));
 def('kopje', { N: 48, col: 12, grain: 0.05 }, () => { const v = new Vox(34, 34, 20), col = speck([[0x9a6a4a, 4], [0xb58058, 4], [0xcf9a6a, 2]], 4), rnd = mulberry32(5); for (let i = 0; i < 9; i++) { const a = rnd() * TAU, d = rnd() * 8, r = 5 + rnd() * 5; v.ell(17 + Math.cos(a) * d, 17 + Math.sin(a) * d, i < 4 ? 0 : 6 + rnd() * 4, r, r * 0.9, 5 + rnd() * 6, col); } return v; });
 def('termite', { N: 1, col: 3 }, () => { const v = new Vox(10, 10, 13); v.cyl(5, 5, 0, 12, t => 4 - t * 3.2, speck([[0xa85a38, 4], [0xbd6c44, 3]], 2)); v.cyl(3, 6, 0, 7, t => 2.2 - t * 1.6, 0xa85a38); return v; });
-def('drybush', { N: 16, grain: 0.08 }, () => vBush({ r: 4, h: 4, c: [0x8a7a3c, 0xa8964a, 0xc4b060], seed: 6 }));
+def('drybush', { N: 16, col: 3.2, knock: true, soft: true, grain: 0.08 }, () => vBush({ r: 4, h: 4, c: [0x8a7a3c, 0xa8964a, 0xc4b060], seed: 6 }));
 def('savgrass', { N: 16, outline: 'soft', shadow: false }, () => vGrass({ h: 6, n: 12, spread: 3, c: [0xc9b060, 0xa89648], seed: 2 }));
-for (let i = 0; i < 2; i++) def('hut' + i, { N: 1, col: 7 + i, night: true }, (n) => { const r = 7 + i, S = r * 2 + 4, v = new Vox(S, S, 16); v.cyl(S / 2, S / 2, 0, 6, r - 1, (x, y, z) => (Math.abs(x - S / 2) < 1.5 && y > S / 2 && z < 5) ? (n ? 0xffd77a : 0x3a2a1e) : (hashf(x, y, z) < 0.2 ? 0xa86a44 : 0xb97a50)); v.cyl(S / 2, S / 2, 6, 15, t => r + 1.5 - t * (r + 1), speck([[0xb39a5a, 4], [0xc9b06a, 3], [0x9a8248, 2]], 9)); return v; });
+for (let i = 0; i < 2; i++) def('hut' + i, { N: 1, col: 7 + i, night: true }, (n) => { const r = 7 + i, S = r * 2 + 4, v = new Vox(S, S, 16); v.cyl(S / 2, S / 2, 0, 6, r - 1, (x, y, z) => (Math.abs(x - S / 2) < 1.5 && y > S / 2 && z < 5) ? (n ? 0xffd77a : 0x3a2a1e) : (hashf(x, y, z) < 0.2 ? 0xa86a44 : 0xb97a50)); if (n) for (let k = 0; k < v.c.length; k++) if (v.f[k] && v.c[k] === 0xffd77a) v.f[k] = 2; v.cyl(S / 2, S / 2, 6, 15, t => r + 1.5 - t * (r + 1), speck([[0xb39a5a, 4], [0xc9b06a, 3], [0x9a8248, 2]], 9)); return v; });
 def('zebra', { N: 32, col: 3.5 }, () => vQuad({ L: 9, W: 4, leg: 4, h: 8, neck: 4, lean: 0.4, body: 0xf0ede4, headL: 3, pattern: (x, y, z) => (x + (z >> 1)) % 2 ? 0x1f1f24 : 0xf0ede4, head: 0x2a2a30 }));
 def('giraffe', { N: 32, col: 3.5 }, () => vQuad({ L: 9, W: 4, leg: 8, h: 13, neck: 12, lean: 0.35, body: 0xd9a84a, headL: 3, pattern: (x, y, z) => hashf(x >> 1, z >> 1, y) < 0.45 ? 0x8a5a2c : 0xd9a84a, legC: 0xe6c88a }));
 def('wildebeest', { N: 32, col: 3.5 }, () => vQuad({ L: 9, W: 4, leg: 4, h: 8, neck: 2, lean: 0.6, body: 0x4f463e, legC: 0x2c2723, head: 0x1f1c1a, headL: 3, headH: 3, pattern: (x, y, z) => z >= 7 && x < 6 ? 0x3a332d : (x > 6 && (x & 1) ? 0x2c2723 : 0x4f463e), extra: (v, x0, y0, hx, hz) => { v.set(hx + 1, y0, hz + 3, 0xd8ceb8); v.set(hx + 1, y0 + 3, hz + 3, 0xd8ceb8); v.box(hx + 1, y0 + 1, hz - 2, hx + 2, y0 + 3, hz, 0xc8beaa); } }));
@@ -423,9 +434,9 @@ def('snowdrift', { N: 24, outline: 'soft', shadow: false }, () => { const v = ne
 // ----- Wales -----
 for (let i = 0; i < 3; i++) def('oak' + i, { N: 24, col: 2.4, grain: 0.06 }, () => vBroad({ r: 9 + i * 2, h: 20 + i * 3, cr: 7 + i, tr: 1.8, c: [0x2f5a2c, 0x41763a, 0x5a9244], seed: 100 + i, blobs: 5 }));
 for (let i = 0; i < 2; i++) def('sitka' + i, { N: 16, col: 2.2, grain: 0.06 }, () => vConifer({ r: 5 + i, h: 30 + i * 5, th: 4, tiers: 6, c: [0x14362c, 0x1c4636, 0x275a42], seed: 104 + i }));
-def('gorse', { N: 16, grain: 0.06 }, () => vBush({ r: 5, h: 5, c: [0x35603a, 0x457a40, 0x4f8a45], seed: 14, flower: 0xf2c230 }));
+def('gorse', { N: 16, col: 3.5, knock: true, soft: true, grain: 0.06 }, () => vBush({ r: 5, h: 5, c: [0x35603a, 0x457a40, 0x4f8a45], seed: 14, flower: 0xf2c230 }));
 def('fern', { N: 16, outline: 'soft', shadow: false }, () => vGrass({ h: 5, n: 14, spread: 4, c: [0x4f8a3a, 0x6aa648], seed: 5 }));
-def('heather', { N: 16, grain: 0.06, shadow: false }, () => vBush({ r: 4, h: 3, c: [0x5a4a5a, 0x6a5068, 0x4f6a4a], seed: 15, flower: 0xa868b8 }));
+def('heather', { N: 16, col: 2.8, knock: true, soft: true, grain: 0.06, shadow: false }, () => vBush({ r: 4, h: 3, c: [0x5a4a5a, 0x6a5068, 0x4f6a4a], seed: 15, flower: 0xa868b8 }));
 def('sheep_a', { N: 32, col: 2.5, knock: true }, () => vQuad({ L: 6, W: 4, leg: 2, h: 6, neck: 1, body: 0xf0ede4, legC: 0x2a2a30, head: 0x2a2a30, headL: 2, headH: 2 }));
 def('sheep_b', { N: 32, col: 2.5, knock: true }, () => vQuad({ L: 6, W: 4, leg: 2, h: 6, neck: 0, body: 0xe6e2d6, legC: 0x2a2a30, head: 0x2a2a30, headL: 2, headH: 2 }));
 def('cottage_stone', { N: 96, col: [13, 8], night: true }, (n) => vHouse({ w: 24, d: 14, wallH: 8, roof: 'gable', wall: 0xa39d90, brick: 1, roofC: 0x4a5560, door: 0x8a2a2a, chimney: 1, chimC: 0x8a857a, seed: 13 }, n));
@@ -450,7 +461,7 @@ const SANDST = [0xb88350, 0xcf9a62, 0xe2b47a];
 for (let i = 0; i < 3; i++) def('sandrock' + i, { N: 32, col: 3.5 + i * 2, grain: 0.05 }, () => vRock({ r: 4 + i * 2.5, h: 3 + i * 2, c: SANDST, seed: 113 + i }));
 def('mesa', { N: 48, col: 13, grain: 0.04 }, () => { const v = new Vox(34, 30, 20); const c = (x, y, z) => (z % 5 === 2) ? 0xa86a44 : (hashf(x, y, z) < 0.3 ? 0xcf9a62 : 0xc48c58); v.ell(17, 15, 0, 15, 13, 9, c); v.box(7, 6, 0, 27, 24, 17, c); v.ell(17, 15, 14, 11, 9, 4, c); v.cut(6, 5, 12, 10, 12, 20); v.cut(24, 18, 9, 28, 25, 20); return v; });
 def('dunegrass', { N: 16, outline: 'soft', shadow: false }, () => vGrass({ h: 5, n: 10, spread: 3, c: [0x9aa058, 0xb5b46a], seed: 7 }));
-def('agave', { N: 16, col: 2 }, () => vGrass({ h: 6, n: 12, spread: 4, c: [0x5f9a8a, 0x4a8274], seed: 8 }));
+def('agave', { N: 16, col: 2.4, knock: true, soft: true }, () => vGrass({ h: 6, n: 12, spread: 4, c: [0x5f9a8a, 0x4a8274], seed: 8 }));
 def('kasbah', { N: 96, col: [13, 10], night: true }, (n) => vHouse({ w: 24, d: 18, wallH: 13, roof: 'flat', cren: 1, wall: 0xc98d5c, roofC: 0xb07a4c, door: 0x2f6f7a, glass: 0x3a2a22, seed: 16 }, n));
 def('kasbah_small', { N: 96, col: [9, 8], night: true }, (n) => vHouse({ w: 16, d: 14, wallH: 8, roof: 'flat', wall: 0xd9a070, roofC: 0xc08a5a, door: 0x2f6f7a, glass: 0x3a2a22, seed: 17 }, n));
 def('kasbah_white', { N: 96, col: [10, 8], night: true }, (n) => vHouse({ w: 18, d: 14, wallH: 9, roof: 'flat', wall: 0xf0e6d2, roofC: 0xdccfb6, door: 0x2456a9, glass: 0x3a2a22, seed: 18 }, n));
@@ -481,6 +492,7 @@ def('pagoda', { N: 96, col: [9, 9], night: true }, (n) => {
     v.box(ins, ins, z, 26 - ins, 26 - ins, z + 8, (x, y, zz) => ((x + y) % 4 === 0 && zz - z > 2 && zz - z < 6) ? (n ? 0xffd77a : 0xf2ead6) : R);
     for (let k = 0; k < 4; k++) { const e = ins - 4 + k * 1.6; v.box(Math.round(e), Math.round(e), z + 8 + k, Math.round(26 - e), Math.round(26 - e), z + 9 + k, (x, y, zz) => (x + y + zz) % 3 === 0 ? shadeCol(RF, 0.86) : RF); }
   }
+  if (n) for (let k = 0; k < v.c.length; k++) if (v.f[k] && v.c[k] === 0xffd77a) v.f[k] = 2;
   v.box(12, 12, 33, 14, 14, 40, 0xe8c85a);
   return v;
 });
@@ -491,7 +503,7 @@ def('sign_jp', { N: 32, col: 1.5, knock: true }, () => { const v = new Vox(9, 2,
 def('pole_jp', { N: 24, col: 1.3 }, () => { const v = new Vox(12, 4, 32); v.box(5, 1, 0, 7, 3, 32, 0x6a6660); v.box(0, 1, 27, 12, 3, 28, 0x6a6660); v.box(2, 1, 23, 10, 3, 24, 0x6a6660); v.box(4, 0, 18, 8, 4, 22, 0x8a8a90); return v; });
 def('nobori', { N: 32, col: 1, knock: true }, () => { const v = new Vox(2, 5, 20); v.box(0, 0, 0, 1, 1, 20, 0x3a3a42); v.box(0, 1, 6, 1, 5, 19, (x, y, z) => (z % 4 === 0) ? 0xf5f5f5 : 0xd0382c, 3); return v; });
 def('rock_jp', { N: 32, col: 4, grain: 0.05 }, () => vRock({ r: 5, h: 4, c: [0x6a6a66, 0x80807a, 0x96968e], seed: 130, moss: 0.4 }));
-def('bush_jp', { N: 16, grain: 0.06 }, () => vBush({ r: 4, h: 4, c: [0x2f6a38, 0x3f8443, 0x5a9e4a], seed: 131, flower: 0xf5b5cc }));
+def('bush_jp', { N: 16, col: 3.2, knock: true, soft: true, grain: 0.06 }, () => vBush({ r: 4, h: 4, c: [0x2f6a38, 0x3f8443, 0x5a9e4a], seed: 131, flower: 0xf5b5cc }));
 def('trophy', { N: 96, shadow: false }, () => { const v = new Vox(14, 14, 22), G = 0xe8c040, D = 0xb8902a; v.box(3, 3, 0, 11, 11, 3, 0x3a2a22); v.cyl(7, 7, 3, 8, 1.5, D); v.cyl(7, 7, 8, 18, t => 2.5 + t * 3.5, (x, y, z) => hashf(x, y, z) < 0.2 ? 0xfff0a0 : G); v.cyl(7, 7, 17, 18, 5, 0x8a6a1a); for (let z = 11; z < 17; z++) { v.set(0 + (z < 13 || z > 15 ? 1 : 0), 7, z, G); v.set(13 - (z < 13 || z > 15 ? 1 : 0), 7, z, G); } return v; });
 
 
@@ -512,7 +524,7 @@ def('araucaria', { N: 24, col: 1.6, grain: 0.05 }, () => {
   v.ell(c, c, h - 1, 9, 9, 2.2, (x, y, z) => hashf(x, y, z + 5) < 0.5 ? 0x2a5229 : 0x3a6a34);
   return v;
 });
-def('rail_corda', { N: 48, col: [8, 1.5] }, () => { const v = new Vox(16, 2, 7); for (const x of [0, 8]) v.box(x, 0, 0, x + 1, 2, 7, 0x5a4030); v.box(0, 0, 0, 16, 2, 2, (x) => x % 3 ? 0x8a6240 : 0x6b4a30); for (let x = 0; x < 16; x++) v.set(x, 0, 6 - Math.round(Math.sin(x / 8 * Math.PI) * 1.2), 0xd8c8a0); return v; });
+def('rail_corda', { N: 48, col: [8, 1.5] }, () => { const v = new Vox(16, 2, 7); for (const x of [0, 8, 15]) v.box(x, 0, 0, x + 1, 2, 7, 0x5a4030); v.box(0, 0, 0, 16, 2, 2, (x) => x % 3 ? 0x8a6240 : 0x6b4a30); for (let x = 0; x < 16; x++) v.set(x, 0, 6 - Math.round(Math.abs(Math.sin(x / 8 * Math.PI)) * 1.2), 0xd8c8a0); return v; });
 def('balsa_casa', { N: 24, col: 0 }, () => { const v = new Vox(22, 14, 14); v.box(0, 0, 0, 22, 14, 2, (x) => x % 3 ? 0x8a6240 : 0x6b4a30); v.box(7, 3, 2, 15, 11, 9, 0xe8e0cc); v.box(8, 2, 5, 14, 12, 7, 0x2a3a4f); v.box(6, 2, 9, 16, 12, 11, 0xb8342c); v.box(0, 0, 2, 22, 1, 4, 0xd8c8a0); v.box(0, 13, 2, 22, 14, 4, 0xd8c8a0); return v; });
 def('placa_balsa', { N: 16, col: 1 }, () => { const v = new Vox(12, 2, 16); v.box(5, 0, 0, 7, 2, 10, 0x5a4030); v.box(0, 0, 9, 12, 2, 16, (x, y, z) => (z === 9 || z === 15 || x === 0 || x === 11) ? 0xf2f0ea : 0x2a6f3a); return v; });
 // ----- Brazil (the free-roam map) -----
@@ -556,7 +568,7 @@ for (const [nm, cols, sd] of [['ipe_amarelo', [0xe8a820, 0xf2c230, 0xffe066], 61
   v.ell(c, c, 20, 6, 6, 4, fol);
   return v;
 });
-def('bush_br', { N: 16, grain: 0.06 }, () => vBush({ r: 4, h: 5, c: [0x2f6a2c, 0x3f8a36, 0x5aa646], seed: 31 }));
+def('bush_br', { N: 16, col: 3.4, knock: true, soft: true, grain: 0.06 }, () => vBush({ r: 4, h: 5, c: [0x2f6a2c, 0x3f8a36, 0x5aa646], seed: 31 }));
 def('capim', { N: 16, outline: 'soft', shadow: false }, () => vGrass({ h: 6, n: 12, spread: 3, c: [0x9ac860, 0x5a9a3a], seed: 33 }));
 def('cupinzeiro', { N: 1, col: 3 }, () => { const v = new Vox(10, 10, 11); v.cyl(5, 5, 0, 10, t => 4 - t * 3, speck([[0xb5703c, 4], [0xc4804a, 3]], 2)); return v; });
 [[0x6ab4e0, 0x2f5fa8, 0xf5f1e6], [0xf08aa8, 0x3f8a4a, 0xf5f1e6], [0xf2c230, 0x2f5fa8, 0xf5f1e6], [0x7ad0b0, 0xd9372e, 0xf5f1e6]].forEach((c, i) =>
@@ -569,7 +581,7 @@ def('boteco', { N: 96, col: [10, 9], night: true }, (n) => {
 });
 def('igreja_br', { N: 96, col: [16, 10], night: true }, (n) => {
   const b = vHouse({ w: 26, d: 16, wallH: 13, roof: 'gable', pitch: 0.5, wall: 0xf5f1e6, roofC: 0xb8562e, tiles: 1, door: 0x2f5fa8, band: 1, trim: 0x2f6fb0, seed: 12, floors: 1 }, n);
-  const t = copyVox(new Vox(30, 20, 40), b, 3, 1, 0), BL = 0x2f6fb0, WH = 0xf5f1e6;
+  const t = copyVox(new Vox(31, 20, 40), b, 3, 1, 0), BL = 0x2f6fb0, WH = 0xf5f1e6;
   for (const y0 of [0, 13]) {
     t.box(0, y0, 0, 7, y0 + 7, 27, (x, y, z) => (x === 0 || x === 6 || y === y0 || y === y0 + 6) && (z % 9 === 0 || ((x === 0 || x === 6) && (y === y0 || y === y0 + 6))) ? BL : (z > 19 && z < 24 && (x === 0) && (y - y0) % 3 === 1 ? 0x2c2c33 : WH));
     for (let k = 0; k < 4; k++) t.box(k, y0 + k, 27 + k, 7 - k, y0 + 7 - k, 28 + k, k === 3 ? 0xe8c85a : BL);

@@ -4,23 +4,43 @@ const G = { state: 'boot', W: null, run: null, ghost: null, ghostRec: null, time
 const hasUI = typeof UI !== 'undefined';
 
 const FX = {
-  land(car, v) { cam.shake = Math.min(1, cam.shake + v / 260); const col = dustCol(G.W, car.surf); for (let k = 0; k < 10; k++) { const a = Math.random() * TAU; spawnP(0, car.x + Math.cos(a) * 8, car.y + Math.sin(a) * 8, 1, Math.cos(a) * 50 + car.vx * 0.2, Math.sin(a) * 50 + car.vy * 0.2, 6, 0.6, 3, 8, col); } Audio2.thud(Math.min(1, v / 160)); if (G.run.car === car && hasUI) UI.haptic(20); },
-  jump(car) { Audio2.whoosh(); },
-  splash(car, big) { for (let k = 0; k < 26; k++) { const a = Math.random() * TAU, s = 30 + Math.random() * 90; spawnP(1, car.x, car.y, 2, Math.cos(a) * s, Math.sin(a) * s, 80 + Math.random() * 120, 0.7, Math.random() < 0.4 ? 2 : 1, 0, Math.random() < 0.5 ? '#eaf4fa' : cssCol(G.W.theme.water[2])); } Audio2.splash(); },
-  knock(run, o, car) {
+  land(car, v) { cam.shake = Math.min(1, cam.shake + v / 260); const col = dustCol(G.W, car.surf); for (let k = 0; k < 10; k++) { const a = Math.random() * TAU; spawnP(0, car.x + Math.cos(a) * 8, car.y + Math.sin(a) * 8, 1, Math.cos(a) * 50 + car.vx * 0.2, Math.sin(a) * 50 + car.vy * 0.2, 6, 0.6, 3, 8, col); } if (!G.attract) { Audio2.thud(Math.min(1, v / 160)); if (G.run && G.run.car === car && hasUI) UI.haptic(20); } },
+  jump(car) { if (!G.attract) Audio2.whoosh(); },
+  splash(car, big) { for (let k = 0; k < 26; k++) { const a = Math.random() * TAU, s = 30 + Math.random() * 90; spawnP(1, car.x, car.y, 2, Math.cos(a) * s, Math.sin(a) * s, 80 + Math.random() * 120, 0.7, Math.random() < 0.4 ? 2 : 1, 0, Math.random() < 0.5 ? '#eaf4fa' : cssCol(G.W.theme.water[2])); } if (!G.attract) Audio2.splash(); },
+  knock(run, o, car, soft) {
     const W = run.W, m = W.models[W.om[o]];
     bakeModel(m, m.Nang);
+    const ox = W.ox[o], oy = W.oy[o];
+    if (soft) {
+      const nm = m ? m.name || '' : '';
+      const cols = nm === 'drybush' ? ['#8a7a3c', '#a8964a', '#c4b060', '#6b4a30']
+        : nm === 'bush_jp' ? ['#2f6a38', '#3f8443', '#f5b5cc', '#5a9e4a']
+        : nm === 'gorse' ? ['#35603a', '#457a40', '#f2c230', '#5a8a44']
+        : nm === 'heather' ? ['#5a4a5a', '#a868b8', '#4f6a4a']
+        : nm === 'berry' ? ['#35603a', '#4f8a45', '#6a5acd']
+        : ['#2f6a2c', '#3f8a36', '#5aa646', '#6b4a30'];
+      for (let k = 0; k < 14; k++) {
+        const a = Math.random() * TAU, s = 25 + Math.random() * 85;
+        spawnP(1, ox + (Math.random() - 0.5) * 6, oy + (Math.random() - 0.5) * 6, 2 + Math.random() * 5,
+          car.vx * 0.45 + Math.cos(a) * s, car.vy * 0.45 + Math.sin(a) * s, 55 + Math.random() * 75,
+          0.55 + Math.random() * 0.4, k % 3 === 0 ? 2 : 1, 0, cols[k % cols.length]);
+      }
+      if (!G.attract) (Audio2.crunch ? Audio2.crunch() : Audio2.knock());
+      cam.shake = Math.min(1, cam.shake + 0.06);
+      return;
+    }
     const a = Math.random() * TAU;
-    debris.push({ m, x: W.ox[o], y: W.oy[o], z: 1, vx: car.vx * 0.9 + Math.cos(a) * 40, vy: car.vy * 0.9 + Math.sin(a) * 40, vz: 90 + Math.random() * 80, rot: W.orot[o], w: (Math.random() - 0.5) * 14, life: 2.2 });
+    debris.push({ m, x: ox, y: oy, z: 1, vx: car.vx * 0.9 + Math.cos(a) * 40, vy: car.vy * 0.9 + Math.sin(a) * 40, vz: 90 + Math.random() * 80, rot: W.orot[o], w: (Math.random() - 0.5) * 14, life: 2.2 });
     if (debris.length > 24) debris.shift();
-    Audio2.knock(); cam.shake = Math.min(1, cam.shake + 0.15);
+    if (!G.attract) Audio2.knock();
+    cam.shake = Math.min(1, cam.shake + 0.15);
   },
   crash(car, imp, x, y, mi, glance) {
     if (!G.attract && G.run && G.run.end && G.run.car === car && G.run.state === 'run' && (!glance || imp >= 60)) endCrash(G.run, this, 'crash');
     cam.shake = Math.min(1, cam.shake + imp / 200);
     const m = mi >= 0 ? G.W.models[mi] : null, leafy = m && /pine|spruce|birch|oak|sitka|cedar|sakura|maple|olive|cypress|acacia|palm|bush|hedge|poplar|bamboo/.test(m.name);
     for (let k = 0; k < 8; k++) { const a = Math.random() * TAU, s = 30 + Math.random() * 70; spawnP(1, x, y, 4 + Math.random() * 8, Math.cos(a) * s, Math.sin(a) * s, 60 + Math.random() * 60, 0.7, 1, 0, leafy ? (m.name.startsWith('sakura') ? '#f5b5cc' : m.name.startsWith('snow') ? '#ffffff' : '#4f8a45') : (k % 2 ? '#f6c62c' : '#d8d8d8')); }
-    Audio2.crash(Math.min(1, imp / 180)); if (hasUI) UI.haptic(40);
+    if (!G.attract) { Audio2.crash(Math.min(1, imp / 180)); if (hasUI) UI.haptic(40); }
     if (!G.attract && car.dmg != null) { car.dmg += imp * (car.spec.id === 'besouro' ? 0.6 : 1); const lv = car.dmg > 520 ? 3 : car.dmg > 260 ? 2 : car.dmg > 90 ? 1 : 0; if (lv > car.dmgLvl) { car.dmgLvl = lv; car.model = carModel(car.spec.id, car.paintIdx, lv, car._cu); } }
   },
   beep(n) { if (G.attract) return; Audio2.beep(n); if (hasUI) UI.count(n); },
@@ -32,9 +52,13 @@ const FX = {
 
 function loadStage(stageId, carId, paint, opts) {
   opts = opts || {};
+  const stage = STAGE_BY_ID[stageId] || (typeof STAGES !== 'undefined' && STAGES[0]);
+  if (!stage) return Promise.resolve(null);
   const token = ++G.loadToken;
   G.state = 'loading';
-  const stage = STAGE_BY_ID[stageId];
+  G.ghost = null; G.ghostRec = null; G.cue = null;
+  if (typeof freeReset === 'function') freeReset();
+  if (typeof endCleanup === 'function') endCleanup();
   return new Promise((resolve) => {
     const prog = (p, t) => { if (hasUI && !opts.quiet) UI.loading(p, t); };
     prog(0.02, 'Laying out the stage');
@@ -49,10 +73,23 @@ function loadStage(stageId, carId, paint, opts) {
         prog(0.15 + 0.6 * mi / W.models.length, 'Stacking the scenery');
         if (mi < W.models.length) return setTimeout(bakeSome, 0);
         // free the previous world, and the scenery models only it used
-        if (G.W && G.W !== W) { for (const ch of G.W.chunks.values()) ch.cv.width = 0; const keep = new Set(W.models); for (const k in _models) if (!keep.has(_models[k])) { const m = _models[k]; if (m.bake && m.bake.cv) m.bake.cv.width = 0; delete _models[k]; } for (const k in _carModelCache) delete _carModelCache[k]; }
+        debris.length = 0;
+        if (G.W && G.W !== W) {
+          for (const ch of G.W.chunks.values()) ch.cv.width = 0;
+          G.W.chunks.clear && G.W.chunks.clear();
+          if (typeof clearModelCache === 'function') clearModelCache(new Set(W.models.map(m => m.name)));
+          else {
+            const keep = new Set(W.models);
+            for (const k in _models) if (!keep.has(_models[k])) { const m = _models[k]; if (typeof disposeModel === 'function') disposeModel(m); else if (m.bake && m.bake.cv) m.bake.cv.width = 0; delete _models[k]; }
+          }
+          for (const k in _carModelCache) { if (typeof disposeModel === 'function') disposeModel(_carModelCache[k]); delete _carModelCache[k]; }
+        }
+        G.ghost = null; G.ghostRec = null; G.cue = null;
+        if (typeof freeReset === 'function') freeReset();
+        if (typeof endCleanup === 'function') endCleanup();
         G.W = W; G.run = makeRun(W, carId, paint, opts.mode);
         G.attract = !!opts.attract;
-        P.n = 0; debris.length = 0; G.acc = 0;
+        P.n = 0; G.acc = 0;
         initWeather(stage.weather);
         updateCam(G.run, 0.016, true);
         // ground around the start
@@ -65,7 +102,7 @@ function loadStage(stageId, carId, paint, opts) {
           while (k < list.length && performance.now() - t1 < 14) { getChunk(W, list[k][0], list[k][1], true); k++; }
           prog(0.75 + 0.25 * k / list.length, 'Painting the ground');
           if (k < list.length) return setTimeout(gen, 0);
-          G.ghost = null; G.ghostRec = null; if (typeof freeReset === 'function') freeReset();
+          G.ghost = null; G.ghostRec = null;
           if (opts.ghost) { const rec = unpackGhost(opts.ghost.data); if (rec) { G.ghostRec = rec; G.ghost = { x: rec[0] / 2, y: rec[1] / 2, a: rec[2] / 100, model: carModel(opts.ghost.car || carId, opts.ghost.paint || 0) }; } }
           G.state = opts.attract ? 'attract' : 'race';
           resolve(W);

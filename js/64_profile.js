@@ -18,17 +18,22 @@ const ACHS = [
 function achCheck(quiet) {
   if (typeof Save === 'undefined') return; const d = Save.d; d.ach = d.ach || {}; let got = [];
   for (const a of ACHS) if (!d.ach[a[0]]) { let ok = false; try { ok = a[6](d); } catch (e) { ok = false; } if (ok) { d.ach[a[0]] = 1; d.credits += a[1]; got.push(a); } }
-  if (got.length) { Save.store(); if (!quiet && hasUI) got.forEach((a, k) => setTimeout(() => UI.toast((LANG === 'pt' ? 'Conquista: ' + a[2] : 'Achievement: ' + a[3]) + ' +' + a[1]), 300 + k * 2000)); }
+  if (got.length) {
+    Save.store();
+    if (typeof document !== 'undefined') { const fmt = typeof crFmt === 'function' ? crFmt : (x) => String(Math.round(x)); document.querySelectorAll('.bar .credits').forEach(e => { e.innerHTML = fmt(d.credits) + '<small>CR</small>'; }); }
+    if (!quiet && hasUI) got.forEach((a, k) => setTimeout(() => UI.toast((LANG === 'pt' ? 'Conquista: ' + a[2] : 'Achievement: ' + a[3]) + ' +' + a[1]), 300 + k * 2000));
+  }
 }
 function infHtml(d, pt) { // Endless Road: best, best per car, top runs
   const I = d.inf; if (!I || !I.best) return '';
+  const esc = typeof escHtml === 'function' ? escHtml : (s) => String(s == null ? '' : s);
   const km = (m) => (m / 1000).toFixed(2).replace('.', pt ? ',' : '.') + ' km';
   const cars = CARS.filter(c => I.byCar && I.byCar[c.id]).map(c => '<div class="custrow"><b>' + c.name + '</b><span class="num">' + km(I.byCar[c.id]) + '</span></div>').join('');
-  const hist = (I.hist || []).map((h, i) => '<div class="custrow"><b>' + (i + 1) + '. ' + km(h.m) + '</b><span>' + ((CAR_BY_ID[h.car] || {}).name || '') + (h.leg ? ' · ' + h.leg : '') + '</span></div>').join('');
+  const hist = (I.hist || []).map((h, i) => '<div class="custrow"><b>' + (i + 1) + '. ' + km(h.m) + '</b><span>' + ((CAR_BY_ID[h.car] || {}).name || '') + (h.leg ? ' · ' + esc(h.leg) : '') + '</span></div>').join('');
   return '<h3 class="custh">' + (pt ? 'Estrada Sem Fim' : 'Endless Road') + '<small>' + (pt ? 'recorde ' : 'best ') + km(I.best) + '</small></h3><div class="cust panel infp">' + cars + (hist ? '<p class="note" style="margin:8px 0 2px">' + (pt ? 'Melhores corridas' : 'Best runs') + '</p>' + hist : '') + '</div>';
 }
 function profileHtml() {
-  const d = Save.d, pt = LANG === 'pt', mc = medalCount(), fr = d.free || {}, n = Object.keys(d.ach || {}).length;
+  const d = Save.d, pt = LANG === 'pt', mc = medalCount(), fr = d.free || {}, n = ACHS.filter(a => (d.ach || {})[a[0]]).length;
   const box = (v, l) => '<div><b>' + v + '</b><span>' + l + '</span></div>';
   const mins = Math.round(d.stats.time / 60);
   return '<div class="pstats">' + box(d.stats.runs, pt ? 'Etapas corridas' : 'Stages driven') + box(d.stats.dist.toFixed(1).replace('.', pt ? ',' : '.') + ' km', pt ? 'Distância' : 'Distance') + box(mc.n + ' / ' + mc.g, pt ? 'Medalhas / ouros' : 'Medals / golds') + box(mins + ' min', pt ? 'Tempo de prova' : 'Time racing') +

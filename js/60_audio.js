@@ -13,17 +13,18 @@ const ENGINE_VOICE = {
   quadrado: { r2: 0.5, r3: 1.505, lr: 0.5, ld: 0.3, fl: 1, q: 2.5 },
 };
 const Audio2 = (() => {
-  let engLfo, lfoG, ac = null, master, engGain, engFilt, o1, o2, o3, skidGain, skidFilt, rollGain, rollFilt, ambGain, ambFilt, crowdGain, musGain, noiseBuf;
-  let musVol = 0.7, vol = 0.8, musicOn = true, musicTimer = null, musStep = 0, musNext = 0, musWanted = false, ready = false;
+  let engLfo, lfoG, ac = null, master, comp, engGain, engFilt, o1, o2, o3, skidGain, skidFilt, rollGain, rollFilt, ambGain, ambFilt, crowdGain, musGain, noiseBuf;
+  let musVol = 0.7, vol = 0.8, musicOn = true, musicTimer = null, musStep = 0, musNext = 0, musWanted = false, ready = false, activeRev = null;
   const A = {};
   function init() {
-    if (ac) { if (ac.state === 'suspended') ac.resume(); return; }
+    if (ac) { if (ac.state !== 'running') ac.resume().catch(() => {}); return; }
     const AC = window.AudioContext || window.webkitAudioContext; if (!AC) return;
     try { ac = new AC(); } catch (e) { return; }
+    if (ac.state !== 'running') ac.resume().catch(() => {});
     master = ac.createGain(); master.gain.value = vol;
-    const comp = ac.createDynamicsCompressor(); comp.threshold.value = -14; comp.ratio.value = 5;
+    comp = ac.createDynamicsCompressor(); comp.threshold.value = -14; comp.ratio.value = 5;
     master.connect(comp); comp.connect(ac.destination);
-    noiseBuf = ac.createBuffer(1, ac.sampleRate * 2, ac.sampleRate);
+    noiseBuf = ac.createBuffer(1, ac.sampleRate * 5, ac.sampleRate);
     const nd = noiseBuf.getChannelData(0); for (let i = 0; i < nd.length; i++) nd[i] = Math.random() * 2 - 1;
     const noise = () => { const s = ac.createBufferSource(); s.buffer = noiseBuf; s.loop = true; s.start(); return s; };
     // engine
@@ -52,19 +53,25 @@ const Audio2 = (() => {
     if (!ready) return;
     const o = ac.createOscillator(), gg = ac.createGain(); o.type = type || 'square'; o.frequency.setValueAtTime(f, t0);
     if (f2) o.frequency.exponentialRampToValueAtTime(f2, t0 + dur);
-    gg.gain.setValueAtTime(0.0001, t0); gg.gain.exponentialRampToValueAtTime(g, t0 + 0.008); gg.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
-    o.connect(gg); gg.connect(dest || master); o.start(t0); o.stop(t0 + dur + 0.02);
+    const atk = Math.min(0.008, dur * 0.4);
+    gg.gain.setValueAtTime(0.0001, t0); gg.gain.exponentialRampToValueAtTime(Math.max(0.0002, g), t0 + atk); gg.gain.exponentialRampToValueAtTime(0.0001, t0 + dur); gg.gain.linearRampToValueAtTime(0, t0 + dur + 0.015);
+    o.connect(gg); gg.connect(dest || master);
+    o.onended = () => { o.disconnect(); gg.disconnect(); };
+    o.start(t0); o.stop(t0 + dur + 0.02);
   }
   function burst(t0, dur, g, type, f, q, f2, dest) {
     if (!ready) return;
     const s = ac.createBufferSource(); s.buffer = noiseBuf; s.loop = true;
     const fl = ac.createBiquadFilter(); fl.type = type; fl.frequency.setValueAtTime(f, t0); if (f2) fl.frequency.exponentialRampToValueAtTime(f2, t0 + dur); fl.Q.value = q || 1;
-    const gg = ac.createGain(); gg.gain.setValueAtTime(g, t0); gg.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
-    s.connect(fl); fl.connect(gg); gg.connect(dest || master); s.start(t0, Math.random()); s.stop(t0 + dur + 0.02);
+    const gg = ac.createGain(), atk = Math.min(0.002, dur * 0.25);
+    gg.gain.setValueAtTime(0.0001, t0); gg.gain.linearRampToValueAtTime(Math.max(0.0002, g), t0 + atk); gg.gain.exponentialRampToValueAtTime(0.0001, t0 + dur); gg.gain.linearRampToValueAtTime(0, t0 + dur + 0.015);
+    s.connect(fl); fl.connect(gg); gg.connect(dest || master);
+    s.onended = () => { s.disconnect(); fl.disconnect(); gg.disconnect(); };
+    s.start(t0, Math.random()); s.stop(t0 + dur + 0.02);
   }
   A.init = () => { init(); };
-  A.setVol = (v) => { vol = v; if (master) master.gain.value = v; };
-  A.setMusVol = (v) => { musVol = v; if (musGain) musGain.gain.value = 0.5 * v; };
+  A.setVol = (v) => { vol = v; if (master) master.gain.setTargetAtTime(v, ac.currentTime, 0.015); };
+  A.setMusVol = (v) => { musVol = v; if (musGain) musGain.gain.setTargetAtTime(0.5 * v, ac.currentTime, 0.015); };
   A.click = () => { if (ready) tone(660, ac.currentTime, 0.05, 'square', 0.06, 880); };
   A.back = () => { if (ready) tone(520, ac.currentTime, 0.06, 'square', 0.05, 360); };
   A.deny = () => { if (ready) { tone(160, ac.currentTime, 0.12, 'sawtooth', 0.08); tone(120, ac.currentTime + 0.1, 0.14, 'sawtooth', 0.08); } };
@@ -72,14 +79,21 @@ const Audio2 = (() => {
   A.wrench = () => { if (!ready) return; const t0 = ac.currentTime; for (let i = 0; i < 9; i++) { tone(95 + (i % 2) * 20, t0 + i * 0.045, 0.04, 'square', 0.05); burst(t0 + i * 0.045, 0.03, 0.06, 'bandpass', 2400, 2, null); } };
   // a blip of the throttle in the workshop, in the car's own voice, with a backfire as the revs drop
   A.rev = (id) => { init(); if (!ready) return; const sp = (typeof CAR_BY_ID !== 'undefined' && CAR_BY_ID[id]) || {}, EV = ENGINE_VOICE[id] || ENGINE_VOICE._, base = sp.eng || 56, t0 = ac.currentTime, dur = 1.6;
+    if (activeRev) { activeRev(t0); activeRev = null; }
     const fl = ac.createBiquadFilter(); fl.type = 'lowpass'; fl.Q.value = EV.q; const g = ac.createGain(); g.gain.value = 0.0001; fl.connect(g); g.connect(master);
-    const fr = (k, r) => base * (1 + k * 2.3) * r;
+    const fr = (k, r) => base * (1 + k * 2.3) * r, nodes = [fl, g], oscs = [];
     for (const [ty, r, gv] of [['sawtooth', 1, 0.5], ['square', EV.r2, 0.35], ['sawtooth', EV.r3, 0.3]]) { const o = ac.createOscillator(), og = ac.createGain(); o.type = ty; og.gain.value = gv; o.connect(og); og.connect(fl);
-      o.frequency.setValueAtTime(fr(0.08, r), t0); o.frequency.linearRampToValueAtTime(fr(0.9, r), t0 + 0.45); o.frequency.setTargetAtTime(fr(0.08, r), t0 + 0.55, 0.28); o.start(t0); o.stop(t0 + dur + 0.1); }
-    const lf = ac.createOscillator(), lg = ac.createGain(); lf.type = 'square'; lg.gain.value = EV.ld * 0.05; lf.connect(lg); lg.connect(g.gain);
-    lf.frequency.setValueAtTime(fr(0.08, EV.lr), t0); lf.frequency.linearRampToValueAtTime(fr(0.9, EV.lr), t0 + 0.45); lf.frequency.setTargetAtTime(fr(0.08, EV.lr), t0 + 0.55, 0.28); lf.start(t0); lf.stop(t0 + dur + 0.1);
+      o.frequency.setValueAtTime(fr(0.08, r), t0); o.frequency.linearRampToValueAtTime(fr(0.9, r), t0 + 0.45); o.frequency.setTargetAtTime(fr(0.08, r), t0 + 0.55, 0.28); o.start(t0); o.stop(t0 + dur + 0.08); nodes.push(o, og); oscs.push(o); }
+    const lf = ac.createOscillator(), lg = ac.createGain(); lf.type = 'square'; lf.connect(lg); lg.connect(g.gain);
+    lf.frequency.setValueAtTime(fr(0.08, EV.lr), t0); lf.frequency.linearRampToValueAtTime(fr(0.9, EV.lr), t0 + 0.45); lf.frequency.setTargetAtTime(fr(0.08, EV.lr), t0 + 0.55, 0.28);
+    lg.gain.setValueAtTime(EV.ld * 0.05, t0); lg.gain.setValueAtTime(EV.ld * 0.05, t0 + dur - 0.35); lg.gain.linearRampToValueAtTime(0, t0 + dur + 0.04);
+    lf.start(t0); lf.stop(t0 + dur + 0.08); nodes.push(lf, lg); oscs.push(lf);
     fl.frequency.setValueAtTime(380 * EV.fl, t0); fl.frequency.linearRampToValueAtTime(2600 * EV.fl, t0 + 0.45); fl.frequency.setTargetAtTime(380 * EV.fl, t0 + 0.55, 0.3);
-    g.gain.setValueAtTime(0.0001, t0); g.gain.exponentialRampToValueAtTime(0.17, t0 + 0.06); g.gain.setTargetAtTime(0.08, t0 + 0.5, 0.2); g.gain.setTargetAtTime(0.0001, t0 + dur - 0.35, 0.12);
+    g.gain.setValueAtTime(0.0001, t0); g.gain.exponentialRampToValueAtTime(0.17, t0 + 0.06); g.gain.exponentialRampToValueAtTime(0.08, t0 + 0.9); g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur); g.gain.linearRampToValueAtTime(0, t0 + dur + 0.04);
+    let done = false;
+    const clean = () => { if (done) return; done = true; for (const n of nodes) try { n.disconnect(); } catch (e) {} if (activeRev === stopRev) activeRev = null; };
+    const stopRev = (t) => { if (done) return; try { g.gain.cancelScheduledValues(t); g.gain.setTargetAtTime(0, t, 0.015); lg.gain.cancelScheduledValues(t); lg.gain.setTargetAtTime(0, t, 0.015); } catch (e) {} for (const o of oscs) try { o.stop(t + 0.08); } catch (e) {} };
+    lf.onended = clean; activeRev = stopRev;
     burst(t0 + 0.62, 0.09, 0.32, 'lowpass', 900, 1, 180); tone(70, t0 + 0.62, 0.12, 'sine', 0.28, 40); };
   A.buy = () => { if (ready) [523, 659, 784, 1047].forEach((f, i) => tone(f, ac.currentTime + i * 0.07, 0.16, 'square', 0.07)); };
   A.beep = (n) => { if (ready) tone(n === 0 ? 880 : 440, ac.currentTime, n === 0 ? 0.5 : 0.16, 'square', 0.12); };
@@ -89,9 +103,11 @@ const Audio2 = (() => {
   A.thud = (v) => { if (ready) { tone(110, ac.currentTime, 0.2, 'sine', 0.35 * v + 0.08, 40); burst(ac.currentTime, 0.14, 0.2 * v + 0.04, 'lowpass', 700, 1, 200); } };
   A.crash = (v) => { if (ready) { burst(ac.currentTime, 0.3, 0.35 * v + 0.1, 'lowpass', 2400, 1, 300); tone(80, ac.currentTime, 0.22, 'sine', 0.4 * v + 0.1, 36); tone(310, ac.currentTime, 0.07, 'square', 0.07, 120); } };
   A.knock = () => { if (ready) { burst(ac.currentTime, 0.09, 0.2, 'bandpass', 1500, 2, 600); tone(240, ac.currentTime, 0.06, 'square', 0.06, 110); } };
+  A.crunch = () => { if (!ready) return; const t0 = ac.currentTime; burst(t0, 0.14, 0.14, 'bandpass', 1900, 1.4, 750); burst(t0 + 0.03, 0.1, 0.1, 'highpass', 2800, 0.9, 1400); };
+  A.ping = (prox) => { if (!ready) return; const p = clamp(prox || 0, 0, 1); tone(520 + p * 660, ac.currentTime, 0.075, 'sine', 0.045 + p * 0.045, 620 + p * 740); };
   A.splash = () => { if (ready) burst(ac.currentTime, 0.5, 0.3, 'bandpass', 2600, 0.7, 700); };
   A.whoosh = () => { if (ready) burst(ac.currentTime, 0.35, 0.1, 'bandpass', 500, 1.5, 1600); };
-  let crowdNear = 0;
+  let crowdNear = 0, prevThr = 0, prevGear = 1, crackleCd = 0;
   A.update = (run, dt, G) => {
     if (!ready) return;
     const car = run.car, t = ac.currentTime, quiet = G.state !== 'race';
@@ -104,21 +120,46 @@ const Audio2 = (() => {
     engLfo.frequency.setTargetAtTime(f * EV.lr, t, 0.03); lfoG.gain.setTargetAtTime(EV.ld * (0.04 + car.thr * 0.05) * gainM, t, 0.05);
     engFilt.frequency.setTargetAtTime((260 + rpm * 1500 + car.thr * 900) * EV.fl, t, 0.05); engFilt.Q.value = EV.q;
     engGain.gain.setTargetAtTime((0.045 + car.thr * 0.075 + rpm * 0.03) * gainM, t, 0.05);
+    // exhaust crackle / turbo flutter on throttle lift for upgraded engines (lv >= 2) + gear shift blip
+    if (crackleCd > 0) crackleCd -= dt;
+    if (!quiet && (run.state === 'run' || run.state === 'free')) {
+      const engLv = (typeof upOf === 'function' && Save.d && Save.d.owned && Save.d.owned[sp.id]) ? (upOf(sp.id).e || 0) : 0;
+      if (prevThr > 0.55 && car.thr < 0.2 && rpm > 0.52 && engLv >= 2 && crackleCd <= 0) {
+        crackleCd = 0.75;
+        const pops = engLv >= 3 ? 3 : 2;
+        for (let k = 0; k < pops; k++) {
+          const td = t + 0.04 + k * 0.095 + Math.random() * 0.03;
+          burst(td, 0.06, 0.16, 'lowpass', 850, 1.2, 180);
+          tone(75, td, 0.07, 'sine', 0.12, 42);
+        }
+        if (engLv >= 3) {
+          for (let k = 0; k < 3; k++) tone(1450 - k * 140, t + 0.03 + k * 0.055, 0.045, 'triangle', 0.032, 920 - k * 80);
+        }
+      }
+      if (car.gear !== prevGear && car.speed > 30) {
+        burst(t, 0.035, 0.055, 'bandpass', 1100, 1.8, 520);
+      }
+    }
+    prevThr = car.thr; prevGear = car.gear;
     const su = SURFS[car.surf] || SURFS[0], slide = car.air ? 0 : clamp((car.slip - 18) / 90, 0, 1);
     if (su.dust) {
-      skidFilt.frequency.setTargetAtTime(500, t, 0.05); skidFilt.Q.value = 0.7;
+      skidFilt.frequency.setTargetAtTime(500, t, 0.05); skidFilt.Q.setTargetAtTime(0.7, t, 0.015);
       skidGain.gain.setTargetAtTime(slide * 0.22 * gainM, t, 0.05);
       rollFilt.frequency.setTargetAtTime(car.surf === SURF.snow ? 300 : 520 + car.speed * 2, t, 0.1);
       rollGain.gain.setTargetAtTime((car.air ? 0 : clamp(car.speed / 260, 0, 1) * (car.surf === SURF.rough ? 0.3 : 0.17)) * gainM, t, 0.08);
     } else {
-      skidFilt.frequency.setTargetAtTime(car.surf === SURF.ice ? 2200 : 950 + car.slip * 3, t, 0.05); skidFilt.Q.value = car.surf === SURF.ice ? 1 : 7;
+      skidFilt.frequency.setTargetAtTime(car.surf === SURF.ice ? 2200 : 950 + car.slip * 3, t, 0.05); skidFilt.Q.setTargetAtTime(car.surf === SURF.ice ? 1 : 7, t, 0.015);
       skidGain.gain.setTargetAtTime(slide * (car.surf === SURF.ice ? 0.08 : 0.2) * gainM, t, 0.04);
       rollFilt.frequency.setTargetAtTime(car.surf === SURF.cobble || car.surf === SURF.wood ? 260 : 380, t, 0.1);
       rollGain.gain.setTargetAtTime((car.air ? 0 : clamp(car.speed / 280, 0, 1) * (car.surf === SURF.cobble || car.surf === SURF.wood ? 0.3 : 0.07)) * gainM, t, 0.08);
     }
-    const w = run.W.stage.weather;
-    ambFilt.frequency.value = w === 'rain' ? 2600 : 500; ambFilt.type = w === 'rain' ? 'highpass' : 'lowpass';
-    ambGain.gain.setTargetAtTime((w === 'rain' ? 0.05 : w === 'sand' ? 0.12 : w === 'snow' || w === 'fog' ? 0.04 : 0.012) * gainM, t, 0.3);
+    const w = (typeof wx !== 'undefined' && wx.kind) ? wx.kind : run.W.stage.weather;
+    const wa = (typeof wx !== 'undefined' && wx.a != null) ? clamp(wx.a, 0, 1) : 1;
+    const ambType = w === 'rain' ? 'highpass' : 'lowpass';
+    if (ambFilt.type !== ambType) ambFilt.type = ambType;
+    ambFilt.frequency.setTargetAtTime(w === 'rain' ? 2600 : w === 'sand' ? 750 : 500, t, 0.05);
+    const wxBase = w === 'rain' ? 0.065 : w === 'sand' ? 0.13 : w === 'snow' || w === 'fog' ? 0.045 : 0.012;
+    ambGain.gain.setTargetAtTime(lerp(0.012, wxBase, wa) * gainM, t, 0.25);
     // crowd: loud near the start, finish and fan zones
     const tr = run.W.track; let near = 0;
     const fi = car.fi, dz = (i) => clamp(1 - Math.abs(fi - i) / 60, 0, 1);
@@ -127,8 +168,8 @@ const Audio2 = (() => {
     crowdNear += (near - crowdNear) * Math.min(1, dt * 3);
     crowdGain.gain.setTargetAtTime(crowdNear * 0.11 * gainM, t, 0.1);
   };
-  A.tap = () => { init(); if (!ac) return null; const d = ac.createMediaStreamDestination(); master.connect(d); return d.stream; }; // the trailer tool records the game's own sound
-  A.silence = () => { if (!ready) return; const t = ac.currentTime; for (const g of [engGain, skidGain, rollGain, ambGain, crowdGain]) g.gain.setTargetAtTime(0, t, 0.05); };
+  A.tap = () => { init(); if (!ac || !comp) return null; const d = ac.createMediaStreamDestination(); comp.connect(d); return d.stream; }; // the trailer tool records the game's own sound
+  A.silence = () => { if (!ready) return; const t = ac.currentTime; for (const g of [engGain, lfoG, skidGain, rollGain, ambGain, crowdGain]) g.gain.setTargetAtTime(0, t, 0.05); };
   // the menu tune: a sunny Brazilian funk groove in A minor. Am F C G, a hook that comes back, a lift in the middle
   const HOOK_A = [[[0, 7], [3, 7], [6, 5], [8, 3], [10, 5], [12, 7], [14, 10]], [[0, 12], [3, 10], [6, 7], [10, 5], [12, 3]], [[0, 7], [3, 7], [6, 5], [8, 3], [10, 5], [12, 7], [14, 3]], [[0, 5], [3, 2], [6, -2], [10, 0]]];
   const HOOK_B = [[[0, 12], [2, 12], [4, 10], [6, 12], [8, 15], [11, 12], [14, 10]], [[0, 8], [3, 7], [6, 5], [8, 3], [10, 5], [12, 7]], [[0, 7], [3, 10], [6, 12], [9, 10], [12, 7]], [[0, 5], [3, 7], [6, 2], [9, 3], [12, 0]]];
@@ -139,8 +180,9 @@ const Audio2 = (() => {
     const o = ac.createOscillator(), o2 = ac.createOscillator(), fl = ac.createBiquadFilter(), gg = ac.createGain();
     o.type = 'sawtooth'; o2.type = 'square'; o.frequency.setValueAtTime(f, t); o2.frequency.setValueAtTime(f * 1.004, t);
     fl.type = 'lowpass'; fl.Q.value = 4; fl.frequency.setValueAtTime(f * 7, t); fl.frequency.exponentialRampToValueAtTime(f * 1.4, t + dur);
-    gg.gain.setValueAtTime(0.0001, t); gg.gain.exponentialRampToValueAtTime(g, t + 0.006); gg.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    gg.gain.setValueAtTime(0.0001, t); gg.gain.exponentialRampToValueAtTime(Math.max(0.0002, g), t + 0.006); gg.gain.exponentialRampToValueAtTime(0.0001, t + dur); gg.gain.linearRampToValueAtTime(0, t + dur + 0.02);
     const g2 = ac.createGain(); g2.gain.value = 0.5; o.connect(fl); o2.connect(g2); g2.connect(fl); fl.connect(gg); gg.connect(dest || master);
+    o.onended = () => { o.disconnect(); o2.disconnect(); g2.disconnect(); fl.disconnect(); gg.disconnect(); };
     o.start(t); o2.start(t); o.stop(t + dur + 0.03); o2.stop(t + dur + 0.03);
   }
   // the race tune: 140 bpm, E minor, four on the floor, a riff that climbs
@@ -158,20 +200,26 @@ const Audio2 = (() => {
     if (!ready) return;
     const o = ac.createOscillator(), fl = ac.createBiquadFilter(), gg = ac.createGain();
     o.type = 'sawtooth'; o.frequency.setValueAtTime(f, t); fl.type = 'lowpass'; fl.Q.value = 6; fl.frequency.setValueAtTime(900, t); fl.frequency.exponentialRampToValueAtTime(160, t + dur);
-    gg.gain.setValueAtTime(0.0001, t); gg.gain.exponentialRampToValueAtTime(g, t + 0.01); gg.gain.exponentialRampToValueAtTime(0.0001, t + dur);
-    o.connect(fl); fl.connect(gg); gg.connect(dest || master); o.start(t); o.stop(t + dur + 0.03);
+    gg.gain.setValueAtTime(0.0001, t); gg.gain.exponentialRampToValueAtTime(Math.max(0.0002, g), t + 0.01); gg.gain.exponentialRampToValueAtTime(0.0001, t + dur); gg.gain.linearRampToValueAtTime(0, t + dur + 0.02);
+    o.connect(fl); fl.connect(gg); gg.connect(dest || master);
+    o.onended = () => { o.disconnect(); fl.disconnect(); gg.disconnect(); };
+    o.start(t); o.stop(t + dur + 0.03);
   }
   let musMode = 'menu';
   A.music = (on, mode) => {
     musWanted = on;
+    const prev = musMode;
+    if (mode) musMode = mode;
     if (!ready) return;
-    mode = mode || 'menu';
-    if (on && musicTimer && mode !== musMode) { clearInterval(musicTimer); musicTimer = null; }
+    mode = mode || musMode || 'menu';
+    if (on && musicTimer && mode !== prev) { clearInterval(musicTimer); musicTimer = null; }
     musMode = mode;
     if (on && musicOn && !musicTimer) {
       musStep = 0;
       musNext = ac.currentTime + 0.1;
       musicTimer = setInterval(() => {
+        if (!ac || ac.state !== 'running') { musNext = ac ? ac.currentTime + 0.1 : 0; return; }
+        if (musNext < ac.currentTime - 0.3) musNext = ac.currentTime + 0.05;
         while (musNext < ac.currentTime + 0.25) {
           if (musMode === 'race') { raceStep(musStep++, musNext); musNext += 60 / 140 / 4; continue; }
           const s = musStep++, st = 60 / 118 / 4, k = s % 16, bar = Math.floor(s / 16) % 16, part = bar >> 2, ch = bar & 3;
@@ -196,7 +244,7 @@ const Audio2 = (() => {
     } else if ((!on || !musicOn) && musicTimer) { clearInterval(musicTimer); musicTimer = null; }
   };
   A.setMusic = (on) => { musicOn = !!on; A.music(musWanted); };
-  A.suspend = (s) => { if (ac) { if (s) ac.suspend(); else ac.resume(); } };
+  A.suspend = (s) => { if (ac) { if (s) ac.suspend().catch(() => {}); else if (ac.state !== 'running') ac.resume().catch(() => {}); } };
   // corner cues instead of a voice: three quick high beeps for a hairpin, a square corner or a 1; two for a 2; one low blip for a crest or water
   A.setLang = () => { };
   A.call = (keys) => {

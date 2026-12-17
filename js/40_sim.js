@@ -4,11 +4,13 @@ const DT = 1 / 120;
 const GRAV = 520;
 const _S = { fi: 0, d: 0, ad: 0, i: 0, half: 0, on: false, edge: 0, water: 0, surf: 0, shoulder: false };
 
-function makeCar(carId, paint) {
+function makeCar(carId, paint, opt) {
   if (!CAR_BY_ID[carId]) carId = OLD_CAR[carId] || 'besouro';
-  const spec = typeof tunedSpec === 'function' ? tunedSpec(carId) : CAR_BY_ID[carId];
+  const stock = !!(opt && opt.stock);
+  const spec = (!stock && typeof tunedSpec === 'function') ? tunedSpec(carId) : CAR_BY_ID[carId];
+  const cu = (!stock && typeof Save !== 'undefined' && Save.d.owned[carId]) ? custOf(carId) : null;
   return {
-    spec, paintIdx: paint || 0, dmg: 0, dmgLvl: 0, model: carModel(carId, paint || 0, 0, (typeof Save !== 'undefined' && Save.d.owned[carId]) ? custOf(carId) : null), _cu: (typeof Save !== 'undefined' && Save.d.owned[carId]) ? custOf(carId) : null, x: 0, y: 0, a: 0, vx: 0, vy: 0, w: 0, z: 0, vz: 0,
+    spec, paintIdx: paint || 0, dmg: 0, dmgLvl: 0, model: carModel(carId, paint || 0, 0, cu), _cu: cu, x: 0, y: 0, a: 0, vx: 0, vy: 0, w: 0, z: 0, vz: 0,
     steer: 0, thr: 0, brk: 0, hb: false, fi: 0, slip: 0, speed: 0, vf: 0, vl: 0, surf: 1, on: true, water: 0, edge: 0,
     air: false, roll: 0, pitch: 0, squash: 0, rpm: 0, gear: 1, shiftT: 0, sink: 0, hitT: 0, bump: 0, d: 0,
   };
@@ -16,6 +18,8 @@ function makeCar(carId, paint) {
 function placeCar(W, car, fi) {
   const P = trackPoint(W.track, fi, 0, {});
   car.x = P.x; car.y = P.y; car.a = P.a; car.vx = car.vy = car.w = car.z = car.vz = 0; car.fi = fi; car.air = false; car.sink = 0; car.steer = 0; car.slip = 0;
+  car.speed = 0; car.vf = 0; car.vl = 0; car._pvf = 0; car._pfi = fi; car.slide = 0; car.bite = 0; car.roll = 0; car.pitch = 0; car.squash = 0; car.bump = 0;
+  car._rev = 0; car._stuck = 0; car._px = null; car._py = null; car._pa = null; car._lerp = false; car._mkOn = false;
 }
 
 // v10l: the car moves about 30% slower on screen than before: a lower top speed (SPD_BASE) and a slower clock for the car
@@ -23,7 +27,7 @@ function placeCar(W, car, fi) {
 // reads like a rally car. PACE is the player's 'Game speed' setting (0.85 / 1 / 1.15).
 const SPD_BASE = 0.8, TEMPO = 0.836, KMH_DIV = 4.9; let PACE = 1; // v10o: Wagner asked for 10% more pace than v10l (TEMPO 0.76, KMH_DIV 5.4)
 const spdK = () => SPD_BASE * PACE;
-function kmhOf(v) { return v / KMH_DIV * 3.6; }
+function kmhOf(v) { return v / (KMH_DIV * (PACE || 1)) * 3.6; }
 function stepCar(run, car, inp, dt, fx) {
   dt *= TEMPO * (0.6 + 0.4 * PACE);
   const W = run.W, tr = W.track, sp = car.spec;
@@ -33,7 +37,10 @@ function stepCar(run, car, inp, dt, fx) {
   if (inp.direct) car.steer = st; else car.steer += clamp(st - car.steer, -rate * dt, rate * dt);
   car.thr = inp.thr; car.brk = inp.brk; car.hb = !!inp.hb; car.drift = !!inp.drift;
   const S = surfaceAt(W, car.x, car.y, W.free && !car.on ? null : car.fi, _S);
-  if (W.free && S.i < 0) S.fi = car.fi;
+  if (W.free && S.i < 0) {
+    S.fi = car.fi;
+    S.edge = 200;
+  }
   if (W.free) { const LP = tr.finishI - tr.startI; if (S.fi >= tr.finishI) S.fi -= LP; else if (S.fi < tr.startI) S.fi += LP; }
   car.fi = S.fi; car.on = S.on; car.edge = S.edge; car.d = S.d;
   const su = SURFS[S.surf];
@@ -56,6 +63,7 @@ function stepCar(run, car, inp, dt, fx) {
   if (car.air) {
     car.vz -= GRAV * dt; car.z += car.vz * dt;
     car.a += car.w * dt; car.w *= 1 - 1.5 * dt;
+    car.bump = 0; car.bite = 0; car.roll *= Math.max(0, 1 - 4 * dt);
     if (car.z <= 0) {
       car.z = 0; car.air = false; car.squash = Math.min(1, -car.vz / 110);
       if (fx) fx.land(car, -car.vz);
@@ -145,7 +153,7 @@ function stepCar(run, car, inp, dt, fx) {
   const tgt = car.air ? 1 : (run.state === 'count' ? car.thr * 0.8 : 0.28 + inG * 0.72);
   car.rpm += (tgt - car.rpm) * Math.min(1, 9 * dt);
   car.hitT = Math.max(0, car.hitT - dt);
-  if (!car.air) collideCar(run, car, fx);
+  if (!car.air || car.z < 12) collideCar(run, car, fx);
 }
 
 const _carC = [-8, 0, 8];
@@ -162,6 +170,7 @@ function collideCar(run, car, fx) {
       for (let j = W.gstart[c]; j < W.gstart[c + 1]; j++) {
         const o = W.gitems[j], fl = W.ofl[o];
         if (!(fl & 3) || (fl & OB_GONE)) continue;
+        if (car.air && ((fl & OB_KNOCK) || car.z >= 12)) continue;
         const ox = W.ox[o], oy = W.oy[o], dx0 = ox - car.x, dy0 = oy - car.y, rr = W.or[o] + 16;
         if (dx0 * dx0 + dy0 * dy0 > rr * rr) continue;
         for (let k = 0; k < 3; k++) {
@@ -185,13 +194,12 @@ function collideCar(run, car, fx) {
             nx = ex * rc - ey * rs; ny = ex * rs + ey * rc;
           }
           if (fl & OB_KNOCK) {
-            if (car.speed > 12) {
-              W.ofl[o] |= OB_GONE;
-              const heavy = W.or[o] > 3.2;
-              car.vx *= heavy ? 0.9 : 0.97; car.vy *= heavy ? 0.9 : 0.97;
-              if (fx) fx.knock(run, o, car);
-              break;
-            }
+            W.ofl[o] |= OB_GONE;
+            const soft = !!(fl & OB_SOFT), heavy = !soft && W.or[o] > 3.2;
+            const slow = soft ? 0.94 : heavy ? 0.9 : 0.97;
+            car.vx *= slow; car.vy *= slow;
+            if (fx) fx.knock(run, o, car, soft);
+            break;
           }
           car.x += nx * pen; car.y += ny * pen;
           const vn = car.vx * nx + car.vy * ny;
@@ -203,7 +211,7 @@ function collideCar(run, car, fx) {
             const imp = -vn;
             // glancing blows turn the nose away
             const cr = (ca * ny - sa * nx);
-            car.w += clamp(cr * imp * 0.012 * (k - 1 || 0.5) * (glance ? 0.3 : 1), -2.5, 2.5);
+            car.w += clamp(cr * imp * 0.012 * (k - 1) * (glance ? 0.3 : 1), -2.5, 2.5);
             if (imp > 25 && car.hitT <= 0) { car.hitT = 0.25; run.hits++; if (fx) fx.crash(car, imp, px - nx * CR, py - ny * CR, W.om[o], glance); }
           }
         }
@@ -213,22 +221,36 @@ function collideCar(run, car, fx) {
 }
 
 // ---------- a stage run ----------
-function makeRun(W, carId, paint, mode) {
+function makeRun(W, carId, paint, mode, opt) {
   const run = {
-    W, car: makeCar(carId, paint), t: 0, state: mode === 'free' ? 'free' : 'count', count: 3.6, mode: mode || 'race',
-    split: 0, splitT: [], penalty: 0, hits: 0, resets: 0, wrongT: 0, tick: 0, rec: [], finishT: 0, doneT: 0, topSpeed: 0, airT: 0, driftT: 0,
+    W, car: makeCar(carId, paint, opt), t: 0, state: mode === 'free' ? 'free' : 'count', count: 3.6, mode: mode || 'race',
+    split: 0, splitT: [], penalty: 0, hits: 0, resets: 0, wrongT: 0, tick: 0, runTick: 0, rec: [], finishT: 0, doneT: 0, topSpeed: 0, airT: 0, driftT: 0,
     wet: W.stage.weather === 'rain', msg: null,
   };
   placeCar(W, run.car, W.track.startI - 9);
   return run;
 }
 function resetCar(run, penalty) {
-  const tr = run.W.track, car = run.car;
-  let fi = clamp(car.fi - 3, tr.startI - 9, tr.finishI + 60);
+  if (!run || run.end || (run.state !== 'run' && run.state !== 'free')) return false;
+  const tr = run.W.track, car = run.car, minFi = tr.startI - 9, maxFi = tr.finishI + 60;
+  let fi = clamp(car.fi - 3, minFi, maxFi);
   // do not put the car in a ford or on a crest
+  if (tr.marks && tr.marks.length) {
+    for (let tries = 0; tries < 20; tries++) {
+      let bad = false;
+      for (const m of tr.marks) if ((m.t === 'ford' || m.t === 'jump') && Math.abs(fi - m.i) <= 8) { bad = true; fi = Math.max(minFi, m.i - 9); break; }
+      if (!bad || fi <= minFi) break;
+    }
+  }
   placeCar(run.W, car, fi);
-  run.resets++;
-  if (penalty && run.state === 'run') run.penalty += penalty;
+  run._sw = 0; run._tl = 0; run.wrongT = 0;
+  run.dOn = false; run.dCur = 0; run.dCombo = 0; run.dGap = 0;
+  if (typeof FF !== 'undefined' && (typeof G === 'undefined' || !G.run || G.run === run)) FF.air = false;
+  if (run.state === 'run') {
+    run.resets++;
+    if (penalty) run.penalty += penalty;
+  }
+  return true;
 }
 function stepRun(run, inp, fx) {
   const car = run.car, tr = run.W.track, dt = DT;
@@ -237,7 +259,7 @@ function stepRun(run, inp, fx) {
     const pc = Math.ceil(run.count);
     run.count -= dt;
     if (fx && Math.ceil(run.count) !== pc && run.count > 0) fx.beep(Math.ceil(run.count));
-    if (run.count <= 0) { run.state = 'run'; if (fx) fx.beep(0); }
+    if (run.count <= 0) { run.state = 'run'; run.runTick = 0; if (fx) fx.beep(0); }
   } else if (run.state === 'run') {
     run.t += dt;
     if (run.end) endDustStep(run, dt, fx); // v10q: no clock on the Endless Road; a dust storm follows you instead
@@ -261,12 +283,16 @@ function stepRun(run, inp, fx) {
       const f = car.fi - pfi > 1e-6 ? (tr.finishI - pfi) / (car.fi - pfi) : 1;
       run.finishT = run.t - dt * (1 - clamp(f, 0, 1)) + run.penalty;
       run.state = 'done'; run.doneT = 0;
+      if (run.dOn) { run.dPts = (run.dPts || 0) + run.dCur; run.dOn = false; run.dCur = 0; }
       if (fx) fx.finish(run);
     }
     // wrong way
-    const head = angDiff(car.a, tr.a[clamp(car.fi | 0, 0, tr.n - 1)]);
-    if (Math.abs(head) > 2.0 && car.vf > 30) run.wrongT += dt; else run.wrongT = 0;
-    if (run.tick % 12 === 0) run.rec.push(Math.round(car.x * 2), Math.round(car.y * 2), Math.round(car.a * 100));
+    const ta = tr.a[clamp(car.fi | 0, 0, tr.n - 1)];
+    const along = car.vx * Math.cos(ta) + car.vy * Math.sin(ta);
+    if (along < -15) run.wrongT += dt; else run.wrongT = Math.max(0, run.wrongT - dt * 2);
+    const rt = run.runTick || 0;
+    if (rt % 12 === 0) run.rec.push(Math.round(car.x * 2), Math.round(car.y * 2), Math.round(car.a * 100));
+    run.runTick = rt + 1;
   }
   // drift combo: each slide scores by angle and speed; slides strung together multiply; a knock or the grass loses it
   if (run.state === 'run' || run.state === 'free') {
@@ -281,10 +307,22 @@ function stepRun(run, inp, fx) {
       run.dGap = (run.dGap || 0) + dt;
     }
   }
-  // rescue
+  // rescue & free-roam soft map boundary
   if (run.end && run.state === 'run' && (car.sink > 0.55 || car.edge > 330)) endCrash(run, fx, car.sink > 0.55 ? 'water' : 'lost');
-  else if (car.sink > 0.55) { if (fx) fx.msg('Recovered +3s'); resetCar(run, 3); }
-  else if (car.edge > (run.W.free ? 900 : 330)) { if (fx) fx.msg(run.W.free ? 'Recovered' : 'Recovered +2s'); resetCar(run, 2); }
+  else if (car.sink > 0.55) { if (fx) fx.msg(run.W.free ? 'Recovered' : 'Recovered +3s'); resetCar(run, run.W.free ? 0 : 3); }
+  else if (run.W.free) {
+    const b = run.W.freeBounds;
+    if (b) {
+      let hit = false;
+      if (car.x < b[0]) { car.x = b[0]; if (car.vx < 0) car.vx = -car.vx * 0.4; hit = true; }
+      else if (car.x > b[2]) { car.x = b[2]; if (car.vx > 0) car.vx = -car.vx * 0.4; hit = true; }
+      if (car.y < b[1]) { car.y = b[1]; if (car.vy < 0) car.vy = -car.vy * 0.4; hit = true; }
+      else if (car.y > b[3]) { car.y = b[3]; if (car.vy > 0) car.vy = -car.vy * 0.4; hit = true; }
+      if (hit && fx && !(car._edgeMsgT > 0)) { car._edgeMsgT = 2.5; fx.msg(LANG === 'pt' ? 'Fim do mapa' : 'Edge of map'); }
+    }
+    if (car._edgeMsgT > 0) car._edgeMsgT -= dt;
+  }
+  else if (car.edge > 330) { if (fx) fx.msg('Recovered +2s'); resetCar(run, 2); }
 }
 
 // ---------- robot driver ----------
@@ -335,7 +373,7 @@ function botDrive(run, skill, out) {
   out.hb = false;
   if (Math.abs(err) > 0.9 && v > 60) { out.thr = 0.3; }
   // stuck: back up
-  car._stuck = (v < 6 && run.state === 'run') ? (car._stuck || 0) + DT : 0;
+  car._stuck = (v < 6 && (run.state === 'run' || run.state === 'free')) ? (car._stuck || 0) + DT : 0;
   if (car._stuck > 1.2) { car._rev = 0.9; car._stuck = 0; }
   if (car._rev > 0) { car._rev -= DT; out.thr = 0; out.brk = 1; out.steer = -out.steer; }
   return out;
@@ -357,9 +395,11 @@ function sideDrive(run, L, R, out) {
   if (run.state === 'count') { out.thr = L || R ? 1 : 0; out.steer = 0; run._sw = 0; return out; }
   let dir = (R ? 1 : 0) - (L ? 1 : 0); out.thr = 1;
   run._sw = run._sw || 0;
-  const both = L && R; // both thumbs brake, and the wheel stays where it was so you can brake into a hairpin
-  if (both) { out.brk = 1; out.thr = 0; dir = 0; }
-  const rate = (both ? 0 : dir === 0 ? SIDEP.back : (run._sw && sign(run._sw) !== dir ? SIDEP.flip * ((Save.d.set.stab | 0) === 3 ? 1.4 : 1) : SIDEP.wind)) * (Save.d.set.sw || 1);
+  const both = L && R; // both thumbs brake, and the wheel stays where it was while moving forward so you can brake into a hairpin
+  const brk = both || !!out.brake;
+  if (brk) { out.brk = 1; out.thr = 0; if (both) dir = 0; }
+  const holdWheel = both && car.vf >= 1;
+  const rate = (holdWheel ? 0 : dir === 0 ? SIDEP.back : (run._sw && sign(run._sw) !== dir ? SIDEP.flip * ((Save.d.set.stab | 0) === 3 ? 1.4 : 1) : SIDEP.wind)) * (Save.d.set.sw || 1);
   // wind on gently at first, then faster: a light touch is a nudge, a held thumb is full lock
   const ramp = dir === 0 ? 1 : 0.8 + Math.abs(run._sw);
   run._sw += clamp(dir - run._sw, -rate * ramp * DT, rate * ramp * DT);
@@ -399,6 +439,7 @@ function assistDrive(run, out, lvl) {
   if (ex > 0) out.steer = clamp(out.steer + sign(slipA) * Math.min(1, ex / 0.3) * A.cs, -1, 1);
   else if (A.keep && Math.abs(out.steer) < 0.04) {
     const tr = run.W.track, fi = car.fi, ahead = 10 + Math.round(car.speed / 20);
+    if (vf < 10 || Math.abs(angDiff(car.a, tr.a[clamp(fi | 0, 0, tr.n - 1)])) >= 1.2) return out;
     for (let j = -3; j <= ahead; j++) { const i = clamp(Math.round(fi + j), 0, tr.n - 1); if (Math.abs(tr.k[i]) > 1 / 900) return out; }
     if (!car.on) return out;
     trackPoint(tr, fi + 10 + car.speed / 30, 0, _as);
@@ -422,6 +463,8 @@ function cornerAllow(run, marg) {
 }
 function cornerAssist(run, out, lvl) {
   const car = run.car; if (!lvl || car.air || car._rev > 0 || out.brk || (run.state !== 'run' && run.state !== 'free')) return out;
+  const tr = run.W.track;
+  if (Math.abs(angDiff(car.a, tr.a[clamp(car.fi | 0, 0, tr.n - 1)])) >= 1.2) { run._cAs = 0; return out; }
   const allow = cornerAllow(run, lvl === 2 ? 0.95 : 0.9), v = car.speed;
   if (lvl === 1 && allow > 105 * spdK() / SPD_BASE) return out; // light: only the really tight ones
   if (v > allow) { out.thr = Math.min(out.thr, clamp(1 - (v - allow) / 10, 0, 1)); run._cAs = 1; } else run._cAs = 0;
@@ -441,9 +484,19 @@ function botTime(stage, carId, skill) {
 
 // ghost packing
 function packGhost(rec) {
-  const a = new Int16Array(rec.length);
-  let px = 0, py = 0, pa = 0;
-  for (let i = 0; i < rec.length; i += 3) { a[i] = rec[i] - px; a[i + 1] = rec[i + 1] - py; a[i + 2] = rec[i + 2] - pa; px = rec[i]; py = rec[i + 1]; pa = rec[i + 2]; }
+  if (!rec || rec.length < 3) return '';
+  const n = rec.length - (rec.length % 3);
+  const a = new Int16Array(n);
+  let px = rec[0], py = rec[1], pa = rec[2];
+  a[0] = 0; a[1] = 0; a[2] = 0;
+  for (let i = 3; i < n; i += 3) {
+    const dx = rec[i] - px, dy = rec[i + 1] - py;
+    const da = Math.round(angDiff(rec[i + 2] / 100, pa / 100) * 100);
+    a[i] = clamp(dx, -32767, 32767);
+    a[i + 1] = clamp(dy, -32767, 32767);
+    a[i + 2] = clamp(da, -32767, 32767);
+    px += a[i]; py += a[i + 1]; pa += a[i + 2];
+  }
   // first sample is absolute and may not fit in 16 bits: store it apart
   const u8 = new Uint8Array(a.buffer); let s = '';
   for (let i = 0; i < u8.length; i++) s += String.fromCharCode(u8[i]);
@@ -451,9 +504,15 @@ function packGhost(rec) {
 }
 function unpackGhost(str) {
   try {
-    const [head, b] = str.split('|'), h = head.split(',').map(Number), s = atob(b);
+    if (typeof str !== 'string' || !str.includes('|')) return null;
+    const [head, b] = str.split('|'), h = head.split(',').map(Number);
+    if (h.length < 3 || !Number.isFinite(h[0]) || !Number.isFinite(h[1]) || !Number.isFinite(h[2])) return null;
+    const s = atob(b);
+    if (s.length < 6 || (s.length % 6) !== 0) return null;
     const u8 = new Uint8Array(s.length); for (let i = 0; i < s.length; i++) u8[i] = s.charCodeAt(i);
-    const a = new Int16Array(u8.buffer), out = new Array(a.length);
+    const a = new Int16Array(u8.buffer);
+    if (a.length < 3) return null;
+    const out = new Array(a.length);
     let px = h[0], py = h[1], pa = h[2];
     out[0] = px; out[1] = py; out[2] = pa;
     for (let i = 3; i < a.length; i += 3) { px += a[i]; py += a[i + 1]; pa += a[i + 2]; out[i] = px; out[i + 1] = py; out[i + 2] = pa; }

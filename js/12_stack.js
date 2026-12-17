@@ -7,8 +7,25 @@ const SQ = 0.72;
 const OUTLINE = [22, 20, 34];
 const SH_DX = 0.55, SH_DY = 0.3;
 
+function disposeModel(m) {
+  if (!m) return;
+  if (m.strip) { m.strip.width = 0; m.strip = null; }
+  if (m.sil) { m.sil.width = 0; m.sil = null; }
+  if (m.bake) {
+    if (m.bake.atlas) m.bake.atlas.width = 0;
+    if (m.bake.shadow && m.bake.shadow.atlas) m.bake.shadow.atlas.width = 0;
+    m.bake = null;
+  }
+}
+
 function bakeModel(m, N) {
   if (m.bake && m.bake.N === N) return m.bake;
+  if (!m.strip) return m.bake;
+  if (m.bake) {
+    if (m.bake.atlas) m.bake.atlas.width = 0;
+    if (m.bake.shadow && m.bake.shadow.atlas) m.bake.shadow.atlas.width = 0;
+    m.bake = null;
+  }
   const { sw, sh, n, strip } = m;
   const R = Math.ceil(Math.hypot(sw, sh) / 2) + 1;
   const cw = 2 * R + 2, ch = Math.ceil(2 * R * SQ) + n + 3;
@@ -53,28 +70,29 @@ function bakeModel(m, N) {
     const scols = Math.max(1, Math.min(N, Math.floor(1024 / scw))), srows = Math.ceil(N / scols);
     const sat = makeCanvas(scols * scw, srows * sch), c2 = sat.getContext('2d');
     c2.imageSmoothingEnabled = false;
-    const step = n > 14 ? 2 : 1;
     for (let i = 0; i < N; i++) {
       const a = i / N * TAU, c = Math.cos(a), s = Math.sin(a);
       const ox = (i % scols) * scw + sax, oy = Math.floor(i / scols) * sch + say;
-      for (let k = 0; k < n; k += step) {
+      for (let k = 0; k < n; k++) {
         c2.setTransform(c, s * SQ, -s, c * SQ, ox + Math.round(k * SH_DX), oy + Math.round(k * SH_DY));
         c2.drawImage(sil, k * sw, 0, sw, sh, -sw / 2, -sh / 2, sw, sh);
       }
     }
+    sil.width = 0;
     shadow = { atlas: sat, cw: scw, ch: sch, ax: sax, ay: say, cols: scols };
   }
   m.bake = { atlas, cw, ch, ax, ay, cols, N, shadow };
+  if (!m.keepStrip && !m.live && m.strip) { m.strip.width = 0; m.strip = null; }
   return m.bake;
 }
 
 function drawBaked(ctx, m, sx, sy, ang) {
-  const b = m.bake;
+  const b = m.bake; if (!b) return;
   let i = Math.round(ang / TAU * b.N) % b.N; if (i < 0) i += b.N;
   ctx.drawImage(b.atlas, (i % b.cols) * b.cw, ((i / b.cols) | 0) * b.ch, b.cw, b.ch, Math.round(sx) - b.ax, Math.round(sy) - b.ay, b.cw, b.ch);
 }
 function drawBakedShadow(ctx, m, sx, sy, ang) {
-  const b = m.bake, s = b.shadow; if (!s) return;
+  const b = m.bake, s = b && b.shadow; if (!s) return;
   let i = Math.round(ang / TAU * b.N) % b.N; if (i < 0) i += b.N;
   ctx.drawImage(s.atlas, (i % s.cols) * s.cw, ((i / s.cols) | 0) * s.ch, s.cw, s.ch, Math.round(sx) - s.ax, Math.round(sy) - s.ay, s.cw, s.ch);
 }
@@ -83,33 +101,39 @@ function drawBakedShadow(ctx, m, sx, sy, ang) {
 const _scr = makeCanvas(96, 96), _scrx = _scr.getContext('2d');
 const _sil = makeCanvas(96, 96), _silx = _sil.getContext('2d');
 function drawStackLive(ctx, m, sx, sy, ang, o) {
+  if (!m.strip) { if (m.bake) drawBaked(ctx, m, sx, sy, ang); return; }
   o = o || {};
   const { sw, sh, n, strip } = m;
   const c = Math.cos(ang), s = Math.sin(ang);
-  const roll = o.roll || 0, pitch = o.pitch || 0, sc = o.scale || 1;
-  _scrx.setTransform(1, 0, 0, 1, 0, 0); _scrx.clearRect(0, 0, 96, 96); _scrx.imageSmoothingEnabled = false;
+  const roll = o.roll || 0, pitch = o.pitch || 0, sc = o.scale || 1, sp = o.spread || 1;
+  const R = Math.ceil(Math.hypot(sw, sh) * sc / 2) + 4;
+  const need = Math.max(96, 2 * R + 8, Math.ceil(2 * R * SQ) + Math.ceil(n * sp) + 16);
+  if (need > _scr.width) { _scr.width = _scr.height = need; _sil.width = _sil.height = need; }
+  const sz = _scr.width, ax = sz >> 1, ay = sz - Math.max(32, Math.ceil(R * SQ) + 4);
+  _scrx.setTransform(1, 0, 0, 1, 0, 0); _scrx.clearRect(0, 0, sz, sz); _scrx.imageSmoothingEnabled = false;
   for (let k = 0; k < n; k++) {
     // roll shifts upper slices across the car, pitch along it
     const lx = pitch * k, ly = roll * k;
     const ox = lx * c - ly * s, oy = (lx * s + ly * c) * SQ;
-    _scrx.setTransform(c * sc, s * SQ * sc, -s * sc, c * SQ * sc, 48 + ox, 64 - k * (o.spread || 1) + oy);
+    _scrx.setTransform(c * sc, s * SQ * sc, -s * sc, c * SQ * sc, ax + ox, ay - k * sp + oy);
     _scrx.drawImage(strip, k * sw, 0, sw, sh, -sw / 2, -sh / 2, sw, sh);
   }
-  const X = Math.round(sx) - 48, Y = Math.round(sy) - 64;
+  const X = Math.round(sx) - ax, Y = Math.round(sy) - ay;
   if (o.silhouette) {
     _silx.globalCompositeOperation = 'copy'; _silx.drawImage(_scr, 0, 0);
-    _silx.globalCompositeOperation = 'source-in'; _silx.fillStyle = o.silhouette; _silx.fillRect(0, 0, 96, 96);
+    _silx.globalCompositeOperation = 'source-in'; _silx.fillStyle = o.silhouette; _silx.fillRect(0, 0, sz, sz);
     ctx.drawImage(_sil, X, Y);
     return;
   }
   if (o.outline !== false) {
     _silx.globalCompositeOperation = 'copy'; _silx.drawImage(_scr, 0, 0);
-    _silx.globalCompositeOperation = 'source-in'; _silx.fillStyle = 'rgb(22,20,34)'; _silx.fillRect(0, 0, 96, 96);
+    _silx.globalCompositeOperation = 'source-in'; _silx.fillStyle = 'rgb(22,20,34)'; _silx.fillRect(0, 0, sz, sz);
     ctx.drawImage(_sil, X - 1, Y); ctx.drawImage(_sil, X + 1, Y); ctx.drawImage(_sil, X, Y - 1); ctx.drawImage(_sil, X, Y + 1);
   }
   ctx.drawImage(_scr, X, Y);
 }
 function drawStackShadowLive(ctx, m, sx, sy, ang, lift) {
+  if (!m.strip && !m.sil) { if (m.bake) drawBakedShadow(ctx, m, sx, sy, ang); return; }
   const { sw, sh, n } = m;
   if (!m.sil) {
     m.sil = makeCanvas(m.strip.width, m.strip.height); const x = m.sil.getContext('2d');
@@ -117,9 +141,12 @@ function drawStackShadowLive(ctx, m, sx, sy, ang, lift) {
   }
   const c = Math.cos(ang), s = Math.sin(ang);
   lift = lift || 0;
+  ctx.save();
   for (let k = 0; k < n; k += 2) {
-    ctx.setTransform(c, s * SQ, -s, c * SQ, Math.round(sx + (k + lift) * SH_DX), Math.round(sy + (k + lift) * SH_DY));
+    ctx.save();
+    ctx.transform(c, s * SQ, -s, c * SQ, Math.round(sx + (k + lift) * SH_DX), Math.round(sy + (k + lift) * SH_DY));
     ctx.drawImage(m.sil, k * sw, 0, sw, sh, -sw / 2, -sh / 2, sw, sh);
+    ctx.restore();
   }
-  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  ctx.restore();
 }

@@ -1,13 +1,25 @@
 'use strict';
-// challenges on the free-roam map: drift gates, jump marks, hidden festa junina flags, the beach radar and the racha
-const FF_FLAGS = [[120, -1, 34], [300, 1, 48], [470, -1, 30], [660, 1, 40], [770, -1, 56], [905, 1, 36], [1100, -1, 44], [1250, 1, 32], [1450, -1, 40], [1655, 1, 46], [1850, -1, 36], [1990, 1, 50]];
+// challenges on the free-roam maps (Vale do Sol & Serra da Neblina): drift gates with combos, jumps, hidden flags with hot/cold compass, speed radars, and tiered rachas
+const FF_FLAGS = [[120, -1, 38], [300, 1, 92], [470, -1, 130], [660, 1, 46], [770, -1, 145], [905, 1, 88], [1100, -1, 52], [1250, 1, 118], [1450, -1, 155], [1655, 1, 64], [1850, -1, 105], [1990, 1, 56]];
 const FF_GATES = [212, 406, 553, 746, 880, 1027, 1220, 1414, 1561, 1754, 1888, 2034];
 const FF_RADAR = 1150, FF_RACHA = [600, 2070];
-const FF = { W: null, flags: [], dk: 0, airT: 0, msgT: 0, prevFi: 0, gates: 0, rc: null, cool: 0, hudKey: '' };
-function ffSave() { const d = Save.d; d.free = d.free || {}; d.free.flags = d.free.flags || {}; return d.free; }
+const FF_RACHA_TIERS = [
+  { pay: 250, fee: 80, skill: 0.84, cars: null },
+  { pay: 450, fee: 120, skill: 0.92, cars: ['gaivota', 'opalao', 'sertanejo', 'bugre'] },
+  { pay: 750, fee: 160, skill: 1.0, cars: ['opalao', 'rebelde', 'onca'] },
+];
+const FF = { W: null, flags: [], totalFlags: 12, gatesList: FF_GATES, radarFi: FF_RADAR, racha: FF_RACHA, dk: 0, airT: 0, msgT: 0, prevFi: 0, gates: 0, gateCombo: 0, gateComboT: 0, gateCd: {}, rc: null, cool: 0, pingT: 0, hudKey: '' };
+function ffSave(W) {
+  const d = Save.d; d.free = d.free || {}; d.free.flags = d.free.flags || {};
+  if (W && W.stage && W.stage.id === 'br1') {
+    d.free.br1 = d.free.br1 || {}; d.free.br1.flags = d.free.br1.flags || {};
+    return d.free.br1;
+  }
+  return d.free;
+}
 function freeMapMarks(cv, W) {
   const c = cv.getContext('2d'), inf = cv.info, px = (x) => inf.ox + (x - inf.m.x0) * inf.sc, py = (y) => inf.oy + (y - inf.m.y0) * inf.sc;
-  const want = { igreja_br: ['#fff', 'church'], campinho: ['#3fae5a', 'pitch'], caixa_dagua: ['#5ab0f0', 'tank'], radar_br: ['#ff4a3a', 'radar'] };
+  const want = { igreja_br: ['#fff', 'church'], campinho: ['#3fae5a', 'pitch'], caixa_dagua: ['#5ab0f0', 'tank'], radar_br: ['#ff4a3a', 'radar'], balsa_casa: ['#f2c230', 'ferry'] };
   for (let i = 0; i < W.ox.length; i++) { const m = W.models[W.om[i]]; if (!m) continue; const w = want[m.name || m.key]; if (!w) continue;
     const x = px(W.ox[i]), y = py(W.oy[i]); c.fillStyle = w[0]; c.strokeStyle = '#15171c'; c.lineWidth = 1.5;
     if (w[1] === 'church') { c.fillRect(x - 3, y - 2, 6, 6); c.strokeRect(x - 3, y - 2, 6, 6); c.fillRect(x - 0.75, y - 7, 1.5, 5); c.fillRect(x - 2.5, y - 5.5, 5, 1.5); }
@@ -19,38 +31,113 @@ function freeMapMarks(cv, W) {
 }
 function freePlace(W, add, at, P, hw, person) {
   FF.flags = [];
-  const tr = W.track, rnd = mulberry32(W.seed + 77);
+  const tr = W.track, rnd = mulberry32(W.seed + 77), isSerra = W.stage.id === 'br1';
+  const fs = ffSave(W), got = fs.flags;
   // people on the village pavements
   for (const z of tr.zones || []) if (z.t === 'village' || z.kind === 'village' || z.village) { const i0 = z.i0 != null ? z.i0 : z.i, i1 = z.i1 != null ? z.i1 : i0 + 80; for (let i = i0 + 4; i < i1 - 4; i += 7) if (rnd() < 0.75) { const sd = rnd() < 0.5 ? -1 : 1; at(i, sd * (hw(i) + 5 + rnd() * 5)); if (person) person(P.x, P.y, P.a + (rnd() < 0.5 ? 0 : Math.PI)); } }
-  if (W.stage.id === 'br1') { for (const m of tr.marks) if (m.t === 'bridge') { at(m.i + 2, hw(m.i) + 16); add('balsa_casa', P.x, P.y, P.a, { force: 1, col: 0 }); for (const d of [-22, 22]) { at(m.i + d, -(hw(m.i) + 8)); add('placa_balsa', P.x, P.y, P.a + Math.PI / 2, { force: 1 }); } } return; }
-  const got = ffSave().flags;
+  if (isSerra) {
+    let bridgeFi = Math.round(tr.startI + (tr.finishI - tr.startI) * 0.48);
+    for (const m of tr.marks) if (m.t === 'bridge') {
+      bridgeFi = m.i;
+      at(m.i + 2, hw(m.i) + 16); add('balsa_casa', P.x, P.y, P.a, { force: 1, col: 0 });
+      for (const d of [-22, 22]) { at(m.i + d, -(hw(m.i) + 8)); add('placa_balsa', P.x, P.y, P.a + Math.PI / 2, { force: 1 }); }
+    }
+    const LP = Math.max(100, tr.finishI - tr.startI);
+    // 8 Serra flags scattered along and off-road among the araucaria woods
+    const serraSpec = [[0.08, -1, 46], [0.19, 1, 110], [0.31, -1, 135], [0.43, 1, 60], [0.56, -1, 120], [0.68, 1, 95], [0.79, -1, 140], [0.91, 1, 55]];
+    FF.totalFlags = serraSpec.length;
+    serraSpec.forEach((f, k) => {
+      if (got[k]) return;
+      const fi = Math.round(tr.startI + LP * f[0]);
+      at(fi, f[1] * (hw(fi) + f[2]));
+      const i = add('bandeirinha', P.x, P.y, P.a + 0.4 * f[1], { force: 1, col: 0 });
+      FF.flags.push({ k, i, x: P.x, y: P.y });
+    });
+    // Serra drift gates along twisty curves
+    const gates = [];
+    let lastG = tr.startI + 40;
+    for (let i = tr.startI + 80; i < tr.finishI - 60; i += 8) {
+      if (i - lastG >= 140 && Math.abs(tr.k[i]) > 1 / 340) {
+        gates.push(i); lastG = i;
+        for (const sd of [-1, 1]) { at(i, sd * (hw(i) + 3)); add('poste_portao', P.x, P.y, P.a, { force: 1, col: 0 }); }
+        if (gates.length >= 10) break;
+      }
+    }
+    FF.gatesList = gates;
+    // Ferry speed radar near the bridge
+    FF.radarFi = clamp(bridgeFi + 6, tr.startI + 40, tr.finishI - 40);
+    at(FF.radarFi, hw(FF.radarFi) + 9); add('radar_br', P.x, P.y, P.a + Math.PI / 2, { force: 1 });
+    // Hillclimb racha
+    const r0 = Math.round(tr.startI + LP * 0.22), r1 = Math.round(tr.startI + LP * 0.88);
+    FF.racha = [r0, r1];
+    at(r0 - 28, -(hw(r0) + 28)); FF.rpark = { x: P.x, y: P.y, a: P.a };
+    return;
+  }
+  FF.totalFlags = FF_FLAGS.length;
+  FF.gatesList = FF_GATES;
+  FF.radarFi = FF_RADAR;
+  FF.racha = FF_RACHA;
   FF_FLAGS.forEach((f, k) => { if (got[k]) return; at(f[0], f[1] * (hw(f[0]) + f[2])); const i = add('bandeirinha', P.x, P.y, P.a + 0.4 * f[1], { force: 1, col: 0 }); FF.flags.push({ k, i, x: P.x, y: P.y }); });
   for (const g of FF_GATES) for (const sd of [-1, 1]) { at(g, sd * (hw(g) + 3)); add('poste_portao', P.x, P.y, P.a, { force: 1, col: 0 }); }
   at(FF_RADAR, hw(FF_RADAR) + 9); add('radar_br', P.x, P.y, P.a + Math.PI / 2, { force: 1 });
   at(FF_RACHA[0] - 30, -(hw(FF_RACHA[0]) + 30)); FF.rpark = { x: P.x, y: P.y, a: P.a };
 }
 const ffL = (pt, en) => LANG === 'pt' ? pt : en;
-function ffPay(n) { if (n > 0 && Save.d.car === 'kombosa') n = Math.round(n * 1.3); Save.d.credits = Math.max(0, Save.d.credits + n); Save.store(); }
+function ffPay(n) { if (n > 0 && Save.d.car === 'kombosa') n = Math.round(n * 1.3); Save.d.credits = Math.max(0, Save.d.credits + n); Save.store(); return n; }
 function ffMsg(t, sub) { const e = document.getElementById('h-fmsg'); if (!e) return; e.innerHTML = t + (sub ? '<small>' + sub + '</small>' : ''); e.classList.add('on'); FF.msgT = 2.6; }
 const _ffp = { x: 0, y: 0, a: 0 };
 function ffLat(tr, car) { trackPoint(tr, car.fi, 0, _ffp); return (car.x - _ffp.x) * -Math.sin(_ffp.a) + (car.y - _ffp.y) * Math.cos(_ffp.a); }
 function ffKmh(car) { return Math.round(kmhOf(car.speed) * (Save.d.set.mph ? 0.621 : 1)); }
 function ffCross(a, b, g) { return b - a > 0 && b - a < 6 && a < g && b >= g; }
+const FF_ARROWS = ['↑', '↗', '→', '↘', '↓', '↙', '←', '↖'];
 function freeStep(run, dt) {
-  const W = run.W, tr = W.track, car = run.car, fs = ffSave();
-  if (FF.W !== W) { FF.W = W; FF.prevFi = car.fi; FF.dk = 0; FF.gates = 0; FF.rc = null; FF.cool = 0; FF.air = false; FF.hudKey = ''; G.ghost = null; }
+  const W = run.W, tr = W.track, car = run.car, fs = ffSave(W), isSerra = W.stage.id === 'br1';
+  if (FF.W !== W) { FF.W = W; FF.prevFi = car.fi; FF.dk = 0; FF.gates = 0; FF.gateCombo = 0; FF.gateComboT = 0; FF.gateCd = {}; FF.rc = null; FF.cool = 0; FF.air = false; FF.pingT = 0; FF.hudKey = ''; G.ghost = null; }
   const fi = car.fi, pf = FF.prevFi; FF.prevFi = fi;
   FF.dk = Math.max(FF.dk * Math.exp(-dt * 2.5), driftK(car));
+  if (FF.gateComboT > 0) { FF.gateComboT -= dt; if (FF.gateComboT <= 0) FF.gateCombo = 0; }
   if (FF.msgT > 0) { FF.msgT -= dt; if (FF.msgT <= 0) { const e = document.getElementById('h-fmsg'); if (e) e.classList.remove('on'); } }
-  // flags
-  for (let j = FF.flags.length - 1; j >= 0; j--) { const f = FF.flags[j]; if (Math.hypot(car.x - f.x, car.y - f.y) < 16) {
-    W.ofl[f.i] |= OB_GONE; fs.flags[f.k] = 1; FF.flags.splice(j, 1); const n = Object.keys(fs.flags).length;
-    if (n >= FF_FLAGS.length) { ffPay(40 + 300); ffMsg(ffL('Todas as bandeirinhas!', 'Every flag found!'), '+340 CR'); } else { ffPay(40); ffMsg(ffL('Bandeirinha ', 'Flag ') + n + '/' + FF_FLAGS.length, '+40 CR'); }
-    Audio2.buy && Audio2.buy(); } }
-  const fam = W.stage.id !== 'br1';
-  // drift gates
-  if (fam) for (const g of FF_GATES) if (ffCross(pf, fi, g)) {
-    if (Math.abs(ffLat(tr, car)) < tr.w[g] + 6) { if (FF.dk > 0.45) { FF.gates++; ffPay(10); dailyHit('gate'); ffMsg(ffL('Portão de derrapagem!', 'Drift gate!'), '+10 CR'); } else if ((FF.fails = (FF.fails || 0) + 1) <= 2) ffMsg(ffL('Portão: passe derrapando!', 'Gate: go through sideways!')); }
+  // flags + hot/cold proximity compass
+  let nearD = 1e9, nearF = null;
+  for (let j = FF.flags.length - 1; j >= 0; j--) {
+    const f = FF.flags[j], d = Math.hypot(car.x - f.x, car.y - f.y);
+    if (d < 18) {
+      W.ofl[f.i] |= OB_GONE; fs.flags[f.k] = 1; FF.flags.splice(j, 1); const n = Object.keys(fs.flags).length;
+      if (n >= FF.totalFlags) { const got = ffPay(40 + 300); ffMsg(ffL('Todas as bandeirinhas!', 'Every flag found!'), '+' + got + ' CR'); }
+      else { const got = ffPay(40); ffMsg(ffL('Bandeirinha ', 'Flag ') + n + '/' + FF.totalFlags, '+' + got + ' CR'); }
+      Audio2.buy && Audio2.buy();
+    } else if (d < nearD) { nearD = d; nearF = f; }
+  }
+  let compTxt = '';
+  if (nearF) {
+    const scrAng = Math.atan2(nearF.y - car.y, nearF.x - car.x) + (cam.phi || 0) + Math.PI / 2;
+    const ai = ((Math.round(scrAng / (TAU / 8)) % 8) + 8) % 8;
+    const distM = Math.max(1, Math.round(nearD / 7.5));
+    const temp = nearD < 65 ? ffL('FOGO!', 'HOT!!') : nearD < 150 ? ffL('Quente', 'Hot') : nearD < 290 ? ffL('Morno', 'Warm') : ffL('Frio', 'Cold');
+    compTxt = '🚩 ' + FF_ARROWS[ai] + ' ' + distM + 'm · ' + temp;
+    if (nearD < 250) {
+      FF.pingT -= dt;
+      if (FF.pingT <= 0) {
+        const prox = clamp(1 - nearD / 250, 0, 1);
+        FF.pingT = lerp(1.5, 0.26, prox);
+        if (Audio2.ping) Audio2.ping(prox);
+      }
+    } else FF.pingT = 0.4;
+  }
+  // drift gates with combo multiplier
+  for (const g of FF.gatesList) if (ffCross(pf, fi, g)) {
+    if (Math.abs(ffLat(tr, car)) < tr.w[g] + 6) {
+      if (FF.dk > 0.45) {
+        if (G.time >= (FF.gateCd[g] || 0)) {
+          FF.gateCd[g] = G.time + 12; FF.gates++;
+          FF.gateCombo = FF.gateComboT > 0 ? Math.min(5, FF.gateCombo + 1) : 1;
+          FF.gateComboT = 22;
+          const got = ffPay(10 * FF.gateCombo); dailyHit('gate');
+          ffMsg(ffL('Portão de derrapagem', 'Drift gate') + (FF.gateCombo > 1 ? ' x' + FF.gateCombo + '!' : '!'), '+' + got + ' CR');
+          Audio2.chime && Audio2.chime();
+        }
+      } else if ((FF.fails = (FF.fails || 0) + 1) <= 2) ffMsg(ffL('Portão: passe derrapando!', 'Gate: go through sideways!'));
+    }
   }
   // jumps: a mark out of 10 on landing
   if (car.air && !FF.air) { FF.air = true; FF.airT = 0; FF.ax = car.x; FF.ay = car.y; }
@@ -58,66 +145,126 @@ function freeStep(run, dt) {
   if (!car.air && FF.air) { FF.air = false; const t = FF.airT;
     if (t > 0.3) { const slip = Math.abs(Math.atan2(car.vl || 0, Math.max(1, Math.abs(car.vf || 0)))); let nota = clamp(t * 9, 0, 9) + (slip < 0.15 ? 1 : 0) - (car.hitT > 0 ? 3 : 0); nota = clamp(Math.round(nota * 10) / 10, 0, 10);
       if (nota >= 6) dailyHit('jump');
-      const best = fs.jump || 0, pay = Math.round(nota * 2) + (nota > best ? 15 : 0); if (nota > best) fs.jump = nota; ffPay(pay);
-      ffMsg(ffL('Salto: nota ', 'Jump: ') + nota.toFixed(1).replace('.', LANG === 'pt' ? ',' : '.') + (nota > best ? ffL(' (recorde!)', ' (best!)') : ''), '+' + pay + ' CR'); } }
-  // beach radar
-  if (fam && ffCross(pf, fi, FF_RADAR) && car.on) { const k = Math.round(kmhOf(car.speed)), best = fs.radar || 0; if (k >= 110) dailyHit('radar'); const u = Save.d.set.mph ? ' mph' : ' km/h';
-    if (k > best) { fs.radar = k; const pay = best ? 20 : 10; ffPay(pay); ffMsg(ffL('Radar da praia: ', 'Beach radar: ') + ffKmh(car) + u, ffL('Recorde! +', 'Record! +') + pay + ' CR'); }
-    else { Save.store(); ffMsg(ffL('Radar da praia: ', 'Beach radar: ') + ffKmh(car) + u, ffL('Recorde: ', 'Record: ') + Math.round(best * (Save.d.set.mph ? 0.621 : 1)) + u); } }
-  if (fam) rachaStep(run, dt, pf, fi);
+      const best = fs.jump || 0, pay = Math.round(nota * 2) + (nota > best ? 15 : 0); if (nota > best) fs.jump = nota; const got = ffPay(pay);
+      ffMsg(ffL('Salto: nota ', 'Jump: ') + nota.toFixed(1).replace('.', LANG === 'pt' ? ',' : '.') + (nota > best ? ffL(' (recorde!)', ' (best!)') : ''), '+' + got + ' CR'); } }
+  // speed radar (beach radar on br0, ferry radar on br1)
+  if (ffCross(pf, fi, FF.radarFi) && car.on) {
+    const k = Math.round(kmhOf(car.speed)), best = fs.radar || 0; if (k >= 110) dailyHit('radar');
+    const u = Save.d.set.mph ? ' mph' : ' km/h', lbl = isSerra ? ffL('Radar da balsa: ', 'Ferry radar: ') : ffL('Radar da praia: ', 'Beach radar: ');
+    if (k > best) { fs.radar = k; const pay = best ? 20 : 10, got = ffPay(pay); ffMsg(lbl + ffKmh(car) + u, ffL('Recorde! +', 'Record! +') + got + ' CR'); }
+    else { ffMsg(lbl + ffKmh(car) + u, ffL('Recorde: ', 'Record: ') + Math.round(best * (Save.d.set.mph ? 0.621 : 1)) + u); }
+  }
+  rachaStep(run, dt, pf, fi, fs, isSerra);
   trafficStep(run, dt);
   FF.achT = (FF.achT || 0) + dt; if (FF.achT > 2) { FF.achT = 0; achCheck(false); }
   // hud chips
-  const n = Object.keys(fs.flags).length, key = (fam ? 'v' : 's') + n + '|' + FF.gates + '|' + (fs.jump || 0) + '|' + (fs.radar || 0) + LANG;
-  if (key !== FF.hudKey) { FF.hudKey = key; const e = document.getElementById('h-ff'); if (e) e.innerHTML = !fam ? (fs.jump ? '<span>' + ffL('Melhor salto ', 'Best jump ') + fs.jump + '</span>' : '') : '<span>' + ffL('Bandeirinhas ', 'Flags ') + n + '/' + FF_FLAGS.length + '</span><span>' + ffL('Portões ', 'Gates ') + FF.gates + '</span>' + (fs.radar ? '<span>' + ffL('Radar ', 'Radar ') + Math.round(fs.radar * (Save.d.set.mph ? 0.621 : 1)) + '</span>' : ''); }
+  const n = Object.keys(fs.flags).length, rLv = (fs.rachaLv || 0) + 1;
+  const key = (isSerra ? 's' : 'v') + n + '|' + FF.gates + '|' + FF.gateCombo + '|' + (fs.radar || 0) + '|' + rLv + '|' + compTxt + '|' + (Save.d.set.mph ? 1 : 0) + LANG;
+  if (key !== FF.hudKey) {
+    FF.hudKey = key;
+    const e = document.getElementById('h-ff');
+    if (e) e.innerHTML = '<span>' + ffL('Bandeirinhas ', 'Flags ') + n + '/' + FF.totalFlags + '</span>'
+      + (compTxt ? '<span>' + compTxt + '</span>' : '')
+      + '<span>' + ffL('Portões ', 'Gates ') + FF.gates + (FF.gateCombo > 1 ? ' (x' + FF.gateCombo + ')' : '') + '</span>'
+      + (fs.radar ? '<span>' + ffL('Radar ', 'Radar ') + Math.round(fs.radar * (Save.d.set.mph ? 0.621 : 1)) + '</span>' : '');
+  }
 }
-// ----- racha: a rival waits by the dirt road and races you to the church -----
-function rachaProg(fi) { const tr = FF.W.track, LP = tr.finishI - tr.startI; return fi < FF_RACHA[0] - 200 ? fi + LP : fi; }
-function rachaStep(run, dt, pf, fi) {
+// ----- tiered racha: rival waits by the road and races you across the map (tiers 1 -> 3) -----
+function rachaStep(run, dt, pf, fi, fs, isSerra) {
   const car = run.car, tr = run.W.track, btn = document.getElementById('h-racha'), bar = document.getElementById('h-rbar');
+  const r0 = FF.racha[0], r1 = FF.racha[1];
   let rc = FF.rc;
   if ((!rc || rc.st === 'invite') && !bar.hidden) bar.hidden = true;
   if (FF.cool > 0) FF.cool -= dt;
-  if (!rc && FF.cool <= 0 && fi > FF_RACHA[0] - 120 && fi < FF_RACHA[0] - 40 && FF.rpark) {
-    const pool = CARS.filter(c => c.id !== car.spec.id), sp = pool[(Math.random() * pool.length) | 0];
-    rc = FF.rc = { st: 'invite', t: 0, id: sp.id, paint: (Math.random() * sp.paints.length) | 0, name: ['Tonhão', 'Biel', 'Cleitinho', 'Rafinha', 'Zé do Posto', 'Juninho'][(Math.random() * 6) | 0] };
+  if (!rc && FF.cool <= 0 && fi > r0 - 120 && fi < r0 - 40 && FF.rpark) {
+    const tierIdx = clamp(fs.rachaLv || 0, 0, FF_RACHA_TIERS.length - 1), tier = FF_RACHA_TIERS[tierIdx];
+    const basePool = tier.cars ? CARS.filter(c => tier.cars.includes(c.id)) : CARS;
+    const pool = basePool.filter(c => c.id !== car.spec.id);
+    const sp = (pool.length ? pool : CARS)[(Math.random() * (pool.length ? pool.length : CARS.length)) | 0];
+    const names = isSerra ? ['Seu Bento', 'Zé da Serra', 'Tião', 'Chico', 'Vitor', 'Léo'] : ['Tonhão', 'Biel', 'Cleitinho', 'Rafinha', 'Zé do Posto', 'Juninho'];
+    rc = FF.rc = { st: 'invite', t: 0, tierIdx, tier, id: sp.id, paint: (Math.random() * sp.paints.length) | 0, name: names[(Math.random() * names.length) | 0], r0, r1, isSerra };
     G.ghost = { x: FF.rpark.x, y: FF.rpark.y, a: FF.rpark.a, model: carModel(sp.id, rc.paint), solid: true };
-    btn.textContent = ffL('Aceitar racha', 'Accept the race'); btn.hidden = false; btn.onclick = () => rachaGo(run);
-    ffMsg(rc.name + ffL(' chama pra um racha!', ' wants a race!'), ffL('Até a igreja. Ganhou: +250 CR. Perdeu: paga a gasolina.', 'To the church. Win: +250 CR. Lose: you pay for the fuel.')); FF.msgT = 5;
+    btn.textContent = ffL('Aceitar racha Nv ', 'Accept race Lv ') + (tierIdx + 1); btn.hidden = false; btn.onclick = () => rachaGo(run);
+    const goal = isSerra ? ffL('Subida da serra', 'Hillclimb to the summit') : ffL('Até a igreja', 'To the church');
+    ffMsg(rc.name + ffL(' chama pra um racha Nv ' + (tierIdx + 1) + '!', ' wants a Lv ' + (tierIdx + 1) + ' race!'),
+      goal + ffL('. Ganhou: +' + tier.pay + ' CR. Perdeu: −' + tier.fee + ' CR.', '. Win: +' + tier.pay + ' CR. Lose: −' + tier.fee + ' CR.'));
+    FF.msgT = 5;
   }
   if (!rc) return;
   rc.t += dt;
-  if (rc.st === 'invite') { if (rc.t > 9 || fi > FF_RACHA[0] + 60 || fi < FF_RACHA[0] - 200) { btn.hidden = true; G.ghost = null; FF.rc = null; FF.cool = 30; } return; }
+  if (rc.st === 'invite') { if (rc.t > 9 || fi > r0 + 60 || fi < r0 - 200) { btn.hidden = true; G.ghost = null; FF.rc = null; FF.cool = 30; } return; }
   if (rc.st === 'count') {
-    for (const [c, s] of [[car, rc.ps], [rc.run.car, rc.rs]]) { c.x = s.x; c.y = s.y; c.a = s.a; c.vx = c.vy = c.w = 0; c.speed = 0; c.fi = FF_RACHA[0]; }
-    const n = Math.ceil(3 - rc.t); if (n !== rc.lastN) { rc.lastN = n; UI.count(n > 0 ? n : 0); if (n > 0) Audio2.click && Audio2.click(); }
-    if (rc.t >= 3) { rc.st = 'race'; rc.t = 0; rc.pp = FF_RACHA[0]; rc.rp = FF_RACHA[0]; }
+    for (const [c, s] of [[car, rc.ps], [rc.run.car, rc.rs]]) { c.x = s.x; c.y = s.y; c.a = s.a; c.vx = c.vy = c.w = c.vf = c.vl = c.speed = 0; c.fi = rc.r0; }
+    if (rc.t >= 3) {
+      rc.st = 'race'; rc.t = 0;
+      rc.pp = rc.r0; rc.rp = rc.r0;
+      rc.lastFi = rc.r0; rc.rLastFi = rc.r0;
+      rc.cp1 = false; rc.cp2 = false;
+      rc.cp1Fi = Math.round(lerp(rc.r0, rc.r1, 0.34));
+      rc.cp2Fi = Math.round(lerp(rc.r0, rc.r1, 0.68));
+      UI.count(0); Audio2.beep && Audio2.beep(0);
+    } else {
+      const n = Math.ceil(3 - rc.t);
+      if (n !== rc.lastN) { rc.lastN = n; UI.count(n); if (Audio2.beep) Audio2.beep(n); else Audio2.click && Audio2.click(); }
+    }
   } else if (rc.st === 'race' || rc.st === 'end') {
     const rr = rc.run; botDrive(rr, rc.skill, rc.inp); stepRun(rr, rc.inp, null);
-    const rpNow = rachaProg(rr.car.fi), ppNow = rachaProg(fi);
-    rc.rp += clamp(rpNow - rc.rp, -2, 1.5); rc.pp += clamp(ppNow - rc.pp, -2, 1.5);
-    // a gentle rubber band so it stays a race
-    const gap = rc.rp - rc.pp; rc.skill = clamp(0.86 - gap * 0.0012, 0.72, 0.95);
+    const LP = tr.finishI - tr.startI;
+    let df = fi - rc.lastFi; if (df < -LP / 2) df += LP; else if (df > LP / 2) df -= LP;
+    rc.pp += clamp(df, -2, 1.5); rc.lastFi = fi;
+    let rdf = rr.car.fi - rc.rLastFi; if (rdf < -LP / 2) rdf += LP; else if (rdf > LP / 2) rdf -= LP;
+    rc.rp += clamp(rdf, -2, 1.5); rc.rLastFi = rr.car.fi;
+    if (!rc.cp1 && rc.pp >= rc.cp1Fi && Math.abs(fi - rc.cp1Fi) < 90) rc.cp1 = true;
+    if (rc.cp1 && !rc.cp2 && rc.pp >= rc.cp2Fi && Math.abs(fi - rc.cp2Fi) < 90) rc.cp2 = true;
+    // a gentle rubber band centred around the tier's base skill
+    const gap = rc.rp - rc.pp, baseSk = rc.tier.skill;
+    rc.skill = clamp(baseSk - gap * 0.0012, baseSk - 0.14, Math.min(1.06, baseSk + 0.09));
     G.ghost.x = rr.car.x; G.ghost.y = rr.car.y; G.ghost.a = rr.car.a;
-    const span = FF_RACHA[1] - FF_RACHA[0];
-    bar.firstElementChild.style.left = clamp((rc.rp - FF_RACHA[0]) / span * 100, 0, 100) + '%'; bar.lastElementChild.style.left = clamp((rc.pp - FF_RACHA[0]) / span * 100, 0, 100) + '%';
+    const span = Math.max(1, rc.r1 - rc.r0);
+    bar.firstElementChild.style.left = clamp((rc.rp - rc.r0) / span * 100, 0, 100) + '%'; bar.lastElementChild.style.left = clamp((rc.pp - rc.r0) / span * 100, 0, 100) + '%';
     if (rc.st === 'race') {
-      if (rc.pp >= FF_RACHA[1]) { rc.st = 'end'; rc.t = 0; ffPay(250); Save.d.free.rachaW = (Save.d.free.rachaW || 0) + 1; dailyHit('racha'); ffMsg(ffL('Você ganhou o racha!', 'You won the race!'), '+250 CR'); FF.msgT = 4; Audio2.buy && Audio2.buy(); }
-      else if (rc.rp >= FF_RACHA[1] || rc.t > 150) { rc.st = 'end'; rc.t = 0; const fee = Math.min(80, Save.d.credits); ffPay(-fee); ffMsg(rc.name + ffL(' chegou primeiro.', ' got there first.'), ffL('Você paga a gasolina: -', 'You pay for the fuel: -') + fee + ' CR'); FF.msgT = 4; }
+      if (rc.cp1 && rc.cp2 && rc.pp >= rc.r1) {
+        rc.st = 'end'; rc.t = 0;
+        Save.d.free.rachaW = (Save.d.free.rachaW || 0) + 1;
+        const promoted = (fs.rachaLv || 0) < FF_RACHA_TIERS.length - 1;
+        if (promoted) fs.rachaLv = (fs.rachaLv || 0) + 1;
+        const got = ffPay(rc.tier.pay); dailyHit('racha');
+        ffMsg(ffL('Você ganhou o racha!', 'You won the race!'), '+' + got + ' CR' + (promoted ? ffL(' · Racha Nv ' + (fs.rachaLv + 1) + ' liberado!', ' · Lv ' + (fs.rachaLv + 1) + ' unlocked!') : ''));
+        FF.msgT = 4; Audio2.buy && Audio2.buy();
+      } else if (rc.rp >= rc.r1 || rc.t > 150) {
+        rc.st = 'end'; rc.t = 0; const fee = Math.min(rc.tier.fee, Save.d.credits); ffPay(-fee);
+        ffMsg(rc.name + ffL(' chegou primeiro.', ' got there first.'), ffL('Você paga a gasolina: −', 'You pay for the fuel: −') + fee + ' CR'); FF.msgT = 4;
+      }
     } else if (rc.t > 3.5) { G.ghost = null; FF.rc = null; FF.cool = 25; bar.hidden = true; }
   }
 }
 const TRAFFIC = [['besouro', 400], ['kombosa', 1050], ['quadrado', 1650], ['opalao', 820]];
 function trafficStep(run, dt) {
   const W = run.W, car = run.car;
-  if (!FF.traffic) { FF.traffic = TRAFFIC.map(([id, fi], k) => { const sp = CAR_BY_ID[id], r = makeRun(W, id, (k * 3 + 1) % sp.paints.length, 'free'); r.car.model = carModel(id, (k * 3 + 1) % sp.paints.length); placeCar(W, r.car, fi); return { r, inp: {}, cap: 95 + k * 12 }; }); G.extra = FF.traffic.map(t => ({ x: t.r.car.x, y: t.r.car.y, a: t.r.car.a, model: t.r.car.model })); }
+  if (!FF.traffic) { FF.traffic = TRAFFIC.map(([id, fi], k) => { const sp = CAR_BY_ID[id], r = makeRun(W, id, (k * 3 + 1) % sp.paints.length, 'free', { stock: true }); r.car.model = carModel(id, (k * 3 + 1) % sp.paints.length); placeCar(W, r.car, Math.min(fi, W.track.finishI - 20)); return { r, inp: {}, cap: 95 + k * 12 }; }); G.extra = FF.traffic.map(t => ({ x: t.r.car.x, y: t.r.car.y, a: t.r.car.a, model: t.r.car.model })); }
   FF.traffic.forEach((t, k) => {
     const c = t.r.car; botDrive(t.r, 0.55, t.inp); if (c.speed > t.cap) { t.inp.thr = 0; t.inp.brk = c.speed > t.cap + 25 ? 0.4 : 0; }
     // give way: a car close ahead of it on the road makes it ease off
     const dx = car.x - c.x, dy = car.y - c.y, d = Math.hypot(dx, dy);
     if (d < 60 && (dx * Math.cos(c.a) + dy * Math.sin(c.a)) > 0) { t.inp.thr = 0; t.inp.brk = 0.5; }
     stepRun(t.r, t.inp, null);
-    if (d < 14 && d > 0.01) { const nx = dx / d, ny = dy / d, push = 14 - d; car.x += nx * push; car.y += ny * push; const vn = car.vx * nx + car.vy * ny; if (vn < 0) { car.vx -= vn * nx * 1.4; car.vy -= vn * ny * 1.4; } if (!t.hitT || t.hitT <= 0) { Audio2.crash && Audio2.crash(0.35); t.hitT = 1; } }
+    if (!car.air && !c.air) {
+      const dx2 = car.x - c.x, dy2 = car.y - c.y, d2 = Math.hypot(dx2, dy2);
+      if (d2 < 14 && d2 > 0.01) {
+        const nx = dx2 / d2, ny = dy2 / d2, push = (14 - d2) * 0.5;
+        car.x += nx * push; car.y += ny * push; c.x -= nx * push; c.y -= ny * push;
+        const rvn = (car.vx - c.vx) * nx + (car.vy - c.vy) * ny;
+        if (rvn < 0) {
+          const j = -(1 + 0.25) * rvn * 0.5;
+          car.vx += j * nx; car.vy += j * ny; c.vx -= j * nx; c.vy -= j * ny;
+          if (!t.hitT || t.hitT <= 0) {
+            if (-rvn > 35) { run.hits++; cam.shake = Math.min(1, cam.shake + Math.min(0.45, -rvn / 280)); Audio2.crash && Audio2.crash(Math.min(0.7, -rvn / 180)); }
+            else Audio2.crash && Audio2.crash(0.25);
+            t.hitT = 0.6;
+          }
+        }
+      }
+    }
     if (t.hitT > 0) t.hitT -= dt;
     const g = G.extra[k]; g.x = c.x; g.y = c.y; g.a = c.a;
   });
@@ -125,19 +272,22 @@ function trafficStep(run, dt) {
 function rachaGo(run) {
   const rc = FF.rc, tr = run.W.track, btn = document.getElementById('h-racha'); if (!rc || rc.st !== 'invite') return;
   btn.hidden = true; Audio2.click && Audio2.click();
-  const P = { x: 0, y: 0, a: 0 }, half = Math.min(9, tr.w[FF_RACHA[0]] * 0.4);
-  trackPoint(tr, FF_RACHA[0], -half, P); rc.ps = { x: P.x, y: P.y, a: P.a };
-  trackPoint(tr, FF_RACHA[0], half, P); rc.rs = { x: P.x, y: P.y, a: P.a };
-  rc.run = makeRun(run.W, rc.id, rc.paint, 'free'); rc.run.car.model = carModel(rc.id, rc.paint); rc.inp = {}; rc.skill = 0.86;
+  const P = { x: 0, y: 0, a: 0 }, half = Math.min(9, tr.w[rc.r0] * 0.4);
+  trackPoint(tr, rc.r0, -half, P); rc.ps = { x: P.x, y: P.y, a: P.a };
+  trackPoint(tr, rc.r0, half, P); rc.rs = { x: P.x, y: P.y, a: P.a };
+  rc.run = makeRun(run.W, rc.id, rc.paint, 'free', { stock: true }); rc.run.car.model = carModel(rc.id, rc.paint); rc.inp = {}; rc.skill = rc.tier.skill;
+  placeCar(run.W, run.car, rc.r0); placeCar(run.W, rc.run.car, rc.r0);
+  run.car.x = rc.ps.x; run.car.y = rc.ps.y; run.car.a = rc.ps.a;
+  rc.run.car.x = rc.rs.x; rc.run.car.y = rc.rs.y; rc.run.car.a = rc.rs.a;
   rc.st = 'count'; rc.t = 0; rc.lastN = -1;
   G.ghost.model = rc.run.car.model; G.ghost.x = rc.rs.x; G.ghost.y = rc.rs.y; G.ghost.a = rc.rs.a;
-  run.car.fi = FF_RACHA[0]; FF.prevFi = FF_RACHA[0];
+  FF.prevFi = rc.r0;
   document.getElementById('h-rbar').hidden = false;
 }
-function freeReset() { FF.W = null; FF.rc = null; G.ghost = null; FF.traffic = null; G.extra = null; for (const id of ['h-racha', 'h-rbar']) { const e = document.getElementById(id); if (e) e.hidden = true; } for (const id of ['h-ff', 'h-fmsg']) { const e = document.getElementById(id); if (e) { e.innerHTML = ''; e.classList.remove('on'); } } }
+function freeReset() { FF.W = null; FF.rc = null; FF.fails = 0; FF.gateCombo = 0; FF.gateComboT = 0; FF.gateCd = {}; FF.air = false; FF.pingT = 0; G.ghost = null; FF.traffic = null; G.extra = null; for (const id of ['h-racha', 'h-rbar']) { const e = document.getElementById(id); if (e) e.hidden = true; } for (const id of ['h-ff', 'h-fmsg']) { const e = document.getElementById(id); if (e) { e.innerHTML = ''; e.classList.remove('on'); } } }
 function stepGame(dt) {
   if (G.chunkBoost > 0) G.chunkBoost -= dt;
-  if (G.run && G.run.end) { if (G.run.cpHit) endNext(G.run); else endPrebuild(G.run); if (G.run.end.tod) endTod(G.run.end, endDist(G.run) / 1000); }
+  if (G.run && G.run.end) { if (G.run.cpHit) endNext(G.run); else endPrebuild(G.run); if (G.run.end.tod) endTod(G.run.end, endDist(G.run) / 1000, dt); }
   const run = G.run;
   G.time += dt;
   G.acc += Math.min(dt, 0.1);
@@ -147,7 +297,8 @@ function stepGame(dt) {
   while (G.acc >= DT) {
     G.acc -= DT;
     car0._px = car0.x; car0._py = car0.y; car0._pa = car0.a;
-    if (G.attract || G.auto) { botDrive(run, G.auto || 0.8, inp); inp.assist = 0; } else if (hasUI) { UI.readInput(inp); if (inp.ctl === 'tilt') tiltDrive(run, inp.tilt, inp.tbrk, inp); else sideDrive(run, inp.L, inp.R, inp); assistDrive(run, inp, Save.d.set.stab == null ? 3 : Save.d.set.stab); cornerAssist(run, inp, Save.d.set.cassist == null ? 2 : Save.d.set.cassist | 0); }
+    if (G.attract || G.auto) { botDrive(run, G.auto || 0.8, inp); inp.direct = false; inp.arcade = false; inp.assist = 0; inp.brake = false; } else if (hasUI) { UI.readInput(inp); if (inp.ctl === 'tilt') tiltDrive(run, inp.tilt, inp.tbrk, inp); else sideDrive(run, inp.L, inp.R, inp); assistDrive(run, inp, Save.d.set.stab == null ? 3 : Save.d.set.stab); cornerAssist(run, inp, Save.d.set.cassist == null ? 2 : Save.d.set.cassist | 0); }
+    if (FF.rc && FF.rc.st === 'count') { inp.thr = 0; inp.brk = 0; inp.steer = 0; inp.hb = false; }
     if (G.attract && run.state === 'count') run.count = Math.min(run.count, 0.5);
     stepRun(run, inp, FX);
     if (run.cpHit) break;
@@ -160,7 +311,7 @@ function stepGame(dt) {
     if (i + 5 < r.length) { const t = f - Math.floor(f); G.ghost.x = lerp(r[i], r[i + 3], t) / 2; G.ghost.y = lerp(r[i + 1], r[i + 4], t) / 2; G.ghost.a = r[i + 2] / 100 + angDiff(r[i + 5] / 100, r[i + 2] / 100) * t; }
   }
   if (G.run === run && car0._px != null) {
-    const al = G.acc / DT, jump = Math.hypot(car0.x - car0._px, car0.y - car0._py) > 20;
+    const al = clamp(G.acc / DT, 0, 1), jump = Math.hypot(car0.x - car0._px, car0.y - car0._py) > 20;
     if (!jump) { car0._rx = car0.x; car0._ry = car0.y; car0._ra = car0.a; car0._lerp = true; car0.x = lerp(car0._px, car0.x, al); car0.y = lerp(car0._py, car0.y, al); car0.a = car0._pa + angDiff(car0.a, car0._pa) * al; car0._lx = car0.x; car0._ly = car0.y; }
   }
   carEffects(G, dt);
@@ -172,16 +323,17 @@ function stepGame(dt) {
 function frame(now) {
   requestAnimationFrame(frame);
   if (G.film) return; // the trailer tool draws each picture itself (test/film.js)
-  const dt = Math.min(0.1, (now - G.last) / 1000 || 0.016); G.last = now;
-  G.fps += (1 / Math.max(dt, 0.001) - G.fps) * 0.05;
+  const dt = G.last ? clamp((now - G.last) / 1000, 0, 0.1) : 0.016; G.last = now;
+  if (dt > 0) G.fps += (1 / Math.max(dt, 0.004) - G.fps) * 0.05;
   if (!G.W || !G.run) { if (hasUI) UI.hud(G, dt); return; }
+  const rdt = G.state === 'paused' ? 0 : dt;
   if (G.state === 'race' || G.state === 'attract') stepGame(dt);
   else if (G.state === 'paused') { /* frozen frame */ }
   // a slow phone drops the shadow pass by itself
-  if (G.state === 'race' && V.quality > 0) { G.slowT = G.fps < 38 ? (G.slowT || 0) + dt : 0; if (G.slowT > 4) { V.quality = 0; G.slowT = 0; } }
+  if (G.state === 'race' && V.quality > 0) { G.slowT = G.fps < 38 ? (G.slowT || 0) + dt : 0; if (G.slowT > 4) { V.quality = 0; G.autoLow = true; G.slowT = 0; } }
   else if (G.state === 'race' && !G.dprCap && (window.devicePixelRatio || 1) > 1.3) { G.slowT2 = G.fps < 32 ? (G.slowT2 || 0) + dt : 0; if (G.slowT2 > 5) { G.dprCap = 1.25; window.dispatchEvent(new Event('resize')); } }
-  renderFrame(G, dt);
-  if (hasUI) UI.hud(G, dt);
+  renderFrame(G, rdt);
+  if (hasUI) UI.hud(G, rdt);
 }
 
 function boot() {

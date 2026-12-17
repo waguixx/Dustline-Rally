@@ -4,8 +4,8 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>Dustline Rally</title>
-<meta name="claude:viewport-fit-sides" content="cover">
 <meta name="theme-color" content="#11131a">
+<link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%2311131a'/%3E%3Cpath d='M6 22l5-12h9l6 12z' fill='%23ff5a1f'/%3E%3Crect x='9' y='13' width='12' height='4' rx='1' fill='%23f3f0e6'/%3E%3C/svg%3E">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -15,27 +15,28 @@
 </head>
 <body>
 <div id="stage">
-  <canvas id="game"></canvas>
+  <canvas id="game" aria-hidden="true"></canvas>
   <div id="hud" hidden>
+    <div id="h-dust" aria-hidden="true"></div>
     <div id="h-prog"><i></i></div>
     <div id="h-tl" class="hbox"><div class="pix" style="color:var(--mute)" id="h-ss">SS1</div><div id="h-time">0:00.00</div><div id="h-delta" hidden></div></div>
     <div id="h-tr" class="hbox"><div id="h-speed">0</div><div class="pix u"><span id="h-gear">1</span><span id="h-unit">km/h</span></div></div>
-    <button id="h-pause" aria-label="Pause"><i></i></button>
-    <button id="h-reset">Reset</button>
-    <canvas id="h-map" width="84" height="84"></canvas>
+    <button id="h-pause" type="button" aria-label="Pause"><i></i></button>
+    <button id="h-reset" type="button" hidden>Reset</button>
+    <canvas id="h-map" width="84" height="84" aria-hidden="true"></canvas>
     <div id="h-notes"></div>
     <div id="h-count" hidden></div>
-    <div id="h-ff"></div><div id="h-fmsg"></div><div id="h-rbar" hidden><b></b><i></i></div><button id="h-racha" hidden></button>
-    <div id="h-wrong" hidden>Wrong way</div>
+    <div id="h-ff"></div><div id="h-fmsg"></div><div id="h-rbar" hidden><b></b><i></i></div><button id="h-racha" type="button" hidden></button>
+    <div id="h-wrong" role="alert" hidden>Wrong way</div>
     <div id="h-surf" class="pix" hidden></div>
     <div id="h-drift" hidden><b></b><small></small></div>
-    <div id="h-cp"></div>
-    <div id="h-guide"><div class="gl"><b>◀</b><span></span></div><div class="gr"><b>▶</b><span></span></div><em></em></div>
-    <div id="t-float"><i></i><svg viewBox="0 0 40 40"><path d="M8 28A13 13 0 0 1 30 12" fill="none" stroke="currentColor" stroke-width="4" stroke-linecap="round"/><path d="M24 5l10 6-8 8z" fill="currentColor"/></svg></div>
+    <div id="h-guide" aria-hidden="true"><div class="gl"><b><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16 4 6 12l10 8z" fill="currentColor"/></svg></b><span></span></div><div class="gr"><b><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 4l10 8-10 8z" fill="currentColor"/></svg></b><span></span></div><em></em></div>
+    <div id="t-float" aria-hidden="true"><i></i><svg viewBox="0 0 40 40" aria-hidden="true"><path d="M8 28A13 13 0 0 1 30 12" fill="none" stroke="currentColor" stroke-width="4" stroke-linecap="round"/><path d="M24 5l10 6-8 8z" fill="currentColor"/></svg></div>
   </div>
   <div id="ui"></div>
   <div id="loading" hidden><div class="pix ss" id="l-ss"></div><h2 id="l-name"></h2><p id="l-blurb"></p><p id="l-perk" class="lperk"></p><div class="lbar"><i id="l-bar"></i></div><div class="pix lt" id="l-text"></div></div>
-  <div id="toast"></div>
+  <div id="toast" role="status" aria-live="polite"></div>
+</div>
 <script src="vendor/three.min.js"></script>
 <!-- Os módulos do jogo dividem o mesmo escopo global e rodam nesta ordem. -->
 <script src="js/00_util.js"></script>

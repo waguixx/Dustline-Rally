@@ -19,16 +19,19 @@ const STEP = 4;
 
 // nearest-sample lookup over a polyline
 class PolyIndex {
-  constructor(px, py, n, radius, cell) {
+  constructor(px, py, n, radius, cell, i0, i1) {
     this.px = px; this.py = py; this.n = n; this.r = radius; this.cell = cell || 64;
+    this.d2 = 0;
+    const a0 = i0 || 0, a1 = i1 != null ? Math.min(n, i1) : n;
+    if (a1 <= a0) { this.x0 = 0; this.y0 = 0; this.gw = 0; this.gh = 0; this.start = new Int32Array(1); this.items = new Int32Array(0); return; }
     let x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9;
-    for (let i = 0; i < n; i++) { if (px[i] < x0) x0 = px[i]; if (px[i] > x1) x1 = px[i]; if (py[i] < y0) y0 = py[i]; if (py[i] > y1) y1 = py[i]; }
+    for (let i = a0; i < a1; i++) { if (px[i] < x0) x0 = px[i]; if (px[i] > x1) x1 = px[i]; if (py[i] < y0) y0 = py[i]; if (py[i] > y1) y1 = py[i]; }
     this.x0 = x0 - radius - 1; this.y0 = y0 - radius - 1;
     const c = this.cell;
     this.gw = Math.ceil((x1 + radius + 1 - this.x0) / c) + 1; this.gh = Math.ceil((y1 + radius + 1 - this.y0) / c) + 1;
     const cnt = new Int32Array(this.gw * this.gh + 1);
     const each = (fn) => {
-      for (let i = 0; i < n; i++) {
+      for (let i = a0; i < a1; i++) {
         const ax = Math.floor((px[i] - radius - this.x0) / c), bx = Math.floor((px[i] + radius - this.x0) / c);
         const ay = Math.floor((py[i] - radius - this.y0) / c), by = Math.floor((py[i] + radius - this.y0) / c);
         for (let gy = ay; gy <= by; gy++) for (let gx = ax; gx <= bx; gx++) fn(gy * this.gw + gx, i);
@@ -39,7 +42,6 @@ class PolyIndex {
     this.start = cnt; this.items = new Int32Array(cnt[this.gw * this.gh]);
     const fill = new Int32Array(this.gw * this.gh);
     each((k, i) => { this.items[cnt[k] + fill[k]++] = i; });
-    this.d2 = 0;
   }
   nearest(x, y) {
     const gx = Math.floor((x - this.x0) / this.cell), gy = Math.floor((y - this.y0) / this.cell);
@@ -74,9 +76,17 @@ function buildTrack(script, baseSurf, baseW, opt) {
     for (let i = 0; i < n; i++) { a += da / 2; x += Math.cos(a) * ch; y += Math.sin(a) * ch; a += da / 2; push(dir / r); }
     arcs.push({ i0, i1: X.length - 1, dir, deg, r });
   };
-  const pre = opt && opt.pre; // v10o: the Endless Road starts a world with the road behind, point for point
+  const pre = opt && opt.pre, loop = !!(opt && opt.loop); // v10o: the Endless Road starts a world with the road behind, point for point
   if (pre) { for (let i = 0; i < pre.x.length; i++) { X.push(pre.x[i]); Y.push(pre.y[i]); A.push(pre.a[i]); K.push(pre.k[i]); W.push(pre.w[i]); S.push(pre.s[i]); } x = pre.end.x; y = pre.end.y; a = pre.end.a; w = pre.end.w; wT = pre.end.wT; surf = pre.end.surf; }
-  else { push(0); straight(200); }
+  else {
+    for (const tok of script.trim().split(/\s+/)) {
+      const c = tok[0];
+      if (c === 't') surf = SURF[tok.slice(1)];
+      else if (c === 'w') { wT = +tok.slice(1); w = wT; }
+      else if (c === 's' || c === 'l' || c === 'r') break;
+    }
+    push(0); straight(200);
+  }
   const startI = X.length - 1;
   const runToks = (scr) => { for (const tok of scr.trim().split(/\s+/)) {
     const c = tok[0], arg = tok.slice(1), p = arg.split(',');
@@ -97,19 +107,40 @@ function buildTrack(script, baseSurf, baseW, opt) {
   } };
   runToks(script);
   const finishI = X.length - 1, endPose = { x, y, a, w, wT, surf };
-  if (opt && opt.tail) runToks(opt.tail); else straight(420);
+  const loopTail = 60;
+  if (loop) {
+    for (let k = 1; k <= loopTail; k++) {
+      const src = startI + (k % Math.max(1, finishI - startI));
+      X.push(X[src]); Y.push(Y[src]); A.push(A[src]); K.push(K[src]); W.push(W[src]); S.push(S[src]);
+    }
+  } else if (opt && opt.tail) runToks(opt.tail);
+  else straight(420);
   const n = X.length;
+  const W0 = W.slice(), minW = pre ? startI : 0;
   for (const ar of arcs) if (ar.r < 62 && ar.deg >= 60) { const f = 1 + 0.3 * clamp((62 - ar.r) / 24, 0, 1);
-    for (let i = Math.max(0, ar.i0 - 10); i <= Math.min(n - 1, ar.i1 + 10); i++) { const e = i < ar.i0 ? 1 - (ar.i0 - i) / 10 : i > ar.i1 ? 1 - (i - ar.i1) / 10 : 1; W[i] = Math.max(W[i], W[i] * (1 + (f - 1) * e)); } }
+    for (let i = Math.max(minW, ar.i0 - 10); i <= Math.min(n - 1, ar.i1 + 10); i++) { const e = i < ar.i0 ? 1 - (ar.i0 - i) / 10 : i > ar.i1 ? 1 - (i - ar.i1) / 10 : 1; W[i] = Math.max(W[i], W0[i] * (1 + (f - 1) * e)); } }
+  if (loop && finishI > startI) {
+    const LP = finishI - startI;
+    for (let i = 0; i < startI; i++) {
+      const src = startI + ((i - startI) % LP + LP) % LP;
+      X[i] = X[src]; Y[i] = Y[src]; A[i] = A[src]; K[i] = K[src]; W[i] = W[src]; S[i] = S[src];
+    }
+    for (let k = 1; k <= loopTail; k++) {
+      const src = startI + (k % LP);
+      X[finishI + k] = X[src]; Y[finishI + k] = Y[src]; A[finishI + k] = A[src]; K[finishI + k] = K[src]; W[finishI + k] = W[src]; S[finishI + k] = S[src];
+    }
+  }
+  const cont = !!(opt && (opt.pre || opt.tail));
   const tr = {
     n, x: Float32Array.from(X), y: Float32Array.from(Y), a: Float32Array.from(A), k: Float32Array.from(K), w: Float32Array.from(W), surf: Uint8Array.from(S),
-    marks, zones, arcs, startI, finishI, endPose, cont: !!opt, first: !(opt && opt.pre), length: (finishI - startI) * STEP,
+    marks, zones, arcs, startI, finishI, endPose, cont, loop, first: !pre, length: (finishI - startI) * STEP,
   };
   let x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9;
   for (let i = 0; i < n; i++) { x0 = Math.min(x0, X[i]); x1 = Math.max(x1, X[i]); y0 = Math.min(y0, Y[i]); y1 = Math.max(y1, Y[i]); }
   tr.bbox = [x0, y0, x1, y1];
-  tr.index = new PolyIndex(tr.x, tr.y, n, 130, 64);
+  tr.index = new PolyIndex(tr.x, tr.y, n, 130, 64, loop ? startI : 0, loop ? finishI : n);
   tr.splits = marks.filter(m => m.t === 'split').map(m => m.i);
+  tr.jumps = marks.filter(m => m.t === 'jump');
   tr.notes = buildNotes(tr);
   return tr;
 }
@@ -119,7 +150,7 @@ const _tq = { i: -1, fi: 0, d: 0, ad: 1e9 };
 function trackQuery(tr, x, y, o) {
   o = o || _tq;
   const i = tr.index.nearest(x, y);
-  if (i < 0) { o.i = -1; o.ad = 1e9; o.d = 1e9; return o; }
+  if (i < 0) { o.i = -1; o.fi = -1; o.ad = 1e9; o.d = 1e9; return o; }
   return trackQueryNear(tr, x, y, i, o);
 }
 function trackQueryNear(tr, x, y, i, o) {
@@ -129,7 +160,7 @@ function trackQueryNear(tr, x, y, i, o) {
     if (s < 0 || s + 1 >= tr.n) continue;
     const ax = px[s], ay = py[s], bx = px[s + 1] - ax, by = py[s + 1] - ay;
     const l2 = bx * bx + by * by;
-    let t = ((x - ax) * bx + (y - ay) * by) / l2; t = t < 0 ? 0 : t > 1 ? 1 : t;
+    let t = l2 > 0 ? ((x - ax) * bx + (y - ay) * by) / l2 : 0; t = t < 0 ? 0 : t > 1 ? 1 : t;
     const dx = x - ax - bx * t, dy = y - ay - by * t, d = dx * dx + dy * dy;
     if (d < best) { best = d; bi = s; bt = t; bs = (bx * dy - by * dx) >= 0 ? 1 : -1; }
   }

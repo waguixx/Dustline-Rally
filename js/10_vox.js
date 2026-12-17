@@ -14,13 +14,16 @@ class Vox {
   get(x, y, z) { return this.in(x, y, z) ? this.f[this.i(x, y, z)] : 0; }
   col(x, y, z) { return this.c[this.i(x, y, z)]; }
   set(x, y, z, c, fl) {
-    x |= 0; y |= 0; z |= 0;
+    x = Math.floor(x); y = Math.floor(y); z = Math.floor(z);
     if (!this.in(x, y, z)) return;
     const i = this.i(x, y, z);
     if (typeof c === 'function') { c = c(x, y, z); if (c == null || c < 0) return; }
     this.c[i] = c; this.f[i] = fl || 1;
   }
-  del(x, y, z) { if (this.in(x, y, z)) this.f[this.i(x | 0, y | 0, z | 0)] = 0; }
+  del(x, y, z) {
+    x = Math.floor(x); y = Math.floor(y); z = Math.floor(z);
+    if (this.in(x, y, z)) this.f[this.i(x, y, z)] = 0;
+  }
   box(x0, y0, z0, x1, y1, z1, c, fl) { // half open
     for (let z = z0; z < z1; z++) for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) this.set(x, y, z, c, fl);
     return this;
@@ -76,16 +79,23 @@ class Vox {
   toModel(o) {
     o = o || {};
     const { sx, sy, sz } = this;
+    let top = 0;
+    const layer = sx * sy;
+    for (let z = sz - 1; z >= 0; z--) {
+      const base = z * layer;
+      let any = false;
+      for (let k = 0; k < layer; k++) if (this.f[base + k]) { any = true; break; }
+      if (any) { top = z; break; }
+    }
+    const n = Math.max(1, top + 1);
     const sw = sx + 2, sh = sy + 2;
-    const strip = makeCanvas(sw * sz, sh);
+    const strip = makeCanvas(sw * n, sh);
     const ctx = strip.getContext('2d');
-    const img = ctx.createImageData(sw * sz, sh);
+    const img = ctx.createImageData(sw * n, sh);
     const d = img.data;
     const grain = o.grain || 0, lx = -0.55, ly = -0.83;
-    let top = 0;
-    for (let z = 0; z < sz; z++) for (let y = 0; y < sy; y++) for (let x = 0; x < sx; x++) {
+    for (let z = 0; z < n; z++) for (let y = 0; y < sy; y++) for (let x = 0; x < sx; x++) {
       const i = this.i(x, y, z), fl = this.f[i]; if (!fl) continue;
-      if (z > top) top = z;
       let c = this.c[i];
       if (fl !== 2) {
         const up = !this.get(x, y, z + 1);
@@ -111,10 +121,10 @@ class Vox {
         if (grain) f *= 1 + (hashf(x, y, z * 31 + 5) - 0.5) * grain;
         c = shadeCol(c, f);
       }
-      const p = ((y + 1) * sw * sz + z * sw + x + 1) * 4;
+      const p = ((y + 1) * sw * n + z * sw + x + 1) * 4;
       d[p] = (c >> 16) & 255; d[p + 1] = (c >> 8) & 255; d[p + 2] = c & 255; d[p + 3] = 255;
     }
     ctx.putImageData(img, 0, 0);
-    return { strip, sw, sh, n: top + 1 };
+    return { strip, sw, sh, n };
   }
 }

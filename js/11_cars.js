@@ -86,15 +86,37 @@ const CARS = [
 const OLD_CAR = { pikku: 'besouro', volpe: 'gaivota', tundra: 'sertanejo', kestrel: 'rebelde', sabre: 'onca', hopper: 'bugre' };
 const CAR_BY_ID = {}; CARS.forEach(c => CAR_BY_ID[c.id] = c);
 
+function rimCol(base, rim) {
+  return rim === 1 ? 0xe0b238 : rim === 2 ? 0xf2f6fa : rim === 3 ? 0x4e525a : base;
+}
+function applyRide(v, sp, ride) {
+  if (!ride) return v;
+  const L = v.sx, W = v.sy;
+  if (ride > 0) {
+    const out = new Vox(L, W, v.sz + 1);
+    for (let z = 0; z < v.sz; z++) for (let y = 0; y < W; y++) for (let x = 0; x < L; x++) {
+      const fl = v.get(x, y, z); if (!fl) continue;
+      const onWheel = (y === 0 || y === W - 1) && ((x >= sp.wr && x < sp.wr + 5) || (x >= sp.wf && x < sp.wf + 5));
+      if (z === 0 && onWheel) out.set(x, y, 0, v.col(x, y, 0), fl);
+      out.set(x, y, z + 1, v.col(x, y, z), fl);
+    }
+    return out;
+  }
+  // lowered: add subtle dark ground-effects skirt between wheels at z=0
+  for (let x = sp.wr + 5; x < sp.wf; x++) { v.set(x, 0, 0, 0x25252d); v.set(x, W - 1, 0, 0x25252d); }
+  return v;
+}
+
 function buildCarVox(sp, pt, o) {
   o = o || {};
-  const TY = 0x16161b, RIM = 0x9a9aa6, DK = 0x25252d, GL = 0x27364f, GLF = 0x3b5578, HEAD = 0xfff2b0, TAIL = 0xe0262c;
+  const TY = 0x16161b, RIM = rimCol(0x9a9aa6, o.rim), DK = 0x25252d, GL = 0x27364f, GLF = 0x3b5578, HEAD = 0xfff2b0, TAIL = 0xe0262c;
   const B = pt.body, L = sp.L, W = sp.W;
-  if (sp.buggy) return buildBuggyVox(sp, pt);
-  if (sp.beetle) return buildBeetleVox(sp, pt);
-  if (sp.kombi) return buildKombiVox(sp, pt);
-  if (sp.bugre) return buildBugreVox(sp, pt);
-  const lift = sp.lift || 0, z0 = 1 + lift, hood = sp.hood + lift, roof = sp.roof + lift;
+  if (sp.buggy) return buildBuggyVox(sp, pt, o);
+  if (sp.beetle) return buildBeetleVox(sp, pt, o);
+  if (sp.kombi) return buildKombiVox(sp, pt, o);
+  if (sp.bugre) return buildBugreVox(sp, pt, o);
+  const ride = o.ride || 0;
+  const lift = Math.max(0, (sp.lift || 0) + ride), z0 = 1 + lift, hood = sp.hood + lift, roof = sp.roof + lift;
   const v = new Vox(L, W, roof + 4);
   v.box(0, 0, z0, L, W, hood + 1, B);
   for (let z = 0; z <= hood; z++) { v.del(0, 0, z); v.del(0, W - 1, z); v.del(L - 1, 0, z); v.del(L - 1, W - 1, z); }
@@ -125,6 +147,8 @@ function buildCarVox(sp, pt, o) {
     v.box(wx, y, 1, wx + 5, y + 1, h, TY);
     v.box(wx + 1, y, h, wx + 4, y + 1, h + 1, TY);
     v.set(wx + 2, y, 1 + (lift ? 1 : 0), RIM);
+    if (o.rim === 1 || o.rim === 2) v.set(wx + 2, y, lift ? 1 : 2, RIM);
+    if (o.rim === 3) { v.set(wx, y, 0, TY); v.set(wx + 4, y, 0, TY); }
     const yi = y === 0 ? 1 : W - 2;
     v.box(wx + 1, yi, 0, wx + 4, yi + 1, 1, TY);
     // mud flap
@@ -179,7 +203,7 @@ function buildCarVox(sp, pt, o) {
     // bull bar
     v.box(L - 1, 2, z0, L, W - 2, hood, 0x2c2c33);
   }
-  if (sp.scoop) v.box(sp.cab1 - 6, Math.floor(cy), rz + 1, sp.cab1 - 4, Math.ceil(cy) + 1, rz + 2, DK);
+  if (sp.scoop) v.box(sp.cab1 + 3, Math.floor(cy), hood + 1, L - 4, Math.ceil(cy) + 1, hood + 2, DK);
   if (sp.spare) { const cyy = Math.floor(cy); v.box(0, cyy - 2, hood - 2, 1, cyy + 3, hood + 3, TY); v.set(0, cyy, hood, RIM); v.set(0, cyy, hood + 1, RIM); }
   if (sp.spoiler === 'ladder') { // the famous roof ladder
     const AL = 0xc9ccd2, xa = sp.cab0 + 1, xb = sp.cab1 - 2;
@@ -189,11 +213,13 @@ function buildCarVox(sp, pt, o) {
   if (sp.bumper != null) { for (let y = 0; y < W; y++) { v.set(L - 1, y, z0, sp.bumper); v.set(0, y, z0, sp.bumper); } }
   // door mirrors, so the car reads as a real car from above
   for (const y of [0, W - 1]) v.set(sp.cab1 - 1, y, hood + 1, sp.bumper === 0xd9dee5 ? 0xd9dee5 : DK);
+  if (ride < 0 && !(sp.lift > 0)) for (let x = sp.wr + 5; x < sp.wf; x++) { v.set(x, 0, 0, DK); v.set(x, W - 1, 0, DK); }
   return v;
 }
 
-function buildBuggyVox(sp, pt) {
-  const TY = 0x16161b, RIM = 0xb0b0ba, DK = 0x25252d, FR = 0x33333c, B = pt.body, L = sp.L, W = sp.W;
+function buildBuggyVox(sp, pt, o) {
+  o = o || {};
+  const TY = 0x16161b, RIM = rimCol(0xb0b0ba, o.rim), DK = 0x25252d, FR = 0x33333c, B = pt.body, L = sp.L, W = sp.W;
   const v = new Vox(L, W, 13);
   const cy = (W - 1) / 2;
   // tub
@@ -229,13 +255,14 @@ function buildBuggyVox(sp, pt) {
   v.set(L - 1, 5, 3, 0xfff2b0, 2); v.set(L - 1, W - 6, 3, 0xfff2b0, 2);
   // number board
   v.box(5, 5, 7, 6, W - 5, 10, 0xf7f5ee); v.set(5, 7, 8, DK);
-  return v;
+  return applyRide(v, sp, o.ride);
 }
 
 
 // round-backed beetle: built from blobs instead of boxes
-function buildBeetleVox(sp, pt) {
-  const TY = 0x16161b, CHR = 0xd9dee5, DK = 0x25252d, GL = 0x27364f, GLF = 0x3b5578, HEAD = 0xfff2b0, TAIL = 0xe0262c;
+function buildBeetleVox(sp, pt, o) {
+  o = o || {};
+  const TY = 0x16161b, CHR = 0xd9dee5, RIM = rimCol(CHR, o.rim), DK = 0x25252d, GL = 0x27364f, GLF = 0x3b5578, HEAD = 0xfff2b0, TAIL = 0xe0262c;
   const B = pt.body, L = sp.L, W = sp.W, cy = (W - 1) / 2 + 0.5;
   const v = new Vox(L, W, 12);
   v.ell(12.5, cy, 2, 11.6, 5.2, 4.4, B);            // tub and bonnet
@@ -245,7 +272,8 @@ function buildBeetleVox(sp, pt) {
   v.box(6, 1, 1, sp.wf, W - 1, 2, DK);              // running boards
   for (const wx of [sp.wr, sp.wf]) for (const y of [0, W - 1]) {
     v.box(wx + 1, y, 0, wx + 4, y + 1, 1, TY); v.box(wx, y, 1, wx + 5, y + 1, 2, TY); v.box(wx + 1, y, 2, wx + 4, y + 1, 3, TY);
-    v.set(wx + 2, y, 1, CHR);
+    v.set(wx + 2, y, 1, RIM);
+    if (o.rim === 3) { v.set(wx, y, 0, TY); v.set(wx + 4, y, 0, TY); }
   }
   // glass: side windows with a pillar, windscreen and rear window
   v.paint((x, y, z, c, top, side) => {
@@ -266,20 +294,22 @@ function buildBeetleVox(sp, pt) {
   for (let x = 2; x <= 4; x++) for (let y = 4; y <= W - 5; y += 2) if (v.get(x, y, 5)) v.set(x, y, 5, shadeCol(B, 0.75)); // engine lid vents
   for (const y of [0, W - 1]) for (let x = 9; x <= 11; x++) for (let z = 3; z <= 5; z++) v.set(x, y, z, z === 4 && x === 10 ? 0x22222a : 0xf7f5ee); // number plate
   for (const y of [1, W - 2]) v.set(14, y, 6, DK); // mirrors
-  return v;
+  return applyRide(v, sp, o.ride);
 }
 // bread-loaf van, two tone with the V on the nose
-function buildKombiVox(sp, pt) {
-  const TY = 0x16161b, CHR = 0xd9dee5, DK = 0x25252d, GL = 0x27364f, GLF = 0x3b5578, HEAD = 0xfff2b0, TAIL = 0xe0262c;
+function buildKombiVox(sp, pt, o) {
+  o = o || {};
+  const TY = 0x16161b, CHR = 0xd9dee5, RIM = rimCol(CHR, o.rim), DK = 0x25252d, GL = 0x27364f, GLF = 0x3b5578, HEAD = 0xfff2b0, TAIL = 0xe0262c;
   const B = pt.body, U = pt.acc, L = sp.L, W = sp.W, cy = (W - 1) / 2;
-  const v = new Vox(L, W, 13);
+  const v = new Vox(L, W, 16);
   v.box(0, 0, 1, L, W, 12, B);
   for (let z = 0; z < 13; z++) for (const [x, y] of [[0, 0], [0, W - 1], [L - 1, 0], [L - 1, W - 1]]) v.del(x, y, z);
   for (let x = 0; x < L; x++) { v.del(x, 0, 11); v.del(x, W - 1, 11); }
   v.cut(L - 1, 0, 10, L, W, 12); v.cut(0, 0, 11, 1, W, 12);
   for (const wx of [sp.wr, sp.wf]) for (const y of [0, W - 1]) {
     v.box(wx + 1, y, 0, wx + 4, y + 1, 1, TY); v.box(wx, y, 1, wx + 5, y + 1, 3, TY); v.box(wx + 1, y, 3, wx + 4, y + 1, 4, TY);
-    v.set(wx + 2, y, 1, CHR); v.set(wx + 2, y, 2, CHR);
+    v.set(wx + 2, y, 1, RIM); v.set(wx + 2, y, 2, RIM);
+    if (o.rim === 3) { v.set(wx, y, 0, TY); v.set(wx + 4, y, 0, TY); }
   }
   v.paint((x, y, z, c, top, side) => {
     if (c !== B) return null;
@@ -297,12 +327,13 @@ function buildKombiVox(sp, pt) {
   for (let y = 1; y < W - 1; y++) { v.set(L - 1, y, 2, CHR); v.set(0, y, 2, CHR); }
   for (let z = 3; z <= 8; z++) v.set(13, W - 1, z, shadeCol(B, 0.8)); // sliding door line
   for (const y of [0, W - 1]) v.set(L - 3, y, 8, DK);
-  return v;
+  return applyRide(v, sp, o.ride);
 }
 
 // Brazilian beach buggy: open fibreglass tub, roll bar, spare wheel on the nose
-function buildBugreVox(sp, pt) {
-  const TY = 0x16161b, RIM = 0xd9dee5, DK = 0x25252d, FR = 0x9a9aa6, B = pt.body, L = sp.L, W = sp.W, cy = (W - 1) / 2 + 0.5;
+function buildBugreVox(sp, pt, o) {
+  o = o || {};
+  const TY = 0x16161b, RIM = rimCol(0xd9dee5, o.rim), DK = 0x25252d, FR = 0x9a9aa6, B = pt.body, L = sp.L, W = sp.W, cy = (W - 1) / 2 + 0.5;
   const v = new Vox(L, W, 12);
   v.ell(L * 0.5, cy, 2, L * 0.5 - 1, W / 2 - 2.2, 3.4, B);          // the tub
   v.ell(L - 6, cy, 3, 5.5, W / 2 - 2.6, 2.4, B);                    // rounded nose
@@ -318,19 +349,22 @@ function buildBugreVox(sp, pt) {
     const big = wx === sp.wr;
     v.box(wx + 1, y, 0, wx + 5, y + 2, 1, TY); v.box(wx, y, 1, wx + 6, y + 2, big ? 4 : 3, TY); v.box(wx + 1, y, big ? 4 : 3, wx + 5, y + 2, big ? 5 : 4, TY);
     v.set(wx + 2, y === 0 ? 0 : W - 1, 2, RIM); v.set(wx + 3, y === 0 ? 0 : W - 1, 2, RIM);
+    if (o.rim === 3) { v.set(wx, y === 0 ? 0 : W - 1, 0, TY); v.set(wx + 5, y === 0 ? 0 : W - 1, 0, TY); }
   }
   v.cyl(L - 5, cy, 5, 7, 2.6, TY); v.set(L - 5, Math.floor(cy), 6, RIM); // spare wheel on the bonnet
   for (const y of [3, W - 4]) v.set(L - 1, y, 3, 0xfff2b0, 2);
   v.set(0, 3, 3, 0xe0262c, 2); v.set(0, W - 4, 3, 0xe0262c, 2);
   v.paint((x, y, z, c, top, side) => (c === B && side && !top && z === 2) ? pt.acc : null);
-  return v;
+  return applyRide(v, sp, o.ride);
 }
 
 const _carModelCache = {};
 // knocks show on the car: dented corners, broken lamps, cracked glass, scraped paint (level 0 to 3)
-function damageVox(v, lvl, seed) {
+function damageVox(v, lvl, seed, sp) {
   const L = v.sx, W = v.sy, GLS = { 0x3b5578: 1, 0x27364f: 1 }, LAMP = { 0xfff2b0: 1, 0xfffbe0: 1 };
-  const bite = (x0, x1, yA, yB, zMax) => { for (let z = 0; z <= zMax; z++) for (let y = yA; y <= yB; y++) for (let x = x0; x <= x1; x++) if (v.get(x, y, z) && hashf(x, y, seed + z) < 0.7) v.del(x, y, z); };
+  const lift = (sp && sp.lift) || 0, z0 = 1 + lift, hood = (sp && sp.hood != null) ? sp.hood + lift : 5;
+  const zMin = Math.max(1, z0), zCap = Math.min(6, hood);
+  const bite = (x0, x1, yA, yB, zMax) => { const zm = Math.min(zMax, zCap); for (let z = zMin; z <= zm; z++) for (let y = yA; y <= yB; y++) for (let x = x0; x <= x1; x++) if (v.get(x, y, z) && hashf(x, y, seed + z) < 0.7) v.del(x, y, z); };
   // front corner first, then the other front corner and the rear
   const fl = hashf(seed, 1, 3) < 0.5;
   if (lvl >= 1) bite(L - 1 - lvl, L - 1, fl ? 0 : W - 1 - lvl, fl ? lvl : W - 1, 6);
@@ -346,19 +380,64 @@ function damageVox(v, lvl, seed) {
   }
   return v;
 }
-function carModel(id, paintIdx, dmg, cu) {
+function applyUpgradesVox(v, sp, up) {
+  if (!up || (!up.e && !up.t && !up.s)) return v;
+  const L = v.sx, W = v.sy, cy = (W - 1) / 2;
+  let top = 0;
+  for (let z = v.sz - 1; z >= 0 && !top; z--) for (let x = 0; x < L && !top; x++) if (v.get(x, Math.round(cy), z)) top = z;
+  const z0 = 1 + (sp.lift || 0);
+  // Engine lv2+: twin chrome exhaust tips at the rear
+  if (up.e >= 2) {
+    v.set(0, 2, z0, 0xd9dee5); v.set(0, W - 3, z0, 0xd9dee5);
+  }
+  // Engine lv3: auxiliary rally light bar on roof/front
+  if (up.e >= 3 && top + 1 < v.sz) {
+    let lx = Math.round(L * 0.6);
+    for (let x = L - 2; x > 2; x--) if (v.get(x, Math.round(cy), top)) { lx = x; break; }
+    for (const y of [Math.max(2, Math.floor(cy) - 2), Math.floor(cy), Math.ceil(cy), Math.min(W - 3, Math.ceil(cy) + 2)]) {
+      v.set(lx, y, top + 1, 0xfffbe0, 2);
+    }
+  }
+  // Tyres lv2+: rally mudflaps behind wheels
+  if (up.t >= 2) {
+    const flC = up.t >= 3 ? 0xd9372e : 0x25252d;
+    for (const wx of [sp.wr, sp.wf]) if (wx > 0) for (const y of [0, W - 1]) {
+      v.set(wx - 1, y, 0, flC); v.set(wx - 1, y, 1, flC);
+    }
+  }
+  // Suspension lv2+: rally roll bar / roof bar accent
+  if (up.s >= 2 && top + 1 < v.sz && !sp.kombi && sp.spoiler !== 'ladder') {
+    const barC = up.s >= 3 ? 0xf2c230 : 0xd9372e;
+    let rx = Math.round(L * 0.42);
+    for (let x = 2; x < L - 2; x++) if (v.get(x, Math.round(cy), top)) { rx = x + 1; break; }
+    for (let y = 2; y <= W - 3; y++) v.set(rx, y, top + 1, barC);
+  }
+  return v;
+}
+function carModel(id, paintIdx, dmg, cu, up) {
   if (!CAR_BY_ID[id]) id = OLD_CAR[id] || 'besouro';
+  const sp = CAR_BY_ID[id];
+  paintIdx = (((paintIdx | 0) % sp.paints.length) + sp.paints.length) % sp.paints.length;
   dmg = dmg || 0;
-  const cuk = cu ? [cu.stripe, cu.sticker, cu.food].join('.') : '';
-  const key = id + ':' + paintIdx + (dmg ? ':d' + dmg : '') + (cuk && cuk !== 'auto.0.0' ? ':c' + cuk : '');
+  if (!up && cu && typeof upOf === 'function') up = upOf(id);
+  const rim = cu ? (cu.rim | 0) : 0, ride = cu ? (cu.ride | 0) : 0;
+  const cuk = cu ? [cu.stripe || 'auto', cu.sticker || 0, cu.food || 0, rim, ride].join('.') : '';
+  const upk = up && (up.e || up.t || up.s) ? (up.e | 0) + '.' + (up.t | 0) + '.' + (up.s | 0) : '';
+  const key = id + ':' + paintIdx + (dmg ? ':d' + dmg : '') + (cuk && cuk !== 'auto.0.0.0.0' ? ':c' + cuk : '') + (upk ? ':u' + upk : '');
   if (!_carModelCache[key]) {
-    const sp = CAR_BY_ID[id];
-    const pt = sp.paints[paintIdx % sp.paints.length];
-    let vx = buildCarVox(sp, pt);
-    if (cuk && cuk !== 'auto.0.0') vx = custVox(vx, sp, pt, cu);
-    if (dmg) vx = damageVox(vx, dmg, (id.length * 31 + paintIdx * 7) | 0);
+    const keys = Object.keys(_carModelCache);
+    if (keys.length >= 24) {
+      const old = keys[0];
+      if (typeof disposeModel === 'function') disposeModel(_carModelCache[old]);
+      delete _carModelCache[old];
+    }
+    const pt = sp.paints[paintIdx];
+    let vx = buildCarVox(sp, pt, { rim, ride });
+    if (typeof custVox === 'function' && cu && ((cu.stripe && cu.stripe !== 'auto') || cu.sticker || cu.food)) vx = custVox(vx, sp, pt, cu);
+    if (upk) vx = applyUpgradesVox(vx, sp, up);
+    if (dmg) vx = damageVox(vx, dmg, (id.length * 31 + paintIdx * 7) | 0, sp);
     const m = vx.toModel({ noGround: true });
-    m.name = key;
+    m.name = key; m.live = true;
     _carModelCache[key] = m;
   }
   return _carModelCache[key];
@@ -367,18 +446,18 @@ function carModel(id, paintIdx, dmg, cu) {
 const CUST_ROWS = () => {
   const pt = LANG === 'pt';
   const rows = [
-    ['rim', pt ? 'Rodas' : 'Wheels', [[0, 'Original'], [1, pt ? 'Esportiva' : 'Sport'], [2, pt ? 'Cromada' : 'Chrome'], [3, 'Off-road']]],
+    ['rim', pt ? 'Rodas' : 'Wheels', [[0, 'Original'], [1, pt ? 'Esportivas' : 'Sport'], [2, pt ? 'Cromadas' : 'Chrome'], [3, 'Off-road']]],
     ['ride', pt ? 'Altura' : 'Ride height', [[-1, pt ? 'Rebaixado' : 'Lowered'], [0, 'Original'], [1, pt ? 'Levantado' : 'Raised']]],
-    ['stripe', pt ? 'Faixas' : 'Stripes', [['auto', 'Original'], ['none', pt ? 'Sem' : 'None'], ['center', pt ? 'Central' : 'Centre'], ['twin', pt ? 'Dupla' : 'Twin'], ['side', 'Lateral']]],
+    ['stripe', pt ? 'Faixas' : 'Stripes', [['auto', 'Original'], ['none', pt ? 'Sem' : 'None'], ['center', pt ? 'Central' : 'Centre'], ['twin', pt ? 'Dupla' : 'Twin'], ['side', pt ? 'Lateral' : 'Side']]],
     ['sticker', pt ? 'Adesivo' : 'Sticker', [[0, pt ? 'Nenhum' : 'None'], [1, pt ? 'Número' : 'Number'], [2, pt ? 'Bandeira' : 'Flag'], [3, pt ? 'Chamas' : 'Flames']]],
   ];
   return rows;
 };
 function upStat(id, k, lv) {
   const b = CAR_BY_ID[id];
-  if (k === 'e') return clamp((b.power * (1 + 0.045 * lv) - 0.7) / 0.55, 0.04, 1);
-  if (k === 't') return clamp((b.grip * (1 + 0.025 * lv) - 0.85) / 0.25, 0.04, 1);
-  return clamp((b.loose * (1 + 0.05 * lv) - 0.85) / 0.47, 0.04, 1);
+  if (k === 'e') return clamp((b.power * (1 + 0.045 * lv) - 0.7) / 0.68, 0.04, 1);
+  if (k === 't') return clamp((b.grip * (1 + 0.025 * lv) - 0.85) / 0.30, 0.04, 1);
+  return clamp((b.loose * (1 + 0.05 * lv) - 0.85) / 0.65, 0.04, 1);
 }
 function upBar(id, k, lv) {
   const pt = LANG === 'pt', a = upStat(id, k, lv), n = lv < 3 ? upStat(id, k, lv + 1) : a, nm = { e: pt ? 'Potência' : 'Power', t: pt ? 'Aderência' : 'Grip', s: pt ? 'Terra' : 'Loose' }[k];
@@ -411,7 +490,7 @@ function dailyHit(k, amt) {
 }
 function dailyPanel() {
   const D = dailyGoals(), pt = LANG === 'pt';
-  return '<div class="daily"><b>' + (pt ? 'Metas do dia · 150 CR cada' : 'Daily goals · 150 CR each') + '</b>' + D.g.map(g => { const p = DAILY_POOL.find(x => x[0] === g.k); return '<div class="' + (g.n >= g.need ? 'ok' : '') + '"><span>' + (g.n >= g.need ? '✓ ' : '') + p[pt ? 2 : 3] + '</span><em>' + g.n + '/' + g.need + '</em></div>'; }).join('') + '</div>';
+  return '<div class="daily"><b>' + (pt ? 'Metas do dia · 150 CR cada' : 'Daily goals · 150 CR each') + '</b>' + D.g.map(g => { const p = DAILY_POOL.find(x => x[0] === g.k); if (!p) return ''; return '<div class="' + (g.n >= g.need ? 'ok' : '') + '"><span>' + (g.n >= g.need ? '✓ ' : '') + p[pt ? 2 : 3] + '</span><em>' + g.n + '/' + g.need + '</em></div>'; }).join('') + '</div>';
 }
 // every car is good at something
 const PERKS = {
@@ -426,12 +505,28 @@ const PERKS = {
   onca: ['Baixo e colado no chão: a maior aderência de todos', 'Low and glued to the road: the most grip of all'],
 };
 const perkOf = (id) => PERKS[id] ? PERKS[id][LANG === 'pt' ? 0 : 1] : '';
+function stagePerkMeta(st) {
+  if (st._perkMeta) return st._perkMeta;
+  const surfs = new Set(), c = st.country || {};
+  if (c.surf) surfs.add(c.surf);
+  if (st.surfs) for (const s of st.surfs) surfs.add(s);
+  let water = false, jumps = false;
+  if (st.script) {
+    for (const tok of st.script.trim().split(/\s+/)) {
+      if (tok[0] === 't') surfs.add(tok.slice(1));
+      else if (tok === 'f') water = true;
+      else if (tok === 'j') jumps = true;
+    }
+  }
+  return (st._perkMeta = { surfs, water, jumps });
+}
 function perkHere(id, st) { // true when this stage's ground suits the car's perk
-  if (!st) return false; const c = st.country || {}, rd = Object.keys((c.theme && c.theme.road) || {}).concat(st.surfs || [], c.surf ? [c.surf] : []), has = (k) => rd.includes(k);
-  if (id === 'gaivota') return has('tarmac') || has('cobble');
-  if (id === 'sertanejo') return has('mud') || has('water') || st.weather === 'rain';
-  if (id === 'kombosa') return !!st.free || has('rough') || has('mud');
-  if (id === 'bugre') return has('sand') || /crest|jump|salto|lombada/i.test(st.blurb || '');
+  if (!st) return false;
+  const m = stagePerkMeta(st);
+  if (id === 'gaivota') return m.surfs.has('tarmac') || m.surfs.has('cobble');
+  if (id === 'sertanejo') return m.surfs.has('mud') || m.surfs.has('water') || m.water;
+  if (id === 'kombosa') return !!st.free;
+  if (id === 'bugre') return m.surfs.has('sand') || m.jumps;
   return true;
 }
 function perkLine(id, st) { const pt = LANG === 'pt', c = CAR_BY_ID[id]; return '★ ' + (c ? c.name + ': ' : '') + perkOf(id) + (st && perkHere(id, st) ? (pt ? ' · bônus ativo nesta etapa' : ' · perk active on this stage') : ''); }
@@ -446,8 +541,8 @@ function custOwned(id, k, v) {
 function custBuy(id, k, v) { // true when the option can be used now
   if (custOwned(id, k, v)) return true;
   const c = custPrice(k, v);
-  if (Save.d.credits < c) { Audio2.deny(); UI.toast((LANG === 'pt' ? 'Faltam ' : 'Short by ') + crFmt(c - Save.d.credits) + ' CR'); return false; }
-  Save.d.credits -= c; Save.d.custOwn = Save.d.custOwn || {}; Save.d.custOwn[id + ':' + k + ':' + v] = 1; document.querySelectorAll('.bar .credits').forEach(e => { e.innerHTML = crFmt(Save.d.credits) + '<small>CR</small>'; }); Audio2.buy(); UI.toast((LANG === 'pt' ? 'Comprado: −' : 'Bought: −') + crFmt(c) + ' CR'); return true;
+  if (Save.d.credits < c) { Audio2.deny(); if (typeof hasUI !== 'undefined' && hasUI) UI.toast((LANG === 'pt' ? 'Faltam ' : 'Short by ') + crFmt(c - Save.d.credits) + ' CR'); return false; }
+  Save.d.credits -= c; Save.d.custOwn = Save.d.custOwn || {}; Save.d.custOwn[id + ':' + k + ':' + v] = 1; Save.store(); document.querySelectorAll('.bar .credits').forEach(e => { e.innerHTML = crFmt(Save.d.credits) + '<small>CR</small>'; }); Audio2.buy(); if (typeof hasUI !== 'undefined' && hasUI) UI.toast((LANG === 'pt' ? 'Comprado: −' : 'Bought: −') + crFmt(c) + ' CR'); return true;
 }
 function custTag(id, k, v) { return custOwned(id, k, v) ? '' : '<small class="cpr">' + crFmt(custPrice(k, v)) + '</small>'; }
 function custPanel(id, flat) {

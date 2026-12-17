@@ -17,9 +17,12 @@ function resizeView(cssW, cssH, dpr) {
   cv.style.width = (W * k / dpr) + 'px'; cv.style.height = (H * k / dpr) + 'px';
   cv.style.left = cv.style.top = (-k / dpr) + 'px';
   V.ctx = cv.getContext('2d', { alpha: false }); V.ctx.imageSmoothingEnabled = false;
-  V.sh = makeCanvas(W, H); V.shx = V.sh.getContext('2d'); V.shx.imageSmoothingEnabled = false;
-  V.lt = makeCanvas(W, H); V.ltx = V.lt.getContext('2d');
+  if (!V.sh) V.sh = makeCanvas(W, H); else { V.sh.width = W; V.sh.height = H; }
+  V.shx = V.sh.getContext('2d'); V.shx.imageSmoothingEnabled = false;
+  if (!V.lt) V.lt = makeCanvas(W, H); else { V.lt.width = W; V.lt.height = H; }
+  V.ltx = V.lt.getContext('2d');
   V.scale = k / dpr;
+  cam.fx = cam.fy = NaN;
 }
 
 function updateCam(run, dt, snap) {
@@ -66,7 +69,7 @@ function updateCam(run, dt, snap) {
   const lr = cam.fixed ? 1.6 : 2.2;
   cam.lx += (tx - cam.lx) * (snap ? 1 : Math.min(1, dt * lr)); cam.ly += (ty - cam.ly) * (snap ? 1 : Math.min(1, dt * lr));
   cam.x = car.x + cam.lx; cam.y = car.y + cam.ly;
-  cam.shake = Math.max(0, cam.shake - dt * 3.2);
+  cam.shake = snap ? 0 : Math.max(0, cam.shake - dt * 3.2);
   const bump = car.bump * 0.9;
   const sh = cam.shake * cam.shake * 7 + bump;
   cam.sx = (Math.random() - 0.5) * sh; cam.sy = (Math.random() - 0.5) * sh;
@@ -89,19 +92,20 @@ const scrY = (x, y) => cam.b * x + cam.d * y + cam.f;
 
 // ----- particles -----
 const PMAX = 420;
-const P = { n: 0, x: new Float32Array(PMAX), y: new Float32Array(PMAX), z: new Float32Array(PMAX), vx: new Float32Array(PMAX), vy: new Float32Array(PMAX), vz: new Float32Array(PMAX), life: new Float32Array(PMAX), max: new Float32Array(PMAX), size: new Float32Array(PMAX), grow: new Float32Array(PMAX), col: new Array(PMAX), kind: new Uint8Array(PMAX) };
+const P = { n: 0, cur: 0, x: new Float32Array(PMAX), y: new Float32Array(PMAX), z: new Float32Array(PMAX), vx: new Float32Array(PMAX), vy: new Float32Array(PMAX), vz: new Float32Array(PMAX), life: new Float32Array(PMAX), max: new Float32Array(PMAX), size: new Float32Array(PMAX), grow: new Float32Array(PMAX), col: new Array(PMAX), kind: new Uint8Array(PMAX) };
 // kind 0 puff (fades, grows), 1 chip (solid, falls)
 function spawnP(kind, x, y, z, vx, vy, vz, life, size, grow, col) {
-  let i = P.n < PMAX ? P.n++ : (Math.random() * PMAX) | 0;
+  let i = P.n < PMAX ? P.n++ : (P.cur = (P.cur + 1) % PMAX);
   P.kind[i] = kind; P.x[i] = x; P.y[i] = y; P.z[i] = z; P.vx[i] = vx; P.vy[i] = vy; P.vz[i] = vz; P.life[i] = life; P.max[i] = life; P.size[i] = size; P.grow[i] = grow; P.col[i] = col;
 }
 function stepParticles(dt) {
+  const damp = Math.exp(-2.2 * dt);
   for (let i = 0; i < P.n; i++) {
     P.life[i] -= dt;
     if (P.life[i] <= 0) { const l = --P.n; if (i !== l) { P.kind[i] = P.kind[l]; P.x[i] = P.x[l]; P.y[i] = P.y[l]; P.z[i] = P.z[l]; P.vx[i] = P.vx[l]; P.vy[i] = P.vy[l]; P.vz[i] = P.vz[l]; P.life[i] = P.life[l]; P.max[i] = P.max[l]; P.size[i] = P.size[l]; P.grow[i] = P.grow[l]; P.col[i] = P.col[l]; i--; } continue; }
     P.x[i] += P.vx[i] * dt; P.y[i] += P.vy[i] * dt; P.z[i] += P.vz[i] * dt;
     if (P.kind[i] === 1) { P.vz[i] -= 300 * dt; if (P.z[i] < 0) { P.z[i] = 0; P.vz[i] *= -0.3; P.vx[i] *= 0.5; P.vy[i] *= 0.5; } }
-    else { P.vx[i] *= 1 - 2.2 * dt; P.vy[i] *= 1 - 2.2 * dt; P.size[i] += P.grow[i] * dt; }
+    else { P.vx[i] *= damp; P.vy[i] *= damp; P.size[i] += P.grow[i] * dt; }
   }
 }
 const _puffs = {};
@@ -162,7 +166,7 @@ function coneSprite() {
   x.fillStyle = g2; x.fillRect(0, 0, 260, 200);
   return _cone;
 }
-const GLOWS = [['lamp', 60, 16], ['lantern', 36, 8], ['vending', 40, 7], ['cabin', 46, 6], ['cottage', 46, 6], ['sauna', 36, 5], ['villa', 50, 8], ['farm', 46, 6], ['church', 50, 8], ['hut', 36, 5], ['kasbah', 46, 7], ['ktower', 40, 10], ['minka', 50, 6], ['shop', 50, 8], ['pagoda', 50, 12], ['chapel', 46, 7], ['gazebo', 44, 8], ['service', 54, 8]];
+const GLOWS = [['lamp', 60, 16], ['lantern', 36, 8], ['vending', 40, 7], ['cabin', 46, 6], ['cottage', 46, 6], ['sauna', 36, 5], ['villa', 50, 8], ['farm', 46, 6], ['church', 50, 8], ['hut', 36, 5], ['kasbah', 46, 7], ['ktower', 40, 10], ['minka', 50, 6], ['shop', 50, 8], ['pagoda', 50, 12], ['chapel', 46, 7], ['gazebo', 44, 8], ['service', 54, 8], ['casa_br', 46, 6], ['igreja_br', 54, 10], ['boteco', 46, 7], ['balsa_casa', 44, 6], ['workshop', 54, 8], ['campfire', 42, 4], ['icehut', 36, 5], ['phonebox', 32, 7]];
 function modelGlow(m) {
   if (m.glow !== undefined) return m.glow;
   m.glow = null;
@@ -188,36 +192,44 @@ function drawWeather0(ctx, dt, t, car) {
   const W = V.W, H = V.H, kind = wx.kind;
   if (kind === 'fog') {
     const g = ctx.createLinearGradient(0, 0, 0, V.ay);
-    g.addColorStop(0, 'rgba(216,224,228,0.9)'); g.addColorStop(0.55, 'rgba(216,224,228,0.45)'); g.addColorStop(1, 'rgba(216,224,228,0.1)');
+    g.addColorStop(0, 'rgba(216,224,228,0.88)'); g.addColorStop(0.55, 'rgba(216,224,228,0.44)'); g.addColorStop(1, 'rgba(216,224,228,0.1)');
     ctx.fillStyle = g; ctx.fillRect(0, 0, W, V.ay);
     ctx.fillStyle = 'rgba(216,224,228,0.1)'; ctx.fillRect(0, V.ay, W, H - V.ay);
     return;
   }
   if (!wx.n) return;
-  // the world sliding under the camera pushes the flakes the other way
-  const rx = -(car.vx * cam.cs - car.vy * cam.sn) * dt * 0.5, ry = -(car.vx * cam.sn + car.vy * cam.cs) * SQ * dt * 0.5;
+  // the world sliding under the camera pushes the flakes/drops the other way
+  const vxS = -(car.vx * cam.cs - car.vy * cam.sn), vyS = -(car.vx * cam.sn + car.vy * cam.cs) * SQ;
+  const rx = vxS * dt * 0.5, ry = vyS * dt * 0.5;
   if (kind === 'rain') {
-    ctx.fillStyle = 'rgba(190,210,235,0.55)';
+    const windX = -55 + clamp(vxS * 0.14, -90, 90);
+    ctx.strokeStyle = 'rgba(195,218,242,0.58)';
+    ctx.lineWidth = 1;
+    ctx.beginPath();
     for (let i = 0; i < wx.n; i++) {
-      wx.x[i] += (-40 * dt + rx) ; wx.y[i] += (520 * wx.s[i]) * dt + ry;
+      const spd = 500 * wx.s[i];
+      wx.x[i] += windX * dt + rx; wx.y[i] += spd * dt + ry;
       const x = ((wx.x[i] % W) + W) % W, y = ((wx.y[i] % H) + H) % H;
-      ctx.fillRect(x | 0, y | 0, 1, 5 + (wx.s[i] * 3 | 0));
+      const len = 6 + wx.s[i] * 4, dx = (windX / 500) * len;
+      ctx.moveTo(x | 0, y | 0);
+      ctx.lineTo((x + dx) | 0, (y + len) | 0);
     }
-    ctx.fillStyle = 'rgba(60,80,110,0.12)'; ctx.fillRect(0, 0, W, H);
+    ctx.stroke();
+    ctx.fillStyle = 'rgba(52,72,102,0.12)'; ctx.fillRect(0, 0, W, H);
   } else if (kind === 'snow') {
     for (let i = 0; i < wx.n; i++) {
-      wx.x[i] += (Math.sin(t * 1.3 + i) * 14 - 10) * dt + rx; wx.y[i] += 46 * wx.s[i] * dt + ry;
+      wx.x[i] += (Math.sin(t * 1.4 + i) * 18 - 12) * dt + rx; wx.y[i] += 48 * wx.s[i] * dt + ry;
       const x = ((wx.x[i] % W) + W) % W, y = ((wx.y[i] % H) + H) % H;
-      ctx.fillStyle = wx.s[i] > 1.1 ? 'rgba(255,255,255,0.95)' : 'rgba(235,242,250,0.7)';
+      ctx.fillStyle = wx.s[i] > 1.1 ? 'rgba(255,255,255,0.95)' : 'rgba(235,242,250,0.72)';
       const s = wx.s[i] > 1.2 ? 2 : 1; ctx.fillRect(x | 0, y | 0, s, s);
     }
   } else if (kind === 'sand') {
     ctx.fillStyle = 'rgba(226,170,96,0.2)'; ctx.fillRect(0, 0, W, H);
-    ctx.fillStyle = 'rgba(250,214,150,0.5)';
+    ctx.fillStyle = 'rgba(250,214,150,0.52)';
     for (let i = 0; i < wx.n; i++) {
-      wx.x[i] += 420 * wx.s[i] * dt + rx; wx.y[i] += 40 * dt + ry;
+      wx.x[i] += 440 * wx.s[i] * dt + rx; wx.y[i] += (42 + Math.sin(t * 2 + i) * 16) * dt + ry;
       const x = ((wx.x[i] % W) + W) % W, y = ((wx.y[i] % H) + H) % H;
-      ctx.fillRect(x | 0, y | 0, 6 + (wx.s[i] * 6 | 0), 1);
+      ctx.fillRect(x | 0, y | 0, 7 + (wx.s[i] * 6 | 0), 1);
     }
   }
 }
@@ -226,8 +238,10 @@ function drawWeather0(ctx, dt, t, car) {
 const _ord = [], _key = new Float32Array(4096), _dx = new Float32Array(4096), _dy = new Float32Array(4096);
 const _item = [];
 function renderFrame(G, dt) {
+  if (!G || G.state === 'loading' || !G.W || !G.run) return;
   const ctx = V.ctx, W = V.W, H = V.H, world = G.W, run = G.run;
-  V.frame++;
+  const frozen = G.state === 'paused' || !(dt > 0);
+  if (!frozen) V.frame++;
   camMatrix();
   const th = world.theme;
   ctx.setTransform(1, 0, 0, 1, 0, 0);
@@ -264,15 +278,17 @@ function renderFrame(G, dt) {
   const gy0 = Math.max(0, Math.floor((wcy - vr - 40 - world.gy0) / GC)), gy1 = Math.min(world.ggh - 1, Math.floor((wcy + vr + 40 - world.gy0) / GC));
   let n = 0;
   const ox = world.ox, oy = world.oy, om = world.om, ofl = world.ofl, models = world.models;
-  for (let gy = gy0; gy <= gy1; gy++) for (let gx = gx0; gx <= gx1; gx++) {
+  outer: for (let gy = gy0; gy <= gy1; gy++) for (let gx = gx0; gx <= gx1; gx++) {
     const c = gy * world.ggw + gx;
     for (let j = world.gstart[c]; j < world.gstart[c + 1]; j++) {
       const o = world.gitems[j];
       if (om[o] < 0 || (ofl[o] & OB_GONE)) continue;
       const sx = scrX(ox[o], oy[o]), sy = scrY(ox[o], oy[o]);
       const b = models[om[o]].bake;
-      if (sx < -b.ax || sx > W + b.ax || sy < -12 || sy > H + b.ay) continue;
-      if (n >= 4000) break;
+      const padB = (b.ch - b.ay) + (b.shadow ? b.shadow.ch - b.shadow.ay : 0);
+      const padR = b.shadow ? b.shadow.cw - b.shadow.ax : b.ax;
+      if (sx < -padR || sx > W + b.ax || sy < -padB || sy > H + b.ay) continue;
+      if (n >= 4000) break outer;
       _item[n] = o; _dx[n] = sx; _dy[n] = sy; _key[n] = sy; _ord[n] = n; n++;
     }
   }
@@ -280,10 +296,10 @@ function renderFrame(G, dt) {
   // dynamic things: cars (-1), ghost (-2), debris (-3 - index)
   const car = run.car;
   const csx = scrX(car.x, car.y), csy = scrY(car.x, car.y);
-  _item[n] = -1; _dx[n] = csx; _dy[n] = csy; _key[n] = csy + 3; _ord[n] = n; n++;
-  if (G.extra) for (let k = 0; k < G.extra.length; k++) { const g = G.extra[k]; _item[n] = -1000 - k; _dx[n] = scrX(g.x, g.y); _dy[n] = scrY(g.x, g.y); _key[n] = _dy[n] + 3; _ord[n] = n; n++; }
-  if (G.ghost) { const g = G.ghost; _item[n] = -2; _dx[n] = scrX(g.x, g.y); _dy[n] = scrY(g.x, g.y); _key[n] = _dy[n] + 3; _ord[n] = n; n++; }
-  for (let i = 0; i < debris.length; i++) { const d = debris[i]; _item[n] = -3 - i; _dx[n] = scrX(d.x, d.y); _dy[n] = scrY(d.x, d.y); _key[n] = _dy[n]; _ord[n] = n; n++; }
+  if (n < 4096) { _item[n] = -1; _dx[n] = csx; _dy[n] = csy; _key[n] = csy + 3; _ord[n] = n; n++; }
+  if (G.extra) for (let k = 0; k < G.extra.length && n < 4096; k++) { const g = G.extra[k]; _item[n] = -1000 - k; _dx[n] = scrX(g.x, g.y); _dy[n] = scrY(g.x, g.y); _key[n] = _dy[n] + 3; _ord[n] = n; n++; }
+  if (G.ghost && n < 4096) { const g = G.ghost; _item[n] = -2; _dx[n] = scrX(g.x, g.y); _dy[n] = scrY(g.x, g.y); _key[n] = _dy[n] + 3; _ord[n] = n; n++; }
+  for (let i = 0; i < debris.length && n < 4096; i++) { const d = debris[i]; _item[n] = -3 - i; _dx[n] = scrX(d.x, d.y); _dy[n] = scrY(d.x, d.y); _key[n] = _dy[n]; _ord[n] = n; n++; }
   _ord.length = n;
   _ord.sort((p, q) => _key[p] - _key[q]);
   // --- shadows ---
@@ -291,7 +307,9 @@ function renderFrame(G, dt) {
   if (V.quality > 0) {
     const sx2 = V.shx; sx2.setTransform(1, 0, 0, 1, 0, 0); sx2.clearRect(0, 0, W, H);
     for (let i = 0; i < nObj; i++) { const o = _item[i]; drawBakedShadow(sx2, models[om[o]], _dx[i], _dy[i], world.orot[o] + cam.phi); }
-    for (let i = 0; i < debris.length; i++) { const d = debris[i]; drawBakedShadow(sx2, d.m, scrX(d.x, d.y) + d.z * SH_DX, scrY(d.x, d.y) + d.z * SH_DY, d.rot + cam.phi); }
+    for (let i = 0; i < debris.length; i++) { const d = debris[i]; if (d.life < 0.5 && (V.frame & 1)) continue; drawBakedShadow(sx2, d.m, scrX(d.x, d.y) + d.z * SH_DX, scrY(d.x, d.y) + d.z * SH_DY, d.rot + cam.phi); }
+    if (G.extra) for (let k = 0; k < G.extra.length; k++) { const g = G.extra[k]; drawStackShadowLive(sx2, g.model, scrX(g.x, g.y), scrY(g.x, g.y), g.a + cam.phi, 0); }
+    if (G.ghost && G.ghost.solid) { const g = G.ghost; drawStackShadowLive(sx2, g.model, scrX(g.x, g.y), scrY(g.x, g.y), g.a + cam.phi, 0); }
     if (car.sink < 0.2) drawStackShadowLive(sx2, car.model, csx, csy, car.a + cam.phi, car.z);
     ctx.globalAlpha = dark ? 0.16 : (world.stage.weather === 'fog' || world.stage.weather === 'rain' ? 0.2 : 0.3);
     ctx.drawImage(V.sh, 0, 0);
@@ -300,19 +318,21 @@ function renderFrame(G, dt) {
   // --- sprites back to front ---
   const tAnim = G.time * 3;
   const excite = car.speed > 40;
+  const carJig = car.bump > 0.2 && (V.frame & 2) ? 1 : 0;
+  const carPitch = car.pitch + (car.air ? clamp(car.vz / 900, -0.12, 0.12) : 0);
+  const carSpread = 1 - car.squash * 0.25;
   for (let q = 0; q < n; q++) {
     const i = _ord[q], o = _item[i];
     if (o >= 0) {
       let m = models[om[o]];
       if ((ofl[o] & OB_ANIM) && excite) {
         const dxw = ox[o] - car.x, dyw = oy[o] - car.y;
-        if (dxw * dxw + dyw * dyw < 240 * 240 && ((tAnim + world.oph[o] * 0.05) & 1)) m = models[om[o] + 1];
+        if (dxw * dxw + dyw * dyw < 240 * 240 && ((tAnim + world.oph[o] * 0.05) & 1)) { const m2 = models[om[o] + 1]; if (m2 && m2.bake) m = m2; }
       }
       drawBaked(ctx, m, _dx[i], _dy[i], world.orot[o] + cam.phi);
     } else if (o === -1) {
       if (car.sink > 0.2) continue;
-      const jig = car.bump > 0.2 && (V.frame & 2) ? 1 : 0;
-      drawStackLive(ctx, car.model, csx, csy - car.z - jig, car.a + cam.phi, { roll: car.roll, pitch: car.pitch + (car.air ? clamp(car.vz / 900, -0.12, 0.12) : 0), spread: 1 - car.squash * 0.25 });
+      drawStackLive(ctx, car.model, csx, csy - car.z - carJig, car.a + cam.phi, { roll: car.roll, pitch: carPitch, spread: carSpread });
     } else if (o <= -1000) {
       const g = G.extra[-1000 - o]; drawStackLive(ctx, g.model, _dx[i], _dy[i], g.a + cam.phi, { outline: true });
     } else if (o === -2) {
@@ -328,7 +348,7 @@ function renderFrame(G, dt) {
   }
   drawParticles(ctx);
   // the car shows faintly through whatever stands in front of it
-  if (car.sink < 0.2) { ctx.globalAlpha = 0.3; drawStackLive(ctx, car.model, csx, csy - car.z, car.a + cam.phi, { roll: car.roll, pitch: car.pitch, outline: false }); ctx.globalAlpha = 1; }
+  if (car.sink < 0.2) { ctx.globalAlpha = 0.3; drawStackLive(ctx, car.model, csx, csy - car.z - carJig, car.a + cam.phi, { roll: car.roll, pitch: carPitch, spread: carSpread, outline: false }); ctx.globalAlpha = 1; }
   // --- light ---
   const tod = world.tod;
   if (tod.amb) {
@@ -344,12 +364,14 @@ function renderFrame(G, dt) {
       }
       lx.globalAlpha = 1;
       // headlights lie on the ground
-      const cs = Math.cos(car.a), sn = Math.sin(car.a);
-      lx.setTransform(cam.a * cs + cam.c * sn, cam.b * cs + cam.d * sn, -cam.a * sn + cam.c * cs, -cam.b * sn + cam.d * cs, csx, csy);
-      { const hd = car.dmgLvl || 0; if (hd >= 2) lx.globalAlpha = hd >= 3 ? ((G.time * 9 | 0) % 4 ? 0.45 : 0.15) : 0.7 + Math.random() * 0.15; const cn = coneSprite(); if (hd >= 3) lx.drawImage(cn, 8, -70, cn.width * 0.7, cn.height * 0.7); else lx.drawImage(cn, 8, -100); lx.globalAlpha = 1; }
-      lx.setTransform(1, 0, 0, 1, 0, 0);
-      lx.globalAlpha = 0.55; lx.drawImage(gs, csx - 40, csy - 36, 80, 64); lx.globalAlpha = 1;
-      if (car.brk > 0.1) { lx.globalAlpha = 0.5; lx.fillStyle = '#ff3020'; lx.beginPath(); lx.arc(csx - Math.cos(car.a + cam.phi) * 16, csy - Math.sin(car.a + cam.phi) * 16 * SQ, 14, 0, TAU); lx.fill(); lx.globalAlpha = 1; }
+      if (car.sink < 0.2) {
+        const cs = Math.cos(car.a), sn = Math.sin(car.a);
+        lx.setTransform(cam.a * cs + cam.c * sn, cam.b * cs + cam.d * sn, -cam.a * sn + cam.c * cs, -cam.b * sn + cam.d * cs, csx, csy);
+        { const hd = car.dmgLvl || 0; if (hd >= 2) lx.globalAlpha = hd >= 3 ? ((G.time * 9 | 0) % 4 ? 0.45 : 0.15) : 0.7 + (0.5 + 0.5 * Math.sin(G.time * 37.3 + Math.sin(G.time * 13.7) * 2.1)) * 0.15; const cn = coneSprite(); if (hd >= 3) lx.drawImage(cn, 8, -70, cn.width * 0.7, cn.height * 0.7); else lx.drawImage(cn, 8, -100); lx.globalAlpha = 1; }
+        lx.setTransform(1, 0, 0, 1, 0, 0);
+        lx.globalAlpha = 0.55; lx.drawImage(gs, csx - 40, csy - 36, 80, 64); lx.globalAlpha = 1;
+        if (car.brk > 0.1) { lx.globalAlpha = 0.5; lx.fillStyle = '#ff3020'; lx.beginPath(); lx.arc(csx - Math.cos(car.a + cam.phi) * 16, csy - Math.sin(car.a + cam.phi) * 16 * SQ, 14, 0, TAU); lx.fill(); lx.globalAlpha = 1; }
+      }
     }
     ctx.globalCompositeOperation = 'multiply'; ctx.drawImage(V.lt, 0, 0); ctx.globalCompositeOperation = 'source-over';
     if (tod.glow) { const g = ctx.createLinearGradient(0, 0, W, H * 0.6); g.addColorStop(0, 'rgba(' + tod.glow[0] + ',' + tod.glow[1] + ',' + tod.glow[2] + ',' + tod.glow[3] + ')'); g.addColorStop(1, 'rgba(255,120,60,0)'); ctx.fillStyle = g; ctx.fillRect(0, 0, W, H); }
@@ -359,7 +381,7 @@ function renderFrame(G, dt) {
     const bx = csx - Math.cos(car.a + cam.phi) * 13, by = csy - car.z - Math.sin(car.a + cam.phi) * 13 * SQ - 4, px = -Math.sin(car.a + cam.phi) * 5, py = Math.cos(car.a + cam.phi) * 5 * SQ;
     ctx.save(); ctx.globalCompositeOperation = 'lighter'; ctx.fillStyle = 'rgba(255,40,20,0.45)'; ctx.beginPath(); ctx.arc(bx, by, 12, 0, TAU); ctx.fill();
     ctx.fillStyle = '#ff3a24'; for (const e of [-1, 1]) { ctx.beginPath(); ctx.arc(bx + px * e, by + py * e, 3, 0, TAU); ctx.fill(); } ctx.restore(); }
-  drawWeather(ctx, dt, G.time, car);
+  drawWeather(ctx, frozen ? 0 : dt, G.time, car);
 }
 function drawAurora(ctx, t) {
   ctx.globalCompositeOperation = 'lighter';
@@ -390,6 +412,9 @@ function dustCol(world, surf) {
 function carEffects(G, dt) {
   const run = G.run, car = run.car, world = G.W;
   if (car.air || car.sink > 0) return;
+  const step = Math.max(0, (dt || 1 / 60) * 60);
+  if (step <= 0) return;
+  const prob = (p) => p >= 1 ? Math.min(1, step) : 1 - Math.pow(Math.max(0, 1 - p), step);
   const ca = Math.cos(car.a), sa = Math.sin(car.a);
   const su = SURFS[car.surf];
   const rx = car.x - ca * 11, ry = car.y - sa * 11;
@@ -398,33 +423,34 @@ function carEffects(G, dt) {
   const sliding = car.slip > 26;
   const loose = su.dust;
   if (car.water === 1 && sp > 30) {
-    for (let k = 0; k < 3; k++) spawnP(1, car.x + (Math.random() - 0.5) * 14, car.y + (Math.random() - 0.5) * 14, 1, car.vx * 0.3 + (Math.random() - 0.5) * 90, car.vy * 0.3 + (Math.random() - 0.5) * 90, 60 + Math.random() * 90, 0.5, Math.random() < 0.4 ? 2 : 1, 0, Math.random() < 0.5 ? '#eaf4fa' : cssCol(world.theme.water[2]));
+    const wn = Math.floor(3 * step) + (Math.random() < (3 * step) % 1 ? 1 : 0);
+    for (let k = 0; k < wn; k++) spawnP(1, car.x + (Math.random() - 0.5) * 14, car.y + (Math.random() - 0.5) * 14, 1, car.vx * 0.3 + (Math.random() - 0.5) * 90, car.vy * 0.3 + (Math.random() - 0.5) * 90, 60 + Math.random() * 90, 0.5, Math.random() < 0.4 ? 2 : 1, 0, Math.random() < 0.5 ? '#eaf4fa' : cssCol(world.theme.water[2]));
     return;
   }
   if (loose) {
     const amt = clamp(sp / 150, 0, 1) * 0.5 + (sliding ? 0.5 : 0) + (wheelspin ? 0.5 : 0);
-    if (Math.random() < amt) {
+    if (Math.random() < prob(amt)) {
       const col = dustCol(world, car.surf), side = Math.random() < 0.5 ? -5 : 5;
       spawnP(0, rx - sa * side, ry + ca * side, 2, car.vx * 0.25 + (Math.random() - 0.5) * 30, car.vy * 0.25 + (Math.random() - 0.5) * 30, 14, 0.5 + Math.random() * 0.5, 2 + Math.random() * 2, 7, col);
     }
-    if ((sliding || wheelspin) && Math.random() < 0.5) {
+    if ((sliding || wheelspin) && Math.random() < prob(0.5)) {
       const side = Math.random() < 0.5 ? -5 : 5;
       spawnP(1, rx - sa * side, ry + ca * side, 1, -car.vx * 0.2 + (Math.random() - 0.5) * 70 - sa * car.vl * 0.5, -car.vy * 0.2 + (Math.random() - 0.5) * 70 + ca * car.vl * 0.5, 50 + Math.random() * 60, 0.45, 1, 0, car.surf === SURF.snow ? '#ffffff' : (car.surf === SURF.mud ? '#3a3026' : '#5a544c'));
     }
   } else if (sliding && sp > 50 && car.surf !== SURF.ice) {
-    if (Math.random() < 0.6) spawnP(0, rx + (Math.random() - 0.5) * 8, ry + (Math.random() - 0.5) * 8, 2, car.vx * 0.2, car.vy * 0.2, 10, 0.5, 2, 6, run.wet ? '#b8c8d8' : '#e2e2e2');
+    if (Math.random() < prob(0.6)) spawnP(0, rx + (Math.random() - 0.5) * 8, ry + (Math.random() - 0.5) * 8, 2, car.vx * 0.2, car.vy * 0.2, 10, 0.5, 2, 6, run.wet ? '#b8c8d8' : '#e2e2e2');
   }
-  if (run.wet && sp > 80 && !loose && Math.random() < 0.5) spawnP(0, rx, ry, 2, car.vx * 0.3 + (Math.random() - 0.5) * 20, car.vy * 0.3 + (Math.random() - 0.5) * 20, 16, 0.4, 2, 7, '#b8c8d8');
+  if (run.wet && sp > 80 && !loose && Math.random() < prob(0.5)) spawnP(0, rx, ry, 2, car.vx * 0.3 + (Math.random() - 0.5) * 20, car.vy * 0.3 + (Math.random() - 0.5) * 20, 16, 0.4, 2, 7, '#b8c8d8');
   // a real slide: smoke or dust thrown out from the rear wheels, away from the corner, and two unbroken black lines
   const dk = clamp(driftK(car), 0, 1);
   if (dk > 0.2 && sp > 35 && car.on) {
     const h = Math.atan2(car.vy, car.vx), so = sign(car.w || 1), ox = Math.sin(h) * so, oy = -Math.cos(h) * so;
     const col = loose ? dustCol(world, car.surf) : car.surf === SURF.snow ? '#ffffff' : run.wet ? '#c8d4de' : '#f0f0f0';
-    for (const side of [-5.5, 5.5]) if (Math.random() < 0.35 + 0.6 * dk) {
+    for (const side of [-5.5, 5.5]) if (Math.random() < prob(0.35 + 0.6 * dk)) {
       const wx = rx - sa * side, wy = ry + ca * side, f = 40 + 70 * dk;
       spawnP(0, wx, wy, 2, car.vx * 0.12 + ox * f + (Math.random() - 0.5) * 30, car.vy * 0.12 + oy * f + (Math.random() - 0.5) * 30, 10 + Math.random() * 14, 0.7 + Math.random() * 0.7 * dk, 3 + Math.random() * 2, 9 + 8 * dk, col);
     }
-    if (loose && Math.random() < 0.6 * dk) { // stones and clods
+    if (loose && Math.random() < prob(0.6 * dk)) { // stones and clods
       const side = Math.random() < 0.5 ? -5.5 : 5.5;
       spawnP(1, rx - sa * side, ry + ca * side, 1, ox * (90 + Math.random() * 80) + (Math.random() - 0.5) * 40, oy * (90 + Math.random() * 80) + (Math.random() - 0.5) * 40, 60 + Math.random() * 60, 0.5, 1, 0, car.surf === SURF.snow ? '#ffffff' : car.surf === SURF.mud ? '#3a3026' : '#5a544c');
     }
@@ -433,7 +459,7 @@ function carEffects(G, dt) {
     let j = 0;
     for (const side of [-5.5, 5.5]) for (const along of [-9, 9]) {
       const x = car.x + ca * along - sa * side, y = car.y + sa * along + ca * side;
-      if (pm.length > j + 1 && car._mkOn) { const dx = x - pm[j], dy = y - pm[j + 1], n = Math.min(24, Math.ceil(Math.hypot(dx, dy) / 1.2)); for (let s = 1; s <= n; s++) stampGround(world, pm[j] + dx * s / n, pm[j + 1] + dy * s / n, 2, css); }
+      if (pm.length > j + 1 && car._mkOn) { const dx = x - pm[j], dy = y - pm[j + 1], dist = Math.hypot(dx, dy); if (dist > 0.5 && dist < 35) { const n = Math.min(24, Math.ceil(dist / 1.2)); for (let s = 1; s <= n; s++) stampGround(world, pm[j] + dx * s / n, pm[j + 1] + dy * s / n, 2, css); } }
       pm[j] = x; pm[j + 1] = y; j += 2;
     }
     car._mkOn = true;
