@@ -1,5 +1,15 @@
 'use strict';
 // ---------- menus, HUD, input ----------
+// painted backdrops (assets/bg/): one per country on the loading screen, and the workshop behind the Garage car
+const LOAD_BG = { fi: 'fi', it: 'it', ke: 'ke', se: 'se', wa: 'wa', ma: 'ma', jp: 'jp', br: 'br-vila' };
+const LOAD_BG_STAGE = { bra1: 'br-fazenda', bra2: 'br-garoa', bra4: 'br-serra', br0: 'br-vale', br0s: 'br-vale', br0n: 'br-vale' };
+function loadBgOf(st) { return (st && (LOAD_BG_STAGE[st.id] || LOAD_BG[st.country && st.country.id])) || 'br-vila'; }
+const LOAD_SHADE = 'linear-gradient(180deg,rgba(17,19,26,.15) 0%,rgba(17,19,26,.35) 40%,rgba(17,19,26,.92) 72%,#11131a 100%)';
+// the single-file build (artifact) carries the pictures in window.ASSET_DATA; the app and the dev server load the files
+function assetUrl(p) { return (window.ASSET_DATA && window.ASSET_DATA[p]) || p; }
+function setLoadBg(key) { const el = document.getElementById('loading'); if (el) el.style.backgroundImage = LOAD_SHADE + ",url('" + assetUrl('assets/bg/' + key + '.webp') + "')"; } // inline, so the path is relative to index.html
+const GARAGE_BG = new Image(); let garageBgOk = false;
+GARAGE_BG.onload = () => { garageBgOk = true; }; GARAGE_BG.src = assetUrl('assets/bg/garagem.webp');
 const UI = (() => {
   const $ = (id) => document.getElementById(id);
   const U = {};
@@ -187,7 +197,7 @@ const UI = (() => {
       let h = '<section class="screen">' + bar('Championship', 'title') + '<div class="scroll"><div class="wrap"><div class="rgrid">';
       COUNTRIES.forEach((c, ci) => {
         const open = unlocked(ci), pos = rallyPos(c), b = Save.d.best, core = coreStages(c);
-        const bg = BG_MAP[c.id] ? ' style="--bg:url(\'assets/bg/' + BG_MAP[c.id] + '\')"' : '';
+        const bg = BG_MAP[c.id] ? ' style="background-image:linear-gradient(96deg,rgba(12,14,20,.88) 0%,rgba(12,14,20,.72) 56%,rgba(12,14,20,.46) 100%),url(\'' + assetUrl('assets/bg/' + BG_MAP[c.id]) + '\')"' : ''; // inline: a url() in a CSS variable resolves against css/, not index.html
         h += '<button type="button" class="plate rally rcard' + (open ? '' : ' locked') + '"' + bg + ' data-a="' + (open ? 'rally' : 'locked') + '" data-v="' + ci + '"><div class="band">' + flagBand(c.id) + '</div><div class="in"><div class="no">' + (ci + 1) + '</div><div class="nm"><b>' + esc(c.name) + '</b><span>' + esc(c.rally) + ' · ' + SURFS[SURF[c.surf]].name + '</span></div>' +
           '<div class="rt">' + (open ? '<div class="dots">' + c.stages.filter(s => !s.bonus || stageUnlocked(s)).map(s => '<i class="m' + (b[s.id] ? (b[s.id].medal || 0) : '') + '"></i>').join('') + '</div><div class="pos">' + (pos ? 'P' + pos : core.filter(s => b[s.id]).length + '/' + core.length) + '</div>' : '<div class="pos">Top ' + UNLOCK_POS + ' in ' + esc(COUNTRIES[ci - 1].name) + '</div>') + '</div></div></button>';
       });
@@ -432,6 +442,15 @@ const UI = (() => {
     const g = c.createRadialGradient(cx, H * 0.6, H * 0.3, cx, H * 0.6, W * 0.7); g.addColorStop(0, 'rgba(0,0,0,0)'); g.addColorStop(1, 'rgba(0,0,0,.55)'); c.fillStyle = g; c.fillRect(0, 0, W, H);
     return (_garBg = cv);
   }
+  // over the painted workshop (assets/bg/garagem.webp, shown by CSS behind the canvas) only the lamp's pool of light and the dark edges are drawn
+  let _garLight = null;
+  function garLight(W, H) {
+    if (_garLight && _garLight.width === W && _garLight.height === H) return _garLight;
+    const cv = makeCanvas(W, H), c = cv.getContext('2d'), cx = W / 2, cy = H * 0.64;
+    for (let r = 5; r >= 1; r--) { c.fillStyle = 'rgba(255,236,190,' + (0.04 + (5 - r) * 0.012).toFixed(3) + ')'; c.beginPath(); c.ellipse(cx, cy, r * 10, r * 10 * 0.42, 0, 0, TAU); c.fill(); }
+    const g = c.createRadialGradient(cx, H * 0.6, H * 0.3, cx, H * 0.6, W * 0.7); g.addColorStop(0, 'rgba(0,0,0,0)'); g.addColorStop(1, 'rgba(0,0,0,.5)'); c.fillStyle = g; c.fillRect(0, 0, W, H);
+    return (_garLight = cv);
+  }
   // a quick burst when something is bought: sparks for parts, a mist in the new colour for paint
   function garBurst(kind, col) {
     const cv = $('turn'), W = cv ? cv.width : 96, H = cv ? cv.height : 62, cx = W / 2, cy = H * 0.64;
@@ -444,7 +463,7 @@ const UI = (() => {
   }
   function drawGarage(cv, dt) {
     const c = cv.getContext('2d'), W = cv.width, H = cv.height, id = CARS[garageIdx].id; c.imageSmoothingEnabled = false;
-    c.drawImage(garBg(W, H), 0, 0);
+    if (garageBgOk) { c.clearRect(0, 0, W, H); c.drawImage(garLight(W, H), 0, 0); } else c.drawImage(garBg(W, H), 0, 0);
     if (garDrag > 0) garDrag -= dt; else garAng += dt * 0.7;
     garFx.pulse = Math.max(0, garFx.pulse - dt);
     const rv0 = garFx.rev; garFx.rev = Math.max(0, rv0 - dt);
@@ -641,7 +660,7 @@ const UI = (() => {
       return;
     }
     $('l-ss').textContent = st.free ? T('Free roam') + ' · ' + T('No clock') : T(st.country.rally) + ' · ' + stag + ' · ' + fmt1(kmOf(miniOf(st).len)) + ' km · ' + T(TOD_NAME[st.tod]) + ' · ' + T(WX_NAME[st.weather]);
-    $('l-name').textContent = st.name; $('l-blurb').textContent = T(st.blurb); $('l-perk').textContent = perkLine(Save.d.car, st); $('l-bar').style.width = '0'; $('loading').hidden = false;
+    $('l-name').textContent = st.name; $('l-blurb').textContent = T(st.blurb); $('l-perk').textContent = perkLine(Save.d.car, st); $('l-bar').style.width = '0'; setLoadBg(loadBgOf(st)); $('loading').hidden = false;
     loadStage(id, Save.d.car, Save.d.paint[Save.d.car] || 0, opts).then(done);
   }
   function startDaily() {
@@ -671,7 +690,7 @@ const UI = (() => {
     }
     $('l-ss').textContent = (pt ? 'Desafio do Dia · ' : 'Daily Challenge · ') + st.dateLbl + ' · ' + st.country.name + ' · ' + T(TOD_NAME[st.tod]) + ' · ' + T(WX_NAME[st.weather]);
     $('l-name').textContent = st.name; $('l-blurb').textContent = st.blurb; $('l-perk').textContent = perkLine(st.dailyCar, st);
-    $('l-bar').style.width = '5%'; $('l-text').textContent = pt ? 'Preparando pista do dia' : 'Preparing daily track'; $('loading').hidden = false;
+    $('l-bar').style.width = '5%'; $('l-text').textContent = pt ? 'Preparando pista do dia' : 'Preparing daily track'; setLoadBg(loadBgOf(st)); $('loading').hidden = false;
     setTimeout(() => {
       if (typeof dailyEnsurePar === 'function') dailyEnsurePar(st);
       loadStage(st.id, st.dailyCar, 0, { medalGhost, stock: true }).then(done);
@@ -701,7 +720,7 @@ const UI = (() => {
       $('l-blurb').textContent = pt ? 'Começa fácil no Brasil e passa pelos 8 países, ficando cada vez mais difícil. Fuja da poeira, aproveite os portões bônus e arcos de reparo.' : 'Starts easy in Brazil and tours all 8 countries, getting harder every kilometre. Outrun the dust, hit bonus gates and repair arches.';
     }
     $('l-perk').textContent = perkLine(Save.d.car, null);
-    $('l-bar').style.width = '0'; $('loading').hidden = false; Audio2.music(false); Audio2.silence();
+    $('l-bar').style.width = '0'; setLoadBg(fuga ? 'fuga' : 'sem-fim'); $('loading').hidden = false; Audio2.music(false); Audio2.silence();
     loadStage(st.id, Save.d.car, Save.d.paint[Save.d.car] || 0, {}).then(() => {
       G.run.end = E; G.run.mode = 'endless';
       if (fuga && typeof fugaInitLeg === 'function') fugaInitLeg(E, G.W.track, G.W);

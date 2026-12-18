@@ -181,7 +181,7 @@ input[type=range]{width:150px;accent-color:var(--hot);height:32px}
 .keys kbd{font-family:var(--pix);font-size:10px;background:var(--paper);color:#15171c;padding:5px 7px;border-radius:3px;white-space:nowrap;justify-self:start}
 
 /* loading */
-#loading{position:absolute;inset:0;z-index:20;background:var(--ink);display:flex;flex-direction:column;justify-content:flex-end;padding:0 var(--gr) calc(34px + var(--sb)) var(--gl)}
+#loading{position:absolute;inset:0;z-index:20;background:var(--ink) center/cover no-repeat;display:flex;flex-direction:column;justify-content:flex-end;padding:0 var(--gr) calc(34px + var(--sb)) var(--gl)}
 #loading .ss{color:var(--hot)}
 #loading h2{font-family:var(--disp);font-weight:900;font-size:clamp(54px,15vw,110px);line-height:.85;margin:4px 0 8px;text-transform:uppercase}
 #loading p{margin:0 0 18px;font-weight:500;color:var(--mute);max-width:40ch}
@@ -244,7 +244,7 @@ input[type=range]{width:150px;accent-color:var(--hot);height:32px}
 /* v11: unified garage. The car turns in a dark rally box; tabs below for the car, upgrades and looks */
 .garu{max-width:620px;margin:0 auto}
 .gbox{border-radius:4px;overflow:hidden;background:#0d0e12;box-shadow:0 6px 14px rgba(0,0,0,.45);position:sticky;top:0;z-index:3}
-.gview{position:relative}
+.gview{position:relative;background:#0d0e12 url('../assets/bg/garagem.webp') center/cover no-repeat}
 .gbox canvas{display:block;width:100%;aspect-ratio:96/62;image-rendering:pixelated;cursor:grab;touch-action:pan-y}
 .gbox .arr{position:absolute;top:50%;transform:translateY(-50%);width:44px;height:60px;border:2px solid var(--line);border-radius:4px;display:grid;place-items:center;background:rgba(13,14,18,.7)}
 .gbox .arr svg{width:18px;height:18px}.gbox .al{left:6px}.gbox .ar{right:6px}
