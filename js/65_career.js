@@ -10,6 +10,7 @@ function defaultSave() {
     v: 1, credits: 0, owned: { besouro: 1 }, car: 'besouro', up: {}, paint: {}, best: {}, paidMedal: {}, paidRally: {}, seen: {}, scoreV: 3, brRally: 1, open: 0,
     cust: {}, custOwn: {}, free: { flags: {} }, inf: { best: 0, byCar: {}, hist: [] }, fuga: { best: 0, bestEvaded: 0, byCar: {}, hist: [] },
     dailyRun: { lastDay: '', day: '', bestT: 0, medal: 0, paid: 0, streak: 0, bestStreak: 0, car: '', par: 0 },
+    login: { lastDay: '', dayNum: 0, claimedDay: '' }, carStats: {}, tag: 'BRA',
     noAds: 0, adBoost: { day: '', n: 0 },
     set: { lang: null, vol: 0.8, music: 1, notes: 1, cam: 'chase', camV: 3, auto: null, vib: 1, gfx: 1, mph: 0, ghost: 'medal', steer: 'buttons', assist: 1 },
     stats: { runs: 0, dist: 0, air: 0, hits: 0, time: 0 }, stamp: 0,
@@ -39,9 +40,10 @@ const Save = {
       else d[k] = o[k];
     }
     if (!(d.set.camV >= 3)) { d.set.camV = 3; d.set.cam = 'chase'; } // the steady view follows the road, so left and right on the screen stay the car's left and right
-    for (const k of ['best', 'paidMedal', 'paidRally', 'seen', 'up', 'ach', 'cust', 'custOwn', 'free', 'prestige']) {
+    for (const k of ['best', 'paidMedal', 'paidRally', 'seen', 'up', 'ach', 'cust', 'custOwn', 'free', 'prestige', 'carStats', 'login']) {
       if (!isObj(d[k])) d[k] = {};
     }
+    d.tag = String(d.tag || 'BRA').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 3) || 'BRA';
     if (!isObj(d.free.flags)) d.free.flags = {};
     // migrate legacy Serra da Neblina (br1) free-roam progress into Vale do Sol (br0)
     if (isObj(d.free.br1)) {
@@ -292,9 +294,10 @@ function bankRun(run) {
   dailyHit('stage'); if (out.medal >= 3) dailyHit('medal');
   setTimeout(() => { if (typeof achCheck === 'function') achCheck(false); }, 2500);
   d.stats.runs++; d.stats.dist += run.W.track.length / 7.5 / 1000; d.stats.air += run.airT; d.stats.hits += run.hits; d.stats.time += t;
-  Save.store();
   out.board = stageBoard(stage, t);
   out.stagePos = out.board.find(r => r.you).pos;
+  addCarStat(run.car.spec.id, run.W.track.length / 7.5 / 1000, 1, out.stagePos === 1 ? 1 : 0);
+  Save.store();
   out.rec = run.rec ? run.rec.slice() : null;
   out.tel = run.tel ? run.tel.slice() : null;
   return out;
@@ -444,6 +447,7 @@ function dailyBank(run) {
   if (typeof Ads !== 'undefined') { const sup = Ads.creditBonus(credits); if (sup > 0) add(LANG === 'pt' ? 'Apoio Sem Anúncios (+25%)' : 'No-Ads Supporter (+25%)', sup); }
   d.credits += credits;
   d.stats.runs++; d.stats.dist += run.W.track.length / 7.5 / 1000; d.stats.air += run.airT; d.stats.hits += run.hits; d.stats.time += t;
+  addCarStat(st.dailyCar, run.W.track.length / 7.5 / 1000, 1, 0);
   dailyHit('stage'); if (medal >= 3) dailyHit('medal');
   if (typeof achCheck === 'function') achCheck(false);
   Save.store();
@@ -455,3 +459,60 @@ function dailyBank(run) {
     rec: run.rec ? run.rec.slice() : null, tel: run.tel ? run.tel.slice() : null,
   };
 }
+
+// ---------- Per-Car Stats & 3-Letter Rally Tag ----------
+function addCarStat(carId, km, runs, wins) {
+  if (!carId || typeof Save === 'undefined' || !Save.d) return;
+  const cs = Save.d.carStats = Save.d.carStats || {};
+  const s = cs[carId] = cs[carId] || { km: 0, runs: 0, wins: 0 };
+  if (km > 0) s.km = (s.km || 0) + km;
+  if (runs > 0) s.runs = (s.runs || 0) + runs;
+  if (wins > 0) s.wins = (s.wins || 0) + wins;
+}
+function playerTag() {
+  const raw = (typeof Save !== 'undefined' && Save.d && Save.d.tag) || 'BRA';
+  return String(raw).toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 3) || 'BRA';
+}
+
+// ---------- 7-Day Login Streak Reward ----------
+const LOGIN_REWARDS = [150, 250, 350, 450, 600, 800, 1000];
+function loginPending() {
+  if (typeof Save === 'undefined' || !Save.d) return null;
+  if ((Save.d.stats.runs || 0) < 1) return null; // never interrupt very first session
+  const dk = typeof dayKey === 'function' ? dayKey() : '';
+  if (!dk) return null;
+  const L = Save.d.login || { lastDay: '', dayNum: 0, claimedDay: '' };
+  if (L.claimedDay === dk) return null;
+  const prevDk = dailyPrevDayKey();
+  let dayNum = 1;
+  if (L.lastDay === prevDk) dayNum = (L.dayNum || 0) >= 7 ? 1 : (L.dayNum || 0) + 1;
+  return { dayNum, cr: LOGIN_REWARDS[dayNum - 1], bonusPaint: dayNum === 7 };
+}
+function claimLoginReward(mult) {
+  const info = loginPending();
+  if (!info) return null;
+  const d = Save.d, dk = dayKey(), m = mult === 2 ? 2 : 1;
+  const cr = info.cr * m;
+  d.login = { lastDay: dk, dayNum: info.dayNum, claimedDay: dk };
+  d.credits = (d.credits || 0) + cr;
+  let unlockedLbl = '';
+  if (info.bonusPaint && typeof CARS !== 'undefined') {
+    // Day 7 bonus: unlock a free paid paint on the equipped car (or any owned car)
+    d.custOwn = d.custOwn || {};
+    const order = [d.car].concat(Object.keys(d.owned || {}).filter(id => id !== d.car));
+    outer: for (const id of order) {
+      const sp = CAR_BY_ID[id]; if (!sp) continue;
+      for (let pi = 2; pi < sp.paints.length; pi++) {
+        const key = id + ':paint:' + pi;
+        if (!d.custOwn[key]) {
+          d.custOwn[key] = 1;
+          unlockedLbl = sp.name + ' (' + (LANG === 'pt' ? 'Pintura #' : 'Paint #') + (pi + 1) + ')';
+          break outer;
+        }
+      }
+    }
+  }
+  Save.store();
+  return { dayNum: info.dayNum, cr, unlockedLbl };
+}
+

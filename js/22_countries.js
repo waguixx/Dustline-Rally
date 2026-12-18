@@ -140,7 +140,7 @@ const COUNTRIES = [
       herd: [['sika', 1]], herdEvery: 170, campEvery: 460, rail: 'rail', kerbs: true,
     },
     stages: [
-      { id: 'jp1', name: 'Sakura Ridge', tod: 'day', weather: 'clear', blurb: 'Blossom season on the ridge road.' },
+      { id: 'jp1', name: 'Sakura Ridge', tod: 'day', weather: 'petals', blurb: 'Blossom season on the ridge road.' },
       { id: 'jp2', name: 'Kawa Valley', tod: 'dusk', weather: 'rain', blurb: 'Rain in the valley. Two bridges, one town.' },
       { id: 'jp3', name: 'Midnight Touge', tod: 'night', weather: 'clear', blurb: 'The final stage. The whole pass, in the dark.' },
     ],

@@ -498,7 +498,9 @@ function placeScenery(W) {
   };
   // start and finish
   const cont = !!tr.cont, stA = !cont || tr.first; // v10o: the Endless Road has a start line once and no finish at all
-  if (stA) arch('arch_start', tr.startI); if (!W.free && !cont) arch('arch_finish', tr.finishI);
+  const cid = W.country && W.country.id;
+  if (stA) arch(cid && MODEL_DEFS['arch_start_' + cid] ? 'arch_start_' + cid : 'arch_start', tr.startI);
+  if (!W.free && !cont) arch(cid && MODEL_DEFS['arch_finish_' + cid] ? 'arch_finish_' + cid : 'arch_finish', tr.finishI);
   if (W.free && typeof freePlace === 'function') freePlace(W, add, at, P, hw, person);
   if (stA) { crowd(tr.startI - 34, tr.startI + 22, -1, 3); crowd(tr.startI - 34, tr.startI + 22, 1, 3); }
   if (!cont && !W.free) { crowd(tr.finishI - 30, tr.finishI + 50, -1, 3); crowd(tr.finishI - 30, tr.finishI + 50, 1, 3); }

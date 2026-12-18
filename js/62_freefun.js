@@ -184,6 +184,7 @@ function rachaStep(run, dt, pf, fi, fs) {
       if (rc.cp1 && rc.cp2 && rc.pp >= rc.r1) {
         rc.st = 'end'; rc.t = 0;
         Save.d.free.rachaW = (Save.d.free.rachaW || 0) + 1;
+        if (typeof addCarStat === 'function') addCarStat(run.car.spec.id, 0, 0, 1);
         const promoted = (fs.rachaLv || 0) < FF_RACHA_TIERS.length - 1;
         if (promoted) fs.rachaLv = (fs.rachaLv || 0) + 1;
         const got = ffPay(rc.tier.pay); dailyHit('racha');

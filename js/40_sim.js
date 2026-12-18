@@ -84,6 +84,7 @@ function stepCar(run, car, inp, dt, fx) {
   if (car.puddle) { car._wetT = 1.6; lat *= 0.88; drag += 0.22; }
   else if (car._wetT > 0) car._wetT = Math.max(0, car._wetT - dt);
   if (car._invulnT > 0) car._invulnT = Math.max(0, car._invulnT - dt);
+  if (car._launchT > 0) car._launchT = Math.max(0, car._launchT - dt);
   { const pk = sp.id; // the cars' strong points
     if (pk === 'gaivota' && (S.surf === SURF.tarmac || S.surf === SURF.cobble)) { lat *= 1.07; trac *= 1.05; }
     else if (pk === 'sertanejo' && (S.surf === SURF.mud || S.surf === SURF.rough || S.water)) drag *= 0.5;
@@ -190,8 +191,9 @@ function stepCar(run, car, inp, dt, fx) {
     if (spd > 15) beta = clamp(beta, -1.05, 1.05);
     // a slide scrubs speed, more the wider it is
     spd -= spd * DP.loss * (1 + HAIRP.loss * hT) * Math.sin(beta) ** 2 * dF * dt;
-    // PERFECT exit: a short push
+    // PERFECT exit: a short push; PERFECT launch: +8% boost for 0.8 s
     if (car._boost > 0) { car._boost -= dt; if (spd < maxV * 1.08) spd += spd * (0.06 / 0.4) * dt; }
+    if (car._launchT > 0 && car.thr > 0.2) { spd = Math.min(maxV * 1.08, spd + 150 * sp.power * trac * 0.08 * dt + spd * 0.1 * dt); }
     vf = spd * Math.cos(beta); vl = spd * Math.sin(beta);
     if (spd > 15 && vf < 0) vf = 0.01;
     car.a += car.w * dt;
@@ -342,9 +344,24 @@ function stepRun(run, inp, fx) {
   run.tick++;
   if (run.state === 'count') {
     const pc = Math.ceil(run.count);
+    const pressed = !!(inp && (inp.hold || inp.brk > 0.1 || Math.abs(inp.steer) > 0.15));
+    if (pressed && !run._lcHeld) {
+      if (run.count <= 0.65) run._lcArmed = true;
+      else run._lcEarly = true;
+    }
+    if (!pressed && run._lcHeld && run._lcArmed && run.count <= 0.22) run._lcReady = true;
+    run._lcHeld = pressed;
     run.count -= dt;
     if (fx && Math.ceil(run.count) !== pc && run.count > 0) fx.beep(Math.ceil(run.count));
-    if (run.count <= 0) { run.state = 'run'; run.runTick = 0; if (fx) fx.beep(0); }
+    if (run.count <= 0) {
+      run.state = 'run'; run.runTick = 0;
+      if (fx) fx.beep(0);
+      if (!run.isGhost && !run._lcEarly && (run._lcArmed || run._lcReady)) {
+        car._launchT = 0.8;
+        if (fx && fx.launch) fx.launch(run);
+      }
+      run._lcArmed = false; run._lcEarly = false; run._lcReady = false; run._lcHeld = false;
+    }
   } else if (run.state === 'run') {
     run.t += dt;
     if (run.end) endDustStep(run, dt, fx); // v10q: no clock on the Endless Road; a dust storm follows you instead

@@ -22,7 +22,7 @@ const UI = (() => {
   const flagBand = (id) => { const f = FLAGS[id]; let cols = f[0].slice(); if (f[2] != null && cols.length < 3) cols = cols.length === 1 ? [cols[0], f[2], cols[0]] : [cols[0], f[2], cols[1]]; return cols.map(c => '<i style="background:' + cssCol(c) + '"></i>').join(''); };
   const medalDot = (m) => '<span class="medal m' + (m || 0) + '"></span>';
   const SEV_COL = ['', '#ff5a5a', '#ff8a3c', '#ffd23f', '#b7e04a', '#5fd98a', '#8fe0e0'];
-  const TOD_NAME = { day: 'Day', sunset: 'Sunset', dusk: 'Dusk', night: 'Night' }, WX_NAME = { clear: 'Clear', rain: 'Rain', snow: 'Snowfall', fog: 'Fog', sand: 'Sandstorm' };
+  const TOD_NAME = { day: 'Day', sunset: 'Sunset', dusk: 'Dusk', night: 'Night' }, WX_NAME = { clear: 'Clear', rain: 'Rain', snow: 'Snowfall', fog: 'Fog', sand: 'Sandstorm', petals: 'Blossom' };
   const kmOf = (len) => (len / 7.5 / 1000);
 
   // ----- stage mini maps -----
@@ -109,7 +109,7 @@ const UI = (() => {
     Audio2.music(name !== 'pause' && name !== '', 'menu');
   }
   const bar = (title, back, extra) => '<div class="bar"><button type="button" class="back" data-a="' + back + '" aria-label="Back">' + ICON_BACK + '</button><h2>' + esc(title) + '</h2>' + (extra || '<div class="credits num">' + fmtCr(Save.d.credits) + '<small>CR</small></div>') + '</div>';
-  const boardRows = (rows, timeFmt) => '<table class="board"><tbody>' + rows.map(r => '<tr class="' + (r.you ? 'you' : '') + '"><td>' + r.pos + '</td><td>' + (r.flag ? '<span class="fl">' + flagBand(r.flag) + '</span>' : '<span class="fl"><i style="background:#15171c"></i></span>') + esc(r.name) + '</td>' + timeFmt(r) + '</tr>').join('') + '</tbody></table>';
+  const boardRows = (rows, timeFmt) => '<table class="board"><tbody>' + rows.map(r => '<tr class="' + (r.you ? 'you' : '') + '"><td>' + r.pos + '</td><td>' + (r.flag ? '<span class="fl">' + flagBand(r.flag) + '</span>' : '<span class="fl"><i style="background:#15171c"></i></span>') + (r.you && typeof playerTag === 'function' ? '<span class="rtag">' + esc(playerTag()) + '</span>' : '') + esc(r.name) + '</td>' + timeFmt(r) + '</tr>').join('') + '</tbody></table>';
   const timeCells = (r) => '<td class="t">' + fmtTime(r.t) + '</td><td class="g">' + (r.gap > 0 ? '+' + r.gap.toFixed(2) : '') + '</td>';
 
   function nextGarageNudge() {
@@ -233,10 +233,12 @@ const UI = (() => {
       const noAdsBar = typeof Ads !== 'undefined' && Ads.canBuyNoAds()
         ? '<button type="button" class="nudge sm" data-a="buynoads" style="margin-top:8px"><b>' + (pt ? 'Apoiar o Dev · Sem Anúncios' : 'Support the Dev · No Ads') + '</b><span>' + (pt ? '+25% CR permanentes + 1 Segunda Chance grátis →' : '+25% permanent CR + 1 free Second Chance →') + '</span></button>'
         : (typeof Ads !== 'undefined' && Ads.noAds() ? '<p class="note" style="margin-top:6px;color:var(--good)">★ ' + (pt ? 'Apoiador Sem Anúncios ativo (+25% CR + 1 Segunda Chance grátis)' : 'No-Ads Supporter active (+25% CR + 1 free Second Chance)') + '</p>' : '');
+      const cs = owned && Save.d.carStats && Save.d.carStats[c.id];
+      const csHtml = owned ? '<p class="cstats">' + (cs ? (cs.runs || 0) + (pt ? ' corridas · ' : ' runs · ') + (cs.km || 0).toFixed(1).replace('.', pt ? ',' : '.') + ' km · ' + (cs.wins || 0) + (pt ? ' vitórias' : ' wins') : (pt ? '0 corridas · 0,0 km · 0 vitórias' : '0 runs · 0.0 km · 0 wins')) + '</p>' : '';
       let body;
       if (garTab === 'up') body = owned ? '<div class="shop panel">' + UP_KINDS.map(k => '<div class="uprow"><div><b>' + esc(T(k[1])) + '</b><span>' + esc(T(k[2])) + '</span>' + upBar(c.id, k[0], u[k[0]]) + '</div><div class="lv">' + [0, 1, 2].map(i => '<i class="' + (i < u[k[0]] ? 'on' : '') + '"></i>').join('') + '</div>' + (u[k[0]] >= 3 ? '<span class="chip">Max</span>' : '<button type="button" class="btn sm" data-a="upg" data-v="' + k[0] + '"' + (Save.d.credits >= UP_COST[u[k[0]]] ? '' : ' disabled') + '>' + (pt ? 'Melhorar' : 'Upgrade') + '<small>' + fmtCr(UP_COST[u[k[0]]]) + ' CR</small></button>') + '</div>').join('') + '</div>' + adBoostBtn + noAdsBar : buyFirst;
       else if (garTab === 'vis') body = owned ? (c.id === 'quadrado' ? '<p class="note gnote">' + (pt ? 'A escada no teto vem de fábrica no Quadrado.' : 'The Quadrado comes with its roof ladder.') + '</p>' : '') + custPanel(c.id, true) + noAdsBar : buyFirst;
-      else body = '<div class="ginfo"><span class="pix" style="color:var(--hot)">' + (garageIdx + 1) + ' / ' + CARS.length + ' · ' + ({ fwd: 'Front-wheel drive', rwd: 'Rear-wheel drive', awd: 'All-wheel drive' })[c.drive] + '</span><p>' + esc(c.tag) + '</p>' +
+      else body = '<div class="ginfo"><span class="pix" style="color:var(--hot)">' + (garageIdx + 1) + ' / ' + CARS.length + ' · ' + ({ fwd: 'Front-wheel drive', rwd: 'Rear-wheel drive', awd: 'All-wheel drive' })[c.drive] + '</span><p>' + esc(c.tag) + '</p>' + csHtml +
         st('Power', (c.power - 0.7) / 0.55, (eq.power - 0.7) / 0.55) + st('Top speed', (c.top - 0.75) / 0.38, (eq.top - 0.75) / 0.38) + st('Grip', (c.grip - 0.85) / 0.25, (eq.grip - 0.85) / 0.25) + st('Steering', (c.steer - 0.85) / 0.3, (eq.steer - 0.85) / 0.3) + st('Loose ground', (c.loose - 0.85) / 0.47, (eq.loose - 0.85) / 0.47) +
         '<div class="acts">' + (owned ? '<button type="button" class="btn go" data-a="gselect"' + (cur ? ' disabled' : '') + '>' + (cur ? 'Your car' : 'Drive this car') + '</button>' : '<button type="button" class="btn go" data-a="gbuy"' + (Save.d.credits >= c.price ? '' : ' disabled') + '>Buy<small>' + fmtCr(c.price) + ' credits' + (Save.d.credits >= c.price ? '' : ' · ' + fmtCr(c.price - Save.d.credits) + ' short') + '</small></button>') + adBoostBtn + '</div>' + noAdsBar + '</div>';
       return '<section class="screen">' + bar('Garage', garageFrom === 'rally' ? 'rally' : garageFrom === 'res' ? 'resback' : 'title') + '<div class="scroll"><div class="wrap garu">' +
@@ -353,12 +355,36 @@ const UI = (() => {
         '<div class="res"><div class="panel side"><h3>Stage times</h3>' + boardRows(o.board, timeCells) + '</div><div style="display:flex;flex-direction:column;gap:10px"><div class="panel pay"><h3 class="pix" style="color:var(--mute);margin:0 0 4px;font-weight:400">Prize money</h3>' + o.pay.map(p => '<div><span>' + esc(p[0]) + '</span><span class="num">+' + fmtCr(p[1]) + '</span></div>').join('') + '<div><span>Total</span><span class="num">+' + fmtCr(o.credits) + ' CR</span></div></div>' + dblBtn + nudgeCardHtml() + '<p class="note" style="margin:0">' + nextM + (G.run && G.run.penalty ? ' · includes ' + G.run.penalty + 's of penalties' : '') + '</p>' +
         '<div class="acts">' + (o.champion || o.seasonDone ? '<button type="button" class="btn go" data-a="champ">Season finale</button>' : nxt ? '<button type="button" class="btn go" data-a="drive" data-v="' + esc(nxt.id) + '">Next stage<small>' + esc(nxt.name) + '</small></button>' : '<button type="button" class="btn go" data-a="rally" data-v="' + st.ci + '">Rally board</button>') + '<button type="button" class="btn" data-a="drive" data-v="' + esc(st.id) + '">Retry</button><button type="button" class="btn" data-a="sharecard">' + (LANG === 'pt' ? 'Cartão' : 'Card') + '</button></div></div></div></div></div></section>';
     },
+    login(info) {
+      const pt = LANG === 'pt', dNum = info.dayNum || 1;
+      const days = LOGIN_REWARDS.map((cr, i) => {
+        const n = i + 1, cls = n < dNum ? 'done' : n === dNum ? 'cur' : '';
+        return '<div class="lday ' + cls + (n === 7 ? ' d7' : '') + '"><span>' + (pt ? 'Dia ' : 'Day ') + n + '</span><b>+' + fmtCr(cr) + ' CR</b>' + (n === 7 ? '<small style="color:var(--sun)">' + (pt ? '+ Pintura grátis' : '+ Free paint') + '</small>' : '') + '</div>';
+      }).join('');
+      const ad2x = typeof Ads !== 'undefined' && Ads.canReward()
+        ? '<button type="button" class="btn sm adbtn" data-a="loginclaim2">' + (pt ? 'Resgatar 2× (+' + fmtCr(info.cr * 2) + ' CR · Vídeo)' : 'Claim 2× (+' + fmtCr(info.cr * 2) + ' CR · Video)') + '</button>' : '';
+      return '<section class="screen"><div class="panel dlg" role="dialog" aria-modal="true" aria-labelledby="dlg-t">' +
+        '<span class="pix" style="color:var(--sun)">' + (pt ? 'SEQUÊNCIA DE LOGIN · DIA ' : 'LOGIN STREAK · DAY ') + dNum + '/7</span>' +
+        '<h2 id="dlg-t">' + (pt ? 'Recompensa Diária' : 'Daily Reward') + '</h2>' +
+        '<div class="lgrid">' + days + '</div>' +
+        '<button type="button" class="btn go" data-a="loginclaim">' + (pt ? 'Resgatar +' : 'Claim +') + fmtCr(info.cr) + ' CR</button>' + ad2x + '</div></section>';
+    },
     champ() {
       const sb = seasonBoard(), win = sb.pos === 1;
       return '<section class="screen">' + bar(win ? 'Champion' : 'Season complete', 'rallies', '<span></span>') + '<div class="scroll"><div class="wrap"><div class="gar"><div class="turn"><canvas id="turn" width="96" height="72"></canvas></div><div class="ginfo"><span class="pix" style="color:var(--hot)">Eight rallies · twenty-four stages</span><h3>' + (win ? 'You won the title' : 'P' + sb.pos + ' in the championship') + '</h3><p>' + (win ? 'Every country, every surface, quicker than all seven rivals. The gold medals are still out there if you want them.' : 'The season is run. Improve any rally result to climb the table and take the title.') + '</p><div class="acts"><button type="button" class="btn go" data-a="rallies">Championship</button></div></div></div><div class="panel side"><h3>Final standings</h3>' + boardRows(sb.rows, r => '<td class="t">' + r.pts + ' pts</td>') + '</div></div></div></section>';
     },
   };
   const AFTER = {
+    profile() {
+      const inp = $('tag-in'); if (!inp) return;
+      const sync = () => {
+        const clean = String(inp.value || '').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 3);
+        inp.value = clean;
+        if (clean.length) { Save.d.tag = clean; Save.store(); }
+      };
+      inp.addEventListener('input', sync);
+      inp.addEventListener('change', () => { if (!inp.value) { inp.value = 'BRA'; Save.d.tag = 'BRA'; Save.store(); } else sync(); });
+    },
     garage() {
       const cv = $('turn'); if (!cv) return;
       let px = null;
@@ -541,6 +567,20 @@ const UI = (() => {
       } break;
       case 'adprivacy': if (typeof Ads !== 'undefined') Ads.showPrivacyOptions(); break;
       case 'rank': if (typeof PlayServices !== 'undefined') PlayServices.showLeaderboard(v || 'endless'); break;
+      case 'loginclaim': {
+        const res = typeof claimLoginReward === 'function' ? claimLoginReward(1) : null;
+        if (res) { Audio2.buy(); show('title'); toast('+' + fmtCr(res.cr) + ' CR' + (res.unlockedLbl ? ' · ★ ' + res.unlockedLbl : '')); }
+        else show('title');
+      } break;
+      case 'loginclaim2': {
+        if (typeof Ads === 'undefined' || !Ads.canReward()) break;
+        Audio2.click();
+        Ads.showRewarded('login2x').then((ok) => {
+          const res = typeof claimLoginReward === 'function' ? claimLoginReward(ok ? 2 : 1) : null;
+          if (res) { Audio2.buy(); show('title'); toast('+' + fmtCr(res.cr) + ' CR' + (res.unlockedLbl ? ' · ★ ' + res.unlockedLbl : '')); }
+          else show('title');
+        });
+      } break;
     }
   }
   function applySettings() {
@@ -879,7 +919,8 @@ const UI = (() => {
         const extra = o.daily && o.streak ? (' · ' + (pt ? 'SEQUÊNCIA ' : 'STREAK ') + o.streak + 'D') : (o.stagePos ? ' · P' + o.stagePos : '');
         c.fillText(mTxt + extra, 74, 216);
       }
-      c.fillStyle = 'rgba(243,240,230,0.88)'; c.font = '700 16px ' + body; c.fillText(car.name, 28, Hc - 56);
+      const pTag = typeof playerTag === 'function' ? playerTag() : 'BRA';
+      c.fillStyle = 'rgba(243,240,230,0.88)'; c.font = '700 16px ' + body; c.fillText('[' + pTag + '] ' + car.name, 28, Hc - 56);
       c.fillStyle = '#ff5a1f'; c.font = '700 18px ' + pix; c.fillText('DUSTLINE RALLY', 28, Hc - 26);
       const fallback = (blob) => {
         if (window.Capacitor) { openCardModal(cv.toDataURL('image/png')); return; }
@@ -916,7 +957,29 @@ const UI = (() => {
     $('h-speed').textContent = Math.round(set().mph ? kmh * 0.621 : kmh);
     $('h-gear').textContent = car.vf < -2 ? 'R' : car.gear;
     $('h-prog').firstElementChild.style.width = clamp((car.fi - tr.startI) / (tr.finishI - tr.startI) * 100, 0, 100) + '%';
-    if (countT > 0) { countT -= dt; if (countT <= 0) $('h-count').hidden = true; }
+    { const gmk = $('h-gmk');
+      if (gmk) {
+        if (!run.end && !run.W.free && G.ghost && !G.ghost.solid && (G.ghostBot || G.ghostRec)) {
+          let gfi = tr.startI;
+          if (G.ghostBot) gfi = G.ghostBot.run.car.fi;
+          else {
+            G.ghost._qt = (G.ghost._qt || 0) - dt;
+            if (G.ghost._qt <= 0) {
+              G.ghost._qt = 0.15;
+              const q = { i: -1, fi: G.ghost._fi || tr.startI, d: 0, ad: 1e9 };
+              if (typeof trackQueryLocal === 'function') trackQueryLocal(tr, G.ghost.x, G.ghost.y, G.ghost._fi || tr.startI, 36, q);
+              G.ghost._fi = q.i >= 0 ? q.fi : lerp(tr.startI, tr.finishI, clamp(run.t / Math.max(1, (G.ghostRec.length / 3) * 0.1), 0, 1));
+            }
+            gfi = G.ghost._fi != null ? G.ghost._fi : tr.startI;
+          }
+          const gPct = clamp((gfi - tr.startI) / Math.max(1, tr.finishI - tr.startI) * 100, 0, 100);
+          const col = G.ghost.medal >= 4 ? '#7be7ff' : G.ghost.medal === 3 ? '#ffd23f' : G.ghost.medal === 2 ? '#dce4ee' : G.ghost.medal === 1 ? '#e09a5a' : 'rgba(80,180,255,0.88)';
+          gmk.hidden = false; gmk.style.left = gPct.toFixed(1) + '%'; gmk.style.background = col;
+        } else gmk.hidden = true;
+      }
+    }
+    if (run.state === 'count' && !G.attract) $('h-count').classList.toggle('launch', run.count > 0 && run.count <= 0.65);
+    if (countT > 0) { countT -= dt; if (countT <= 0) { $('h-count').hidden = true; $('h-count').classList.remove('launch'); } }
     if (deltaT > 0) { deltaT -= dt; if (deltaT <= 0) $('h-delta').hidden = true; }
     const wrong = run.wrongT > 1.2; if (wrong && $('h-wrong').hidden) Audio2.call(['wrong']);
     $('h-wrong').hidden = !wrong;
@@ -1030,11 +1093,26 @@ const UI = (() => {
     return false;
   }
   U.perfect = (run, bonus) => { run.pfShow = 1.1; run.pfBonus = bonus; const hd = $('h-drift'), fl = $('h-flash'); hd.className = ''; void hd.offsetWidth; hd.className = 'pf'; fl.classList.remove('on'); void fl.offsetWidth; fl.classList.add('on'); };
+  U.launch = () => { const pt = LANG === 'pt'; toast(pt ? 'LARGADA PERFEITA!' : 'PERFECT LAUNCH!'); const fl = $('h-flash'); if (fl) { fl.classList.remove('on'); void fl.offsetWidth; fl.classList.add('on'); } };
   U.count = (n) => { const e = $('h-count'); e.hidden = false; e.textContent = n === 0 ? T('GO') : n; e.className = n === 0 ? 'go pop' : 'pop'; void e.offsetWidth; countT = n === 0 ? 0.9 : 1.2; };
   U.split = (run, i) => {
-    const best = Save.d.best[run.W.stage.id], e = $('h-delta'), t = run.splitT[i];
-    if (best && best.splits && best.splits[i] != null) { const d = t - best.splits[i]; e.textContent = fmtDelta(d); e.className = d <= 0 ? 'good' : 'bad'; }
-    else { e.textContent = T('Split ' + (i + 1)); e.className = 'neu'; }
+    const st = run.W.stage, tr = run.W.track, best = Save.d.best[st.id], e = $('h-delta'), t = run.splitT[i], pt = LANG === 'pt';
+    const curMedal = st.daily ? ((Save.d.dailyRun && Save.d.dailyRun.day === st.day && Save.d.dailyRun.medal) || 0) : ((best && best.medal) || 0);
+    if (curMedal < 4 && typeof medalTimes === 'function' && tr.splits && tr.splits[i] != null) {
+      const mt = medalTimes(st), tgtT = mt[curMedal];
+      const frac = clamp((tr.splits[i] - tr.startI) / Math.max(1, tr.finishI - tr.startI), 0.05, 0.98);
+      const d = t - frac * tgtT;
+      const lbl = (pt ? ['BRONZE', 'PRATA', 'OURO', 'PLATINA'] : ['BRONZE', 'SILVER', 'GOLD', 'PLATINUM'])[curMedal];
+      e.textContent = lbl + ' ' + fmtDelta(d);
+      e.className = d <= 0 ? 'good' : 'bad';
+    } else if (best && best.splits && best.splits[i] != null) {
+      const refT = best.pace != null ? best.splits[i] * ((PACE_PAR[PACE] || 1) / (PACE_PAR[best.pace] || 1)) : best.splits[i];
+      const d = t - refT;
+      e.textContent = (pt ? 'MELHOR ' : 'BEST ') + fmtDelta(d);
+      e.className = d <= 0 ? 'good' : 'bad';
+    } else {
+      e.textContent = T('Split ' + (i + 1)); e.className = 'neu';
+    }
     e.hidden = false; deltaT = 3.2;
   };
   U.finish = (run) => {
@@ -1102,7 +1180,7 @@ const UI = (() => {
       if (cm) { cm.remove(); return true; }
       if (G.state === 'race' && screen === '') { pause(); return true; }
       if (G.state === 'paused' && screen === 'pause') { resume(); return true; }
-      const sel = screen === 'wrecked' ? '[data-a="rally"],[data-a="title"]' : '.back,[data-a="helpback"],[data-a="reviveno"]';
+      const sel = screen === 'wrecked' ? '[data-a="rally"],[data-a="title"]' : '.back,[data-a="helpback"],[data-a="reviveno"],[data-a="loginclaim"]';
       const b = screen && screen !== 'title' ? $('ui').querySelector(sel) : null;
       if (b) { b.click(); return true; }
       return false;
@@ -1189,6 +1267,7 @@ const UI = (() => {
     bindInput();
     applySettings();
     show('title');
+    if (typeof loginPending === 'function') { const lp = loginPending(); if (lp) show('login', lp); }
     if (typeof Ads !== 'undefined' && Ads.init) Ads.init();
     if (typeof PlayServices !== 'undefined' && PlayServices.init) PlayServices.init();
     try { const SB = window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.StatusBar; if (SB && SB.hide) SB.hide().catch(() => {}); } catch (e) {}

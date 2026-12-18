@@ -129,7 +129,7 @@ function endStage(E, n) {
   const repairArch = n > 0 && n % 3 === 0;
   const bonusGate = n >= 1 && (n % 2 === 1);
   return { id: 'end' + n, name: (pt ? 'Trecho ' : 'Leg ') + (n + 1) + ' · ' + cName, sub: cName + ' · ' + (pt ? lk[2] : lk[3]),
-    tod: lk[0], todObj: E.tod, weather: lk[1], blurb: '', country: C, level: L.b.lv, repairArch, bonusGate,
+    tod: lk[0], todObj: E.tod, weather: (C.id === 'jp' && lk[0] === 'day' && lk[1] === 'clear') ? 'petals' : lk[1], blurb: '', country: C, level: L.b.lv, repairArch, bonusGate,
     script: L.script, trackOpt: { pre: L.pre, tail: endTail(nx.script) }, seedKey: 'end' + E.seed + '_' + C.id, ci: -1, si: n, no: 99, endless: true };
 }
 // inside placeScenery: drop the new world's own scenery round the checkpoint and copy the old world's there instead
@@ -805,6 +805,7 @@ function endBank(run) {
     let cr = Math.round(dist / 1000 * 110 + evaded * 55 + wanted * 30 + Math.min(350, (run.dPts || 0) / 130));
     if (typeof Ads !== 'undefined') cr += Ads.creditBonus(cr);
     d.credits += cr; d.stats.dist += dist / 1000; d.stats.air += run.airT || 0; d.stats.hits += run.hits || 0; d.stats.time += run.t;
+    if (typeof addCarStat === 'function') addCarStat(id, dist / 1000, 1, 0);
     d.fuga.best = Math.max(prev, dist); d.fuga.bestEvaded = Math.max(d.fuga.bestEvaded || 0, evaded);
     d.fuga.byCar[id] = Math.max(d.fuga.byCar[id] || 0, dist);
     if (dist >= 20) d.fuga.hist.push({ m: dist, evaded, car: id, day: dayKey() });
@@ -819,6 +820,7 @@ function endBank(run) {
   let cr = Math.round((dist / 1000 * 90 + passed * 40 + (E.evBonus || 0) + Math.min(350, (run.dPts || 0) / 130)) * mult);
   if (typeof Ads !== 'undefined') cr += Ads.creditBonus(cr);
   d.credits += cr; d.stats.dist += dist / 1000; d.stats.air += run.airT || 0; d.stats.hits += run.hits || 0; d.stats.time += run.t;
+  if (typeof addCarStat === 'function') addCarStat(id, dist / 1000, 1, 0);
   d.inf.best = Math.max(prev, dist); d.inf.byCar[id] = Math.max(d.inf.byCar[id] || 0, dist);
   if (dist >= 20) d.inf.hist.push({ m: dist, car: id, day: dayKey(), leg: E.lastName || '' }); d.inf.hist.sort((a, b) => b.m - a.m); d.inf.hist.length = Math.min(d.inf.hist.length, 5);
   Save.store(); try { achCheck(false); } catch (e) { /* ok */ }

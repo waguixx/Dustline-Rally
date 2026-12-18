@@ -13,7 +13,7 @@ const ENGINE_VOICE = {
   quadrado: { r2: 0.5, r3: 1.505, lr: 0.5, ld: 0.3, fl: 1, q: 2.5 },
 };
 const Audio2 = (() => {
-  let engLfo, lfoG, ac = null, master, comp, engGain, engFilt, o1, o2, o3, skidGain, skidFilt, rollGain, rollFilt, ambGain, ambFilt, crowdGain, musGain, noiseBuf, sirOsc, sirFilt, sirGain, sirPhase = 0, chopGain, chopLfo, chopMod;
+  let engLfo, lfoG, ac = null, master, comp, engGain, engFilt, o1, o2, o3, skidGain, skidFilt, rollGain, rollFilt, ambGain, ambFilt, crowdGain, musGain, noiseBuf, sirOsc, sirFilt, sirGain, sirPhase = 0, chopGain, chopLfo, chopMod, turboOsc, turboGain, puddleFilt, puddleGain;
   let musVol = 0.7, vol = 0.8, musicOn = true, musicTimer = null, musStep = 0, musNext = 0, musWanted = false, ready = false, activeRev = null;
   const A = {};
   function init() {
@@ -34,6 +34,14 @@ const Audio2 = (() => {
     o1.connect(g1); o2.connect(g2); o3.connect(g3); g1.connect(engFilt); g2.connect(engFilt); g3.connect(engFilt); engFilt.connect(engGain); engGain.connect(master);
     o1.start(); o2.start(); o3.start();
     engLfo = ac.createOscillator(); engLfo.type = 'square'; lfoG = ac.createGain(); lfoG.gain.value = 0; engLfo.connect(lfoG); lfoG.connect(engGain.gain); engLfo.start();
+    // turbo whine (gaivota, onca, or Engine lv 3)
+    turboOsc = ac.createOscillator(); turboOsc.type = 'sine'; turboOsc.frequency.value = 2200;
+    turboGain = ac.createGain(); turboGain.gain.value = 0;
+    turboOsc.connect(turboGain); turboGain.connect(master); turboOsc.start();
+    // continuous puddle water spray
+    puddleFilt = ac.createBiquadFilter(); puddleFilt.type = 'bandpass'; puddleFilt.frequency.value = 1400; puddleFilt.Q.value = 1.1;
+    puddleGain = ac.createGain(); puddleGain.gain.value = 0;
+    noise().connect(puddleFilt); puddleFilt.connect(puddleGain); puddleGain.connect(master);
     // tyres
     skidGain = ac.createGain(); skidGain.gain.value = 0; skidFilt = ac.createBiquadFilter(); skidFilt.type = 'bandpass'; skidFilt.frequency.value = 1000; skidFilt.Q.value = 5;
     noise().connect(skidFilt); skidFilt.connect(skidGain); skidGain.connect(master);
@@ -111,6 +119,7 @@ const Audio2 = (() => {
   A.buy = () => { if (ready) [523, 659, 784, 1047].forEach((f, i) => tone(f, ac.currentTime + i * 0.07, 0.16, 'square', 0.07)); };
   A.beep = (n) => { if (ready) tone(n === 0 ? 880 : 440, ac.currentTime, n === 0 ? 0.5 : 0.16, 'square', 0.12); };
   A.perfect = () => { if (ready) { const t0 = ac.currentTime; [988, 1319, 1976].forEach((f, i) => tone(f, t0 + i * 0.05, 0.16, 'triangle', 0.12)); burst(t0, 0.18, 0.05, 'highpass', 5000, 0.8, null); } };
+  A.launch = () => { if (!ready) return; const t0 = ac.currentTime; [440, 659, 880, 1319].forEach((f, i) => tone(f, t0 + i * 0.035, 0.18, 'triangle', 0.13, f * 1.06)); burst(t0, 0.14, 0.18, 'bandpass', 2200, 1.4, 900); };
   A.chime = () => { if (ready) { tone(784, ac.currentTime, 0.12, 'triangle', 0.16); tone(1175, ac.currentTime + 0.09, 0.22, 'triangle', 0.16); } };
   A.finish = () => { if (ready) [523, 659, 784, 1047, 1319].forEach((f, i) => tone(f, ac.currentTime + i * 0.09, 0.3, 'triangle', 0.14)); };
   A.medal = (m) => { if (ready) { const b = [392, 440, 523, 659][m - 1] || 392;[1, 1.25, 1.5, 2, 2.5, 3].forEach((k, i) => tone(b * k, ac.currentTime + i * 0.08, 0.35, m >= 4 ? 'triangle' : 'square', m >= 4 ? 0.09 : 0.06)); } };
@@ -123,7 +132,7 @@ const Audio2 = (() => {
   A.ping = (prox) => { if (!ready) return; const p = clamp(prox || 0, 0, 1); tone(520 + p * 660, ac.currentTime, 0.075, 'sine', 0.045 + p * 0.045, 620 + p * 740); };
   A.splash = () => { if (ready) burst(ac.currentTime, 0.5, 0.3, 'bandpass', 2600, 0.7, 700); };
   A.whoosh = () => { if (ready) burst(ac.currentTime, 0.35, 0.1, 'bandpass', 500, 1.5, 1600); };
-  let crowdNear = 0, prevThr = 0, prevGear = 1, crackleCd = 0, sputCd = 0, surfCd = 0;
+  let crowdNear = 0, prevThr = 0, prevGear = 1, crackleCd = 0, sputCd = 0, surfCd = 0, bovCd = 0;
   A.update = (run, dt, G) => {
     if (!ready) return;
     const car = run.car, t = ac.currentTime, quiet = G.state !== 'race';
@@ -140,10 +149,29 @@ const Audio2 = (() => {
     engGain.gain.setTargetAtTime((0.045 + car.thr * 0.075 + rpm * 0.03) * gainM * sput, t, 0.04);
     if (sputCd > 0) sputCd -= dt;
     if (lowHp && sput < 0.7 && sputCd <= 0) { sputCd = 0.22 + Math.random() * 0.35; burst(t, 0.045, 0.11, 'lowpass', 640, 1.2, 150); }
-    // exhaust crackle / turbo flutter on throttle lift for upgraded engines (lv >= 2) + gear shift blip
+    // turbo whine + blow-off valve (gaivota, onca, or Engine lv 3)
+    const engLv = (typeof upOf === 'function' && Save.d && Save.d.owned && Save.d.owned[sp.id]) ? (upOf(sp.id).e || 0) : 0;
+    const hasTurbo = sp.id === 'gaivota' || sp.id === 'onca' || engLv >= 3;
+    if (turboOsc && turboGain) {
+      if (hasTurbo && !quiet) {
+        const spool = clamp((rpm - 0.32) / 0.68, 0, 1) * (0.35 + 0.65 * car.thr);
+        turboOsc.frequency.setTargetAtTime(1750 + rpm * 2300 + car.thr * 380, t, 0.06);
+        turboGain.gain.setTargetAtTime(spool * 0.028 * gainM, t, 0.05);
+      } else turboGain.gain.setTargetAtTime(0, t, 0.05);
+    }
+    if (bovCd > 0) bovCd -= dt;
+    if (hasTurbo && !quiet && (run.state === 'run' || run.state === 'free') && bovCd <= 0) {
+      const liftOff = prevThr > 0.55 && car.thr < 0.25 && rpm > 0.52;
+      const upshift = car.gear > prevGear && rpm > 0.5 && car.speed > 40;
+      if (liftOff || upshift) {
+        bovCd = 0.55;
+        burst(t, 0.14, 0.11, 'bandpass', 3200, 2.2, 1400);
+        for (let k = 0; k < 3; k++) tone(1900 - k * 190, t + 0.02 + k * 0.042, 0.038, 'triangle', 0.036, 1250 - k * 120);
+      }
+    }
+    // exhaust crackle on throttle lift for upgraded engines (lv >= 2) + gear shift blip
     if (crackleCd > 0) crackleCd -= dt;
     if (!quiet && (run.state === 'run' || run.state === 'free')) {
-      const engLv = (typeof upOf === 'function' && Save.d && Save.d.owned && Save.d.owned[sp.id]) ? (upOf(sp.id).e || 0) : 0;
       if (prevThr > 0.55 && car.thr < 0.2 && rpm > 0.52 && engLv >= 2 && crackleCd <= 0) {
         crackleCd = 0.75;
         const pops = engLv >= 3 ? 3 : 2;
@@ -152,15 +180,20 @@ const Audio2 = (() => {
           burst(td, 0.06, 0.16, 'lowpass', 850, 1.2, 180);
           tone(75, td, 0.07, 'sine', 0.12, 42);
         }
-        if (engLv >= 3) {
-          for (let k = 0; k < 3; k++) tone(1450 - k * 140, t + 0.03 + k * 0.055, 0.045, 'triangle', 0.032, 920 - k * 80);
-        }
       }
       if (car.gear !== prevGear && car.speed > 30) {
         burst(t, 0.035, 0.055, 'bandpass', 1100, 1.8, 520);
       }
     }
     prevThr = car.thr; prevGear = car.gear;
+    // continuous watery puddle spray layer
+    if (puddleFilt && puddleGain) {
+      if (!quiet && !car.air && car.puddle && car.speed > 25) {
+        const spF = clamp((car.speed - 25) / 180, 0.15, 1);
+        puddleFilt.frequency.setTargetAtTime(950 + spF * 1350, t, 0.03);
+        puddleGain.gain.setTargetAtTime(spF * 0.24 * gainM, t, 0.025);
+      } else puddleGain.gain.setTargetAtTime(0, t, 0.06);
+    }
     const su = SURFS[car.surf] || SURFS[0], slide = car.air ? 0 : clamp((car.slip - 18) / 90, 0, 1);
     // surface micro-textures: cobble rhythmic bumps & gravel/dirt wheel-arch stone pings
     if (surfCd > 0) surfCd -= dt;
@@ -223,7 +256,7 @@ const Audio2 = (() => {
     tone(220, t0 + 0.22, 0.42, 'sawtooth', 0.14, 110);
   };
   A.tap = () => { init(); if (!ac || !comp) return null; const d = ac.createMediaStreamDestination(); comp.connect(d); return d.stream; }; // the trailer tool records the game's own sound
-  A.silence = () => { if (!ready) return; const t = ac.currentTime; for (const g of [engGain, lfoG, skidGain, rollGain, ambGain, crowdGain, sirGain, chopGain, chopMod]) if (g) g.gain.setTargetAtTime(0, t, 0.05); };
+  A.silence = () => { if (!ready) return; const t = ac.currentTime; for (const g of [engGain, lfoG, turboGain, puddleGain, skidGain, rollGain, ambGain, crowdGain, sirGain, chopGain, chopMod]) if (g) g.gain.setTargetAtTime(0, t, 0.05); };
   // the menu tune: a sunny Brazilian funk groove in A minor. Am F C G, a hook that comes back, a lift in the middle
   const HOOK_A = [[[0, 7], [3, 7], [6, 5], [8, 3], [10, 5], [12, 7], [14, 10]], [[0, 12], [3, 10], [6, 7], [10, 5], [12, 3]], [[0, 7], [3, 7], [6, 5], [8, 3], [10, 5], [12, 7], [14, 3]], [[0, 5], [3, 2], [6, -2], [10, 0]]];
   const HOOK_B = [[[0, 12], [2, 12], [4, 10], [6, 12], [8, 15], [11, 12], [14, 10]], [[0, 8], [3, 7], [6, 5], [8, 3], [10, 5], [12, 7]], [[0, 7], [3, 10], [6, 12], [9, 10], [12, 7]], [[0, 5], [3, 7], [6, 2], [9, 3], [12, 0]]];

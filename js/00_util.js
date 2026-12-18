@@ -39,7 +39,7 @@ const PT = {
   'Mid-engined monster. Enormous power, tiny margin.': 'Monstro de motor central. Potência enorme, margem mínima.',
   'Long-travel buggy. Floats over sand and bumps.': 'Buggy de suspensão longa. Flutua sobre areia e buracos.',
   'Tarmac': 'Asfalto', 'Gravel': 'Cascalho', 'Red dirt': 'Terra vermelha', 'Sand': 'Areia', 'Snow': 'Neve', 'Ice': 'Gelo', 'Mud': 'Lama', 'Cobbles': 'Paralelepípedo', 'Bridge': 'Ponte', 'Off road': 'Fora da estrada', 'Water': 'Água', 'Crest': 'Lombada', 'Finish': 'Chegada', 'HP': 'GR', 'SQ': '90',
-  'Day': 'Dia', 'Sunset': 'Pôr do sol', 'Dusk': 'Crepúsculo', 'Night': 'Noite', 'Clear': 'Tempo bom', 'Rain': 'Chuva', 'Snowfall': 'Nevasca', 'Fog': 'Neblina', 'Sandstorm': 'Tempestade de areia',
+  'Day': 'Dia', 'Sunset': 'Pôr do sol', 'Dusk': 'Crepúsculo', 'Night': 'Noite', 'Clear': 'Tempo bom', 'Rain': 'Chuva', 'Snowfall': 'Nevasca', 'Fog': 'Neblina', 'Sandstorm': 'Tempestade de areia', 'Blossom': 'Pétalas',
   'RALLY': 'RALI', 'Eight countries, twenty-four stages, nine Brazilian classics. Every tree, house and car is a stack of flat pixel slices.': 'Oito países, vinte e quatro etapas, nove clássicos brasileiros. Cada árvore, casa e carro é uma pilha de fatias de pixel.',
   'Continue': 'Continuar', 'Start rally': 'Começar rali', 'Rallies': 'Ralis', 'Garage': 'Garagem', 'Settings': 'Ajustes', '/24 stages': '/24 etapas', 'medals': 'medalhas', 'credits': 'créditos', 'This browser is blocking saves': 'Este navegador está bloqueando o salvamento',
   'Championship': 'Campeonato', 'Season standings': 'Classificação da temporada', 'Classification': 'Classificação', 'Not driven': 'Não disputada', 'Drive': 'Correr', 'Change car or paint': 'Trocar carro ou pintura', 'You': 'Você',

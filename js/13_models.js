@@ -315,6 +315,11 @@ function vFlag(bands, vertical, dot) {
   return v;
 }
 const FLAGS = { fi: [[0xf5f5f5, 0x2456a9, 0xf5f5f5], 0], it: [[0x2f9b4f, 0xf5f5f5, 0xd0362e], 1], ke: [[0x1b1b1b, 0xb82a25, 0x2a7a3a], 0], se: [[0x2c6bb3, 0xf5cf2e, 0x2c6bb3], 0], wa: [[0xf5f5f5, 0x2f9b4f], 0, 0xd0362e], ma: [[0xc4302b], 0, 0x2a7a3a], jp: [[0xf5f5f5], 0, 0xc4302b], br: [[0x2f9b4f], 0, 0xf2c230] };
+for (const cid in FLAGS) {
+  const f = FLAGS[cid], colA = f[0][0], colB = f[2] != null ? f[2] : (f[0][1] || 0xf5f1e6);
+  def('arch_start_' + cid, { N: 48 }, () => vArch(70, colA, colB, false));
+  def('arch_finish_' + cid, { N: 48 }, () => vArch(70, colA, colB, true));
+}
 for (const k in FLAGS) def('flag_' + k, { N: 32, col: 1, knock: true }, () => vFlag(FLAGS[k][0], FLAGS[k][1], FLAGS[k][2]));
 def('fence', { N: 48, col: [8, 1], knock: true }, () => { const v = new Vox(16, 1, 6); for (const x of [0, 5, 10, 15]) v.box(x, 0, 0, x + 1, 1, 6, 0x7a5a3c); v.box(0, 0, 2, 16, 1, 3, 0x93704a); v.box(0, 0, 4, 16, 1, 5, 0x93704a); return v; });
 def('fence_white', { N: 48, col: [8, 1], knock: true }, () => { const v = new Vox(16, 1, 6); for (const x of [0, 5, 10, 15]) v.box(x, 0, 0, x + 1, 1, 6, 0xe8e4d8); v.box(0, 0, 2, 16, 1, 3, 0xf5f1e6); v.box(0, 0, 4, 16, 1, 5, 0xf5f1e6); return v; });

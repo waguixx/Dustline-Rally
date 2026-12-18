@@ -87,6 +87,18 @@ const FX = {
   endRevive(run) { if (hasUI && UI.endRevive) UI.endRevive(run); else if (typeof endFinalize === 'function') endFinalize(run, this); },
   msg(t) { if (hasUI && !G.attract) UI.toast(t); },
   perfect(run, bonus) { if (G.attract || !G.run || G.run !== run) return; Audio2.perfect(); backfire(run.car, true); if (typeof Save !== 'undefined' && Save.d && Save.d.stats) { Save.d.stats.perfects = (Save.d.stats.perfects || 0) + 1; if (typeof dailyHit === 'function') dailyHit('perfect'); if (Save.d.stats.perfects >= 10 && typeof achCheck === 'function') achCheck(false); } if (hasUI) { UI.perfect(run, bonus); UI.haptic(18); } },
+  launch(run) {
+    if (G.attract || !G.run || G.run !== run) return;
+    const car = run.car, ca = Math.cos(car.a), sa = Math.sin(car.a);
+    if (Audio2.launch) Audio2.launch(); else Audio2.perfect();
+    if (typeof backfire === 'function') { backfire(car, true); setTimeout(() => { if (G.run === run && run.state === 'run') backfire(car, true); }, 110); }
+    for (let k = 0; k < 14; k++) {
+      const side = (k % 2 ? 1 : -1) * (2 + Math.random() * 4);
+      const bx = car.x - ca * 14 - sa * side, by = car.y - sa * 14 + ca * side;
+      spawnP(0, bx, by, 2, -ca * (25 + Math.random() * 45) + (Math.random() - 0.5) * 18, -sa * (25 + Math.random() * 45) + (Math.random() - 0.5) * 18, 12 + Math.random() * 14, 0.55 + Math.random() * 0.35, 3, 9, k % 3 === 0 ? '#e6e8ee' : '#b8bcc6');
+    }
+    if (hasUI) { if (UI.launch) UI.launch(run); UI.haptic([18, 24, 22]); }
+  },
   spin(car) { if (G.attract || !G.run || G.run.car !== car) return; Audio2.whoosh(); if (hasUI) UI.haptic(30); },
 };
 

@@ -194,7 +194,7 @@ function modelGlow(m) {
 // ----- weather -----
 const wx = { n: 0, x: new Float32Array(160), y: new Float32Array(160), s: new Float32Array(160) };
 function initWeather(kind) {
-  wx.a = 1; wx.next = null; wx.kind = kind; wx.n = kind === 'rain' ? 110 : kind === 'snow' ? 120 : kind === 'sand' ? 70 : 0;
+  wx.a = 1; wx.next = null; wx.kind = kind; wx.n = kind === 'rain' ? 110 : kind === 'snow' ? 120 : kind === 'sand' ? 70 : kind === 'petals' ? (V.quality > 0 ? 52 : 24) : 0;
   for (let i = 0; i < wx.n; i++) { wx.x[i] = Math.random() * 1000; wx.y[i] = Math.random() * 1000; wx.s[i] = 0.5 + Math.random(); }
 }
 // v10o: on the Endless Road the weather changes on the move: the old one fades out, the new one fades in
@@ -270,6 +270,15 @@ function drawWeather0(ctx, dt, t, car) {
       wx.x[i] += 440 * wx.s[i] * dt + rx; wx.y[i] += (42 + Math.sin(t * 2 + i) * 16) * dt + ry;
       const x = ((wx.x[i] % W) + W) % W, y = ((wx.y[i] % H) + H) % H;
       ctx.fillRect(x | 0, y | 0, 7 + (wx.s[i] * 6 | 0), 1);
+    }
+  } else if (kind === 'petals') {
+    const n = V.quality > 0 ? wx.n : Math.min(wx.n, 24);
+    for (let i = 0; i < n; i++) {
+      wx.x[i] += (-26 + Math.sin(t * 2.1 + i * 1.7) * 20) * dt + rx * 0.7;
+      wx.y[i] += (28 * wx.s[i] + Math.cos(t * 1.6 + i) * 6) * dt + ry * 0.7;
+      const x = ((wx.x[i] % W) + W) % W, y = ((wx.y[i] % H) + H) % H;
+      ctx.fillStyle = (i % 3 === 0) ? 'rgba(255,216,232,0.88)' : (i % 3 === 1) ? 'rgba(248,184,208,0.84)' : 'rgba(242,154,184,0.78)';
+      ctx.fillRect(x | 0, y | 0, wx.s[i] > 1.05 ? 2 : 1, 2);
     }
   }
 }
