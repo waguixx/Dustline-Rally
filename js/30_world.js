@@ -343,6 +343,14 @@ function renderChunk(W, cx, cy) {
           else if (!deck && edge > -2.2 && edge <= -1.7 && key !== 'tarmac' && key !== 'snow' && key !== 'ice') col = shadeCol(col, 1.1);
           if (wet && !deck) { // ford
             col = mixCol(col, th.water[2], 0.62); if (((wx + wy * 2) % 9) === 0 && (hp & 1)) col = 0xeaf4f8;
+          } else if (!deck && W.stage.weather === 'rain' && sid !== SURF.water) {
+            const pv = puddleAt(W, wx, wy);
+            if (pv > 0) {
+              const pcol = W.stage.tod === 'night' ? 0x162438 : W.stage.tod === 'sunset' ? 0x383244 : 0x243b54;
+              const rcol = W.stage.tod === 'night' ? 0x5c82b4 : W.stage.tod === 'sunset' ? 0xd8a878 : 0xa8cae6;
+              col = mixCol(col, pcol, 0.52 + pv * 0.36);
+              if (pv > 0.35 && ((wx + wy * 2) & 7) < 2 && (hp & 3) === 0) col = mixCol(col, rcol, 0.45);
+            }
           }
           // painted lines
           const dfS = q.fi - startI, dfF = q.fi - finishI;
@@ -714,17 +722,6 @@ function placeScenery(W) {
       }
     }
   }
-  if (W.stage.weather === 'rain') {
-    const pud = [];
-    for (let i = tr.startI + 22; i < tr.finishI - 22; i += 72 + ((rnd() * 68) | 0)) {
-      const sf = tr.surf[i];
-      if (sf === SURF.wood || sf === SURF.water) continue;
-      const lat = (rnd() - 0.5) * tr.w[i] * 0.92;
-      const nx = -Math.sin(tr.a[i]), ny = Math.cos(tr.a[i]);
-      pud.push({ fi: i, x: tr.x[i] + nx * lat, y: tr.y[i] + ny * lat, a: tr.a[i], rx: 16 + rnd() * 14, ry: 9 + rnd() * 6 });
-    }
-    W.puddles = pud;
-  }
   if (W.stage.stitch) endStitch(W, mIdx); // v10o: the scenery round the checkpoint is the old world's, object for object
   // freeze into typed arrays + grid
   const n = W.ox.length;
@@ -744,4 +741,9 @@ function placeScenery(W) {
   W.gstart = cnt; W.gitems = new Int32Array(n);
   const fill = new Int32Array(W.ggw * W.ggh);
   for (let i = 0; i < n; i++) { const c = cell(i); W.gitems[cnt[c] + fill[c]++] = i; }
+}
+function puddleAt(W, wx, wy) {
+  if (!W || !W.stage || W.stage.weather !== 'rain') return 0;
+  const n = vnoise(wx / 26, wy / 26, W.seed + 71);
+  return n > 0.72 ? clamp((n - 0.72) / 0.22, 0, 1) : 0;
 }

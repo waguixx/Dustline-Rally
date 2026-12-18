@@ -30,7 +30,7 @@ const CARS = [
       { body: 0x3f7d4a, acc: 0xf2f0ea },
       { body: 0xe9b82c, acc: 0xf2f0ea },
       { body: 0xf2f0ea, acc: 0xf2f0ea } ] },
-  { id: 'gaivota', name: 'Gaivota GTi', tag: 'The square hatch with a hot engine. Light and eager.', price: 3500, eng: 64,
+  { id: 'gaivota', name: 'Gaivota GTi', tag: 'The square hatch with a hot engine. Light and eager.', price: 3500, eng: 64, gti: 1,
     L: 26, W: 13, hood: 4, roof: 8, cab0: 3, cab1: 16, rakeF: 1.2, rakeR: 1.0, nose: 1, tail: 0, wr: 3, wf: 18, spoiler: 'lip', bumper: 0x1d1d24, trim: 0x2b2b33,
     power: 0.92, top: 0.93, grip: 0.98, steer: 1.08, loose: 0.96, drive: 'fwd',
     paints: [
@@ -39,8 +39,8 @@ const CARS = [
       { body: 0x1d1d24, acc: 0xc7352e, style: 'side' },
       { body: 0xa9adb5, acc: 0x2f5fa8, style: 'side' },
       { body: 0xe9b82c, acc: 0x1d1d24, style: 'side' } ] },
-  { id: 'opalao', name: 'Opalão SS', tag: 'Long coupe, big six, rear drive. Sideways is the only way.', price: 6500, eng: 46,
-    L: 31, W: 14, hood: 4, roof: 7, cab0: 7, cab1: 19, rakeF: 1.6, rakeR: 1.4, nose: 2, tail: 0, wr: 4, wf: 23, spoiler: 'none', bumper: 0xd9dee5,
+  { id: 'opalao', name: 'Opalão SS', tag: 'Long coupe, big six, rear drive. Sideways is the only way.', price: 6500, eng: 46, coupe: 1,
+    L: 31, W: 14, hood: 4, roof: 7, cab0: 7, cab1: 17, rakeF: 1.5, rakeR: 1.1, nose: 1, tail: 0, wr: 4, wf: 23, spoiler: 'none', bumper: 0xd9dee5,
     power: 1.02, top: 1.0, grip: 0.92, steer: 0.98, loose: 0.9, drive: 'rwd',
     paints: [
       { body: 0x1d1d24, acc: 0xe0b440, style: 'twin' },
@@ -48,8 +48,8 @@ const CARS = [
       { body: 0xf2f0ea, acc: 0x2f5fa8, style: 'twin' },
       { body: 0x6a1f2a, acc: 0xf2f0ea, style: 'twin' },
       { body: 0x2f6a4f, acc: 0xf2f0ea, style: 'twin' } ] },
-  { id: 'sertanejo', name: 'Sertanejo 4x4', tag: 'The old diesel jeep from the farm. Climbs anything, never in a hurry.', price: 8000, eng: 44,
-    L: 27, W: 14, hood: 5, roof: 11, cab0: 1, cab1: 13, rakeF: 0, rakeR: 0, nose: 0, tail: 0, wr: 3, wf: 20, spoiler: 'none', lift: 1, bumper: 0x2b2b33, spare: 1,
+  { id: 'sertanejo', name: 'Sertanejo 4x4', tag: 'The old diesel jeep from the farm. Climbs anything, never in a hurry.', price: 8000, eng: 44, sertanejo: 1,
+    L: 27, W: 14, hood: 5, roof: 11, cab0: 1, cab1: 14, rakeF: 0, rakeR: 0, nose: 0, tail: 0, wr: 3, wf: 20, spoiler: 'none', lift: 1, bumper: 0x2b2b33, spare: 1,
     power: 0.92, top: 0.87, grip: 1.04, steer: 0.94, loose: 1.18, drive: 'awd',
     paints: [
       { body: 0x5d7a4a, acc: 0xf2f0ea, style: 'roof' },
@@ -63,8 +63,8 @@ const CARS = [
     paints: [
       { body: 0xf08a2c, acc: 0x1d1d24 }, { body: 0x49b8d8, acc: 0xf0ede4 }, { body: 0xe9b82c, acc: 0x1d1d24 },
       { body: 0x7be04a, acc: 0x1d1d24 }, { body: 0xd9372e, acc: 0xf0ede4 } ] },
-  { id: 'rebelde', name: 'Rebelde V8', tag: 'Fastback with a V8 and a hood scoop. All muscle, little brakes.', price: 16000, eng: 40,
-    L: 31, W: 14, hood: 4, roof: 7, cab0: 6, cab1: 18, rakeF: 1.6, rakeR: 2.4, nose: 2, tail: 0, wr: 4, wf: 23, spoiler: 'duck', scoop: 1, bumper: 0xd9dee5,
+  { id: 'rebelde', name: 'Rebelde V8', tag: 'Fastback with a V8 and a hood scoop. All muscle, little brakes.', price: 16000, eng: 40, fastback: 1,
+    L: 31, W: 14, hood: 4, roof: 7, cab0: 6, cab1: 18, rakeF: 1.6, rakeR: 2.2, nose: 2, tail: 0, wr: 4, wf: 23, spoiler: 'duck', scoop: 1, bumper: 0xd9dee5,
     power: 1.12, top: 1.14, grip: 0.98, steer: 1.04, loose: 0.95, drive: 'rwd',
     paints: [
       { body: 0xe07b2c, acc: 0x1d1d24, style: 'center' },
@@ -72,7 +72,7 @@ const CARS = [
       { body: 0x2f6a4f, acc: 0xf2f0ea, style: 'center' },
       { body: 0x2456c9, acc: 0xf2f0ea, style: 'center' },
       { body: 0x1d1d24, acc: 0xe0b440, style: 'center' } ] },
-  { id: 'onca', name: 'Onça GT', tag: 'The low fibreglass sports car made in Brazil. Enormous grip, tiny margin.', price: 22000, eng: 68,
+  { id: 'onca', name: 'Onça GT', tag: 'The low fibreglass sports car made in Brazil. Enormous grip, tiny margin.', price: 22000, eng: 68, onca: 1,
     L: 27, W: 13, hood: 3, roof: 6, cab0: 7, cab1: 17, rakeF: 1.8, rakeR: 1.6, nose: 3, tail: 0, wr: 3, wf: 20, spoiler: 'none', bumper: 0xd9dee5,
     power: 1.2, top: 1.1, grip: 1.06, steer: 1.12, loose: 1.0, drive: 'awd',
     paints: [
@@ -90,13 +90,26 @@ function rimCol(base, rim) {
   return rim === 1 ? 0xff3b30 : rim === 2 ? 0xffcf40 : rim === 3 ? 0x707884 : rim === 4 ? 0xb8963a : base; // sport: bright red rim, gold rally rims, high-contrast gunmetal off-road, prestige matte gold
 }
 
+function addGlassGlint(v) {
+  // subtle 1-px diagonal highlight across the windscreen (GLF 0x3b5578) so glass reads as polished, not flat
+  const L = v.sx, W = v.sy, GLF = 0x3b5578, GLINT = 0x6b8cb4;
+  for (let i = 0; i < v.c.length; i++) {
+    if (!v.f[i] || v.c[i] !== GLF) continue;
+    const x = i % L, y = Math.floor(i / L) % W, z = Math.floor(i / (L * W));
+    if ((x + y + z) % 5 === 1 && y > 1 && y < W - 2) v.c[i] = GLINT;
+  }
+  return v;
+}
+
 function buildCarVox(sp, pt, o) {
   o = o || {};
   const TY = 0x16161b, RIM = rimCol(0x9a9aa6, o.rim), DK = 0x25252d, GL = 0x27364f, GLF = 0x3b5578, HEAD = 0xfff2b0, TAIL = 0xe0262c;
   const B = pt.body, L = sp.L, W = sp.W;
-  if (sp.beetle) return buildBeetleVox(sp, pt, o);
-  if (sp.kombi) return buildKombiVox(sp, pt, o);
-  if (sp.bugre) return buildBugreVox(sp, pt, o);
+  if (sp.beetle) return addGlassGlint(buildBeetleVox(sp, pt, o));
+  if (sp.kombi) return addGlassGlint(buildKombiVox(sp, pt, o));
+  if (sp.bugre) return addGlassGlint(buildBugreVox(sp, pt, o));
+  if (sp.onca) return addGlassGlint(buildOncaVox(sp, pt, o));
+  if (sp.sertanejo) return addGlassGlint(buildSertanejoVox(sp, pt, o));
   const ride = o.ride || 0;
   const lift = Math.max(0, (sp.lift || 0) + ride), z0 = 1 + lift, hood = sp.hood + lift, roof = sp.roof + lift;
   const v = new Vox(L, W, roof + 4);
@@ -108,13 +121,15 @@ function buildCarVox(sp, pt, o) {
   // cabin
   for (let z = hood + 1; z <= roof; z++) {
     const k = z - hood - 1;
-    const xa = Math.round(sp.cab0 + sp.rakeR * k), xb = Math.round(sp.cab1 - sp.rakeF * k);
+    const xa = sp.fastback ? Math.max(2, Math.round(2 + k * 2.35)) : Math.round(sp.cab0 + sp.rakeR * k);
+    const xb = Math.round(sp.cab1 - sp.rakeF * k);
     const mid = Math.round((sp.cab0 + sp.cab1) / 2);
     for (let x = xa; x <= xb; x++) for (let y = 1; y <= W - 2; y++) {
       const ex = x === xa || x === xb, ey = y === 1 || y === W - 2;
       let c;
       if (z === roof) c = B;
       else if (ex && ey) c = B;
+      else if (sp.fastback && x === xa && !ey) c = (k % 2 === 0 ? 0x1b1d24 : GL); // fastback rear louvres
       else if (ey && x === mid) c = B;
       else if (x >= xb - 1 && !ey) c = GLF;
       else if (ex || ey) c = GL;
@@ -122,19 +137,25 @@ function buildCarVox(sp, pt, o) {
       v.set(x, y, z, c);
     }
   }
-  // wheels
+  // fastback sloped C-pillars & louvres descending cleanly to the tail
+  if (sp.fastback) {
+    for (let x = 2; x <= 6; x++) {
+      const zs = hood + 1 + Math.min(roof - hood - 1, Math.floor((x - 1) * 0.5));
+      v.set(x, 1, zs, B); v.set(x, W - 2, zs, B);
+      for (let y = 2; y <= W - 3; y++) v.set(x, y, zs, (x & 1) ? 0x1a1c22 : GL);
+    }
+  }
+  // wheels (clean stock: no factory red mudflaps — mudflaps unlock via Tyres upgrades)
   for (const wx of [sp.wr, sp.wf]) for (const y of [0, W - 1]) {
     const h = 2 + lift;
     v.box(wx + 1, y, 0, wx + 4, y + 1, 1, TY);
     v.box(wx, y, 1, wx + 5, y + 1, h, TY);
     v.box(wx + 1, y, h, wx + 4, y + 1, h + 1, TY);
     v.set(wx + 2, y, 1 + (lift ? 1 : 0), RIM);
-    if (o.rim === 1 || o.rim === 2) v.set(wx + 2, y, lift ? 1 : 2, RIM);
+    if (o.rim === 1 || o.rim === 2 || o.rim === 4) v.set(wx + 2, y, lift ? 1 : 2, RIM);
     if (o.rim === 3) { v.set(wx, y, 0, TY); v.set(wx + 4, y, 0, TY); }
     const yi = y === 0 ? 1 : W - 2;
     v.box(wx + 1, yi, 0, wx + 4, yi + 1, 1, TY);
-    // mud flap
-    v.set(wx - 1, y, 0, 0xc23a30); v.set(wx - 1, y, 1, 0xc23a30);
     if (sp.wide) { v.box(wx - 1, y, h + 1, wx + 6, y + 1, h + 2, shadeCol(B, 0.82)); }
   }
   // livery
@@ -157,35 +178,49 @@ function buildCarVox(sp, pt, o) {
   // door plates
   const dm = Math.round((sp.cab0 + sp.cab1) / 2) - 1;
   for (const y of [0, W - 1]) for (let x = dm - 1; x <= dm + 2; x++) for (let z = z0 + 1; z <= hood; z++) v.set(x, y, z, (x === dm + 1 && z === z0 + 2) || (x === dm && z === hood) ? 0x22222a : 0xf7f5ee);
-  // lights
+  // lights (differentiated per car personality)
   const fz = hood - (sp.nose > 2 ? 2 : 1), fx = L - 1;
-  for (const y of [1, 2, 3]) { v.set(fx, y, fz, HEAD, 2); v.set(fx, W - 1 - y, fz, HEAD, 2); }
-  for (let y = 4; y <= W - 5; y++) v.set(fx, y, fz, DK);
+  if (sp.coupe) {
+    // Opalao SS: 4 distinct round/twin headlights and twin separated tail lamps
+    for (const y of [1, 3, W - 4, W - 2]) v.set(fx, y, fz, HEAD, 2);
+    for (const y of [2, 4, 5, 6, 7, 8, 9, W - 3]) if (y !== 1 && y !== 3 && y !== W - 4 && y !== W - 2) v.set(fx, y, fz, DK);
+    for (const y of [1, 3, W - 4, W - 2]) v.set(0, y, hood - 1, TAIL, 2);
+    for (const y of [2, W - 3]) v.set(0, y, hood - 1, DK);
+  } else if (sp.fastback) {
+    // Rebelde V8: recessed muscle headlights + wide full-bar tail lamps + factory twin chrome exhaust
+    for (const y of [1, 2, W - 3, W - 2]) v.set(fx, y, fz, HEAD, 2);
+    for (let y = 3; y <= W - 4; y++) v.set(fx, y, fz, 0x16181e);
+    for (let y = 1; y <= W - 2; y++) v.set(0, y, hood - 1, (y === Math.floor(cy) || y === Math.ceil(cy)) ? DK : TAIL, 2);
+    v.set(0, 2, z0, 0xd9dee5); v.set(0, W - 3, z0, 0xd9dee5);
+  } else if (sp.gti) {
+    // Gaivota GTi: sporty grille with accent stripe, wide wraparound tail lamps & wraparound dark bumpers
+    for (const y of [1, 2, W - 3, W - 2]) v.set(fx, y, fz, HEAD, 2);
+    for (let y = 3; y <= W - 4; y++) v.set(fx, y, fz, DK);
+    for (let y = 2; y <= W - 3; y++) v.set(fx, y, z0 + 1, pt.acc === B ? 0xd9372e : pt.acc);
+    for (const y of [1, 2, 3, W - 4, W - 3, W - 2]) v.set(0, y, hood - 1, TAIL, 2);
+    for (const y of [0, W - 1]) { v.set(L - 2, y, z0, 0x1a1c22); v.set(1, y, z0, 0x1a1c22); }
+  } else {
+    for (const y of [1, 2]) { v.set(fx, y, fz, HEAD, 2); v.set(fx, W - 1 - y, fz, HEAD, 2); }
+    for (let y = 3; y <= W - 4; y++) v.set(fx, y, fz, DK);
+    for (const y of [1, 2]) { v.set(0, y, hood - 1, TAIL, 2); v.set(0, W - 1 - y, hood - 1, TAIL, 2); if (hood - 2 > z0) { v.set(0, y, hood - 2, 0xa81d22, 2); v.set(0, W - 1 - y, hood - 2, 0xa81d22, 2); } }
+  }
   for (let y = 1; y <= W - 2; y++) v.set(fx, y, z0, DK);
-  for (const y of [1, 2]) { v.set(0, y, hood - 1, TAIL, 2); v.set(0, W - 1 - y, hood - 1, TAIL, 2); if (hood - 2 > z0) { v.set(0, y, hood - 2, 0xa81d22, 2); v.set(0, W - 1 - y, hood - 2, 0xa81d22, 2); } }
   for (let y = 1; y <= W - 2; y++) v.set(0, y, z0, DK);
   v.set(0, Math.floor(cy), z0 + 1, 0xf7f5ee); v.set(0, Math.ceil(cy), z0 + 1, 0xf7f5ee);
-  // rally lamp pod on the bonnet
-  if (o.lamps !== false) for (const y of [3, 5, W - 6, W - 4]) v.set(L - 2 - (sp.nose > 2 ? 2 : 1), y, hood + (sp.nose ? 0 : 1), 0xfffbe0, 2);
   // aero
   const rz = roof;
-  if (sp.spoiler === 'lip') v.box(sp.cab0 - 1, 2, rz, sp.cab0, W - 2, rz + 1, DK);
-  if (sp.spoiler === 'duck') v.box(0, 1, hood + 1, 2, W - 1, hood + 2, shadeCol(B, 0.8));
+  if (sp.spoiler === 'lip') v.box(sp.cab0 - 1, 1, rz, sp.cab0 + 1, W - 1, rz + 1, DK);
+  if (sp.spoiler === 'duck') v.box(0, 1, hood + 1, 2, W - 1, hood + 2, shadeCol(B, 0.78));
   if (sp.spoiler === 'wing' || sp.spoiler === 'bigwing') {
     const wz = sp.spoiler === 'bigwing' ? roof : roof - 1, wl = sp.spoiler === 'bigwing' ? 4 : 3;
     v.box(0, 0, wz, wl, W, wz + 1, pt.acc);
     for (const y of [2, W - 3]) for (let z = hood + 1; z < wz; z++) v.set(1, y, z, DK);
     for (const y of [0, W - 1]) v.box(0, y, wz - 1, wl, y + 1, wz + 1, DK);
   }
-  if (sp.spoiler === 'rack') {
-    const xa = sp.cab0 + 2, xb = sp.cab1 - 4;
-    v.box(xa, 2, rz + 1, xb, W - 2, rz + 2, 0x2c2c33);
-    v.cyl(xa + 3.5, cy + 0.5, rz + 2, rz + 4, 2.6, TY);
-    v.box(xb - 1, 2, rz + 2, xb, W - 2, rz + 3, 0xfffbe0, 2);
-    // bull bar
-    v.box(L - 1, 2, z0, L, W - 2, hood, 0x2c2c33);
+  if (sp.scoop) {
+    v.box(sp.cab1 + 2, Math.floor(cy) - 1, hood + 1, L - 4, Math.ceil(cy) + 2, hood + 2, DK);
+    v.box(L - 5, Math.floor(cy), hood + 1, L - 4, Math.ceil(cy) + 1, hood + 2, 0xd9372e);
   }
-  if (sp.scoop) v.box(sp.cab1 + 3, Math.floor(cy), hood + 1, L - 4, Math.ceil(cy) + 1, hood + 2, DK);
   if (sp.spare) { const cyy = Math.floor(cy); v.box(0, cyy - 2, hood - 2, 1, cyy + 3, hood + 3, TY); v.set(0, cyy, hood, RIM); v.set(0, cyy, hood + 1, RIM); }
   if (sp.spoiler === 'ladder') { // the famous roof ladder
     const AL = 0xc9ccd2, xa = sp.cab0 + 1, xb = sp.cab1 - 2;
@@ -196,7 +231,7 @@ function buildCarVox(sp, pt, o) {
   // door mirrors, so the car reads as a real car from above
   for (const y of [0, W - 1]) v.set(sp.cab1 - 1, y, hood + 1, sp.bumper === 0xd9dee5 ? 0xd9dee5 : DK);
   if (ride < 0 && !(sp.lift > 0)) for (let x = sp.wr + 5; x < sp.wf; x++) { v.set(x, 0, 0, DK); v.set(x, W - 1, 0, DK); }
-  return v;
+  return addGlassGlint(v);
 }
 
 // round-backed beetle: built from blobs instead of boxes
@@ -213,6 +248,7 @@ function buildBeetleVox(sp, pt, o) {
   for (const wx of [sp.wr, sp.wf]) for (const y of [0, W - 1]) {
     v.box(wx + 1, y, 0, wx + 4, y + 1, 1, TY); v.box(wx, y, 1, wx + 5, y + 1, 2, TY); v.box(wx + 1, y, 2, wx + 4, y + 1, 3, TY);
     v.set(wx + 2, y, 1, RIM);
+    if (o.rim === 1 || o.rim === 2 || o.rim === 4) v.set(wx + 2, y, 2, RIM);
     if (o.rim === 3) { v.set(wx, y, 0, TY); v.set(wx + 4, y, 0, TY); }
   }
   // glass: side windows with a pillar, windscreen and rear window
@@ -298,10 +334,108 @@ function buildBugreVox(sp, pt, o) {
   return v;
 }
 
+// low fibreglass Brazilian sports coupe (Onça GT): smooth ellipsoids, flared fenders, pinched waist, pointed nose
+function buildOncaVox(sp, pt, o) {
+  o = o || {};
+  const TY = 0x16161b, CHR = 0xd9dee5, RIM = rimCol(0x9a9aa6, o.rim), DK = 0x25252d, GL = 0x27364f, GLF = 0x3b5578, HEAD = 0xfff2b0, TAIL = 0xe0262c;
+  const B = pt.body, L = sp.L, W = sp.W, cy = (W - 1) / 2 + 0.5;
+  const v = new Vox(L, W, 10);
+  // sleek low fuselage with pinched mid-waist and tapered nose
+  v.ell(12.5, cy, 2.0, 12.2, 4.9, 2.4, B);
+  v.ell(21.2, cy, 1.7, 5.5, 4.3, 1.9, B);
+  v.ell(4.8, cy, 2.2, 4.6, 5.1, 2.2, B); // short muscular sports rear
+  // flared fenders over all 4 wheels
+  for (const wx of [sp.wr, sp.wf]) for (const y of [1.5, W - 1.5]) v.ell(wx + 2.5, y, 2.1, 3.6, 1.8, 2.0, B);
+  // low teardrop sports cabin
+  v.ell(11.4, cy, 3.6, 6.2, 4.3, 3.1, B);
+  v.cut(0, 0, 0, L, W, 1);
+  // dark rocker sills
+  for (let x = sp.wr + 4; x <= sp.wf; x++) { v.set(x, 1, 1, DK); v.set(x, W - 2, 1, DK); }
+  // wheels
+  for (const wx of [sp.wr, sp.wf]) for (const y of [0, W - 1]) {
+    v.box(wx + 1, y, 0, wx + 4, y + 1, 1, TY); v.box(wx, y, 1, wx + 5, y + 1, 2, TY); v.box(wx + 1, y, 2, wx + 4, y + 1, 3, TY);
+    v.set(wx + 2, y, 1, RIM);
+    if (o.rim === 1 || o.rim === 2 || o.rim === 4) v.set(wx + 2, y, 2, RIM);
+    if (o.rim === 3) { v.set(wx, y, 0, TY); v.set(wx + 4, y, 0, TY); }
+  }
+  // raked windscreen, side windows, fastback rear glass, and factory center stripe
+  v.paint((x, y, z, c, top, side) => {
+    if (c !== B) return null;
+    if (z >= 4 && x >= 14 && x <= 17 && y >= 2 && y <= W - 3) return GLF;
+    if (z >= 4 && z <= 5 && x >= 6 && x <= 8 && y >= 2 && y <= W - 3) return GL;
+    if (side && !top && z >= 4 && z <= 5 && x >= 8 && x <= 14) return GL;
+    if (pt.style === 'center' && top && Math.abs(y + 0.5 - cy) < 1.5) return pt.acc;
+    return null;
+  });
+  // recessed headlights on the low nose & slim sports tail lights
+  for (const y of [2, 3, W - 4, W - 3]) {
+    let xf = -1; for (let x = L - 1; x >= 18; x--) if (v.get(x, y, 2)) { xf = x; break; }
+    if (xf > 0) v.set(xf, y, 2, HEAD, 2);
+  }
+  for (const y of [2, 3, W - 4, W - 3]) v.set(1, y, 3, TAIL, 2);
+  // slim chrome bumpers & rear twin tips
+  for (let y = 2; y <= W - 3; y++) { v.set(L - 1, y, 1, CHR); v.set(0, y, 1, CHR); }
+  v.set(0, 3, 1, 0x8a8f98); v.set(0, W - 4, 1, 0x8a8f98);
+  // sporty mirrors & door plates
+  for (const y of [1, W - 2]) v.set(15, y, 4, CHR);
+  for (const y of [1, W - 2]) for (let x = 10; x <= 12; x++) for (let z = 2; z <= 3; z++) v.set(x, y, z, (x === 11 && z === 2) ? 0x22222a : 0xf7f5ee);
+  return v;
+}
+
+// classic farm 4x4 jeep (Sertanejo 4x4): narrow bonnet, open front fenders, tall grille, bull bar, contrast hardtop & rear spare
+function buildSertanejoVox(sp, pt, o) {
+  o = o || {};
+  const TY = 0x16161b, RIM = rimCol(0x9a9aa6, o.rim), DK = 0x25252d, GL = 0x27364f, GLF = 0x3b5578, HEAD = 0xfff2b0, TAIL = 0xe0262c;
+  const B = pt.body, U = pt.acc, L = sp.L, W = sp.W, cy = (W - 1) / 2;
+  const z0 = 2, hood = 6, roof = 12;
+  const v = new Vox(L, W, roof + 4);
+  // rear tub (full width) + narrow front bonnet leaving open flat fenders on the sides
+  v.box(1, 0, z0, 16, W, hood + 1, B);
+  v.box(16, 2, z0, L - 1, W - 2, hood + 1, B);
+  // open flat front fenders above front wheels
+  for (const y of [0, 1, W - 2, W - 1]) v.box(17, y, hood - 1, L - 1, y + 1, hood, B);
+  // tall vertical front grille + bull bar
+  v.box(L - 2, 2, z0 + 1, L - 1, W - 2, hood + 1, DK);
+  for (let y = 4; y <= W - 5; y += 2) v.box(L - 2, y, z0 + 2, L - 1, y + 1, hood, 0x3a3d46);
+  for (const y of [2, W - 3]) v.set(L - 2, y, hood - 1, HEAD, 2);
+  v.box(L - 1, 2, z0, L, W - 2, z0 + 1, 0x1e2026); // heavy bumper
+  for (const y of [3, W - 4]) v.box(L - 1, y, z0, L, y + 1, hood, 0x1e2026); // bull bar uprights
+  v.box(L - 1, 3, hood - 1, L, W - 3, hood, 0x1e2026); // bull bar crossbar
+  // boxy contrast hardtop cabin
+  for (let z = hood + 1; z <= roof; z++) {
+    for (let x = 1; x <= 15; x++) for (let y = 1; y <= W - 2; y++) {
+      const ex = x === 1 || x === 15, ey = y === 1 || y === W - 2;
+      let c = z >= roof - 1 ? U : (ex && ey) || (ey && x === 8) ? B : (x === 15 && !ey ? GLF : GL);
+      if (z === roof - 1 && (ex || ey)) c = U;
+      v.set(x, y, z, c);
+    }
+  }
+  // wheels (big off-road tyres with lift)
+  for (const wx of [sp.wr, sp.wf]) for (const y of [0, W - 1]) {
+    v.box(wx + 1, y, 0, wx + 4, y + 1, 1, TY);
+    v.box(wx, y, 1, wx + 5, y + 1, 3, TY);
+    v.box(wx + 1, y, 3, wx + 4, y + 1, 4, TY);
+    v.set(wx + 2, y, 2, RIM);
+    if (o.rim === 1 || o.rim === 2 || o.rim === 4) v.set(wx + 2, y, 1, RIM);
+    if (o.rim === 3) { v.set(wx, y, 0, TY); v.set(wx + 4, y, 0, TY); }
+    const yi = y === 0 ? 1 : W - 2;
+    v.box(wx + 1, yi, 0, wx + 4, yi + 1, 1, TY);
+  }
+  // big rear-mounted spare tyre, tail lights, rear bumper & side mirrors
+  const cyy = Math.floor(cy);
+  v.box(0, cyy - 2, hood - 2, 1, cyy + 3, hood + 3, TY);
+  v.set(0, cyy, hood, RIM); v.set(0, cyy + 1, hood, RIM);
+  for (const y of [1, W - 2]) { v.set(1, y, hood - 1, TAIL, 2); v.set(1, y, hood - 2, 0xa81d22, 2); }
+  for (let y = 1; y <= W - 2; y++) v.set(1, y, z0, DK);
+  for (const y of [0, W - 1]) v.set(15, y, hood + 1, DK);
+  for (const y of [0, W - 1]) for (let x = 9; x <= 12; x++) for (let z = z0 + 1; z <= hood - 1; z++) v.set(x, y, z, (x === 10 && z === z0 + 2) ? 0x22222a : 0xf7f5ee);
+  return v;
+}
+
 const _carModelCache = {};
 // knocks show on the car: dented corners, broken lamps, cracked glass, scraped paint (level 0 to 3)
 function damageVox(v, lvl, seed, sp) {
-  const L = v.sx, W = v.sy, GLS = { 0x3b5578: 1, 0x27364f: 1 }, LAMP = { 0xfff2b0: 1, 0xfffbe0: 1 };
+  const L = v.sx, W = v.sy, GLS = { 0x3b5578: 1, 0x27364f: 1, 0x6b8cb4: 1 }, LAMP = { 0xfff2b0: 1, 0xfffbe0: 1 };
   const lift = (sp && sp.lift) || 0, z0 = 1 + lift, hood = (sp && sp.hood != null) ? sp.hood + lift : 5;
   const zMin = Math.max(1, z0), zCap = Math.min(6, hood);
   const bite = (x0, x1, yA, yB, zMax) => { const zm = Math.min(zMax, zCap); for (let z = zMin; z <= zm; z++) for (let y = yA; y <= yB; y++) for (let x = x0; x <= x1; x++) if (v.get(x, y, z) && hashf(x, y, seed + z) < 0.7) v.del(x, y, z); };
@@ -330,13 +464,12 @@ function applyUpgradesVox(v, sp, up) {
   if (up.e >= 2) {
     v.set(0, 2, z0, 0xd9dee5); v.set(0, W - 3, z0, 0xd9dee5);
   }
-  // Engine lv3: auxiliary rally light bar on roof/front
+  // Engine lv3: auxiliary rally light bar on roof/front (4 distinct symmetric lamps)
   if (up.e >= 3 && top + 1 < v.sz) {
     let lx = Math.round(L * 0.6);
     for (let x = L - 2; x > 2; x--) if (v.get(x, Math.round(cy), top)) { lx = x; break; }
-    for (const y of [Math.max(2, Math.floor(cy) - 2), Math.floor(cy), Math.ceil(cy), Math.min(W - 3, Math.ceil(cy) + 2)]) {
-      v.set(lx, y, top + 1, 0xfffbe0, 2);
-    }
+    const ys = W % 2 ? [Math.max(2, cy - 3), cy - 1, cy + 1, Math.min(W - 3, cy + 3)] : [Math.max(2, Math.floor(cy) - 2), Math.floor(cy), Math.ceil(cy), Math.min(W - 3, Math.ceil(cy) + 2)];
+    for (const y of ys) v.set(lx, y, top + 1, 0xfffbe0, 2);
   }
   // Tyres lv2+: rally mudflaps behind wheels
   if (up.t >= 2) {

@@ -125,7 +125,7 @@ function loadStage(stageId, carId, paint, opts) {
         G.ghost = null; G.ghostRec = null; G.cue = null;
         if (typeof freeReset === 'function') freeReset();
         if (typeof endCleanup === 'function') endCleanup();
-        G.W = W; G.run = makeRun(W, carId, paint, opts.mode);
+        G.W = W; G.run = makeRun(W, carId, paint, opts.mode, opts.stock ? { stock: true } : undefined);
         G.attract = !!opts.attract;
         P.n = 0; G.acc = 0;
         initWeather(stage.weather);
@@ -145,10 +145,10 @@ function loadStage(stageId, carId, paint, opts) {
           else if (opts.medalGhost && !opts.attract && !stage.free && !stage.endless && typeof medalTimes === 'function') {
             const mt = medalTimes(stage), tgtT = mt[opts.medalGhost - 1] || 70;
             const gr = makeRun(W, carId, paint, 'race', { stock: true });
-            gr.state = 'run'; gr.count = 0;
+            gr.state = 'run'; gr.count = 0; gr.isGhost = true;
             const m = carModel(carId, paint);
             if (typeof bakeModel === 'function') bakeModel(m, 48);
-            G.ghostBot = { run: gr, inp: { steer: 0, thr: 0, brk: 0, hb: false }, medal: opts.medalGhost, tgtT, skill: opts.medalGhost === 3 ? 0.94 : opts.medalGhost === 2 ? 0.84 : 0.74 };
+            G.ghostBot = { run: gr, inp: { steer: 0, thr: 0, brk: 0, hb: false }, medal: opts.medalGhost, tgtT, acc: 0, skill: opts.medalGhost === 3 ? 0.94 : opts.medalGhost === 2 ? 0.84 : 0.74 };
             G.ghost = { x: gr.car.x, y: gr.car.y, a: gr.car.a, model: m, medal: opts.medalGhost };
           }
           G.state = opts.attract ? 'attract' : 'race';
