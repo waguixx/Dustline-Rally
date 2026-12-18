@@ -592,6 +592,7 @@ function endFinalize(run, fx) {
   E.dist = E.dist || endDist(run);
   E.crashed = true;
   run.state = 'done'; run.doneT = 0; run.finishT = run.t;
+  if (typeof G !== 'undefined' && G.state === 'paused') G.state = 'race';
   endCleanup(E);
   if (fx && fx.endOver) fx.endOver(run);
 }
@@ -601,6 +602,7 @@ function endCrash(run, fx, cause) {
   E.dist = endDist(run); E.crashed = true; E.cause = cause || 'crash';
   if (typeof Ads !== 'undefined' && Ads.canRevive(run) && fx && fx.endRevive) {
     run.state = 'revive'; run.doneT = 0;
+    if (typeof G !== 'undefined') G.state = 'paused';
     fx.endRevive(run);
     return;
   }

@@ -315,8 +315,8 @@ function makeRun(W, carId, paint, mode, opt) {
   placeCar(W, run.car, W.track.startI - 9, true);
   return run;
 }
-function resetCar(run, penalty) {
-  if (!run || run.end || (run.state !== 'run' && run.state !== 'free')) return false;
+function resetCar(run, penalty, force) {
+  if (!run || (!force && (run.end || (run.state !== 'run' && run.state !== 'free')))) return false;
   const tr = run.W.track, car = run.car, minFi = tr.startI - 9, maxFi = tr.finishI + 60;
   let fi = clamp(car.fi - 3, minFi, maxFi);
   // do not put the car in a ford or on a crest

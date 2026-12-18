@@ -39,7 +39,7 @@ const Save = {
       else d[k] = o[k];
     }
     if (!(d.set.camV >= 3)) { d.set.camV = 3; d.set.cam = 'chase'; } // the steady view follows the road, so left and right on the screen stay the car's left and right
-    for (const k of ['best', 'paidMedal', 'paidRally', 'seen', 'up', 'ach', 'cust', 'custOwn', 'free']) {
+    for (const k of ['best', 'paidMedal', 'paidRally', 'seen', 'up', 'ach', 'cust', 'custOwn', 'free', 'prestige']) {
       if (!isObj(d[k])) d[k] = {};
     }
     if (!isObj(d.free.flags)) d.free.flags = {};
@@ -274,6 +274,7 @@ function bankRun(run) {
     if (gd) Save.setGhost(stage.id, { data: gd, car: run.car.spec.id, paint: d.paint[run.car.spec.id] || 0, t });
   } else if (out.medal > prev.medal) prev.medal = out.medal;
   const posAfter = rallyPos(c);
+  if (c.id === 'br' && posAfter === 1) { d.prestige = d.prestige || {}; d.prestige.brWin = 1; }
   out.rallyPos = posAfter; out.rallyDone = posAfter > 0; out.rallyJust = posAfter > 0 && posBefore === 0;
   if (out.rallyJust) out.unlockedBonus = c.stages.find(s => s.bonus) || null;
   if (posAfter > 0) {
@@ -317,9 +318,21 @@ function dailySeedOf(dk) {
   for (let i = 0; i < dk.length; i++) { h ^= dk.charCodeAt(i); h = Math.imul(h, 16777619) >>> 0; }
   return h || 1337;
 }
+function dailyAltSurfs(c) {
+  const s = new Set();
+  if (c.surf) s.add(c.surf);
+  if (c.stages) for (const st of c.stages) {
+    if (!st.script) continue;
+    for (const tok of st.script.trim().split(/\s+/)) if (tok[0] === 't' && SURF[tok.slice(1)] != null) s.add(tok.slice(1));
+  }
+  const arr = [...s].filter(x => x !== c.surf);
+  if (!arr.length) arr.push(c.surf === 'tarmac' ? 'gravel' : c.surf === 'snow' ? 'ice' : 'dirt');
+  return arr;
+}
 function dailyBuildScript(rng, c) {
   // generates a validated procedural ~45-65s rally track with bounded heading so it never self-intersects
   const pick = (a) => a[(rng() * a.length) | 0];
+  const altSurfs = dailyAltSurfs(c);
   for (let attempt = 0; attempt < 10; attempt++) {
     const segs = ['s110'];
     let hd = 0; // cumulative heading in degrees, kept within [-105, 105]
@@ -337,7 +350,7 @@ function dailyBuildScript(rng, c) {
       const stLen = 55 + ((rng() * 95) | 0);
       segs.push('s' + stLen);
       if (k === 5 && rng() < 0.65) segs.push('j');
-      if (k === 8 && c.surfs && c.surfs.length > 1 && rng() < 0.5) segs.push('t' + pick(c.surfs));
+      if (k === 8 && altSurfs.length && rng() < 0.55) segs.push('t' + pick(altSurfs));
     }
     segs.push('s110');
     const script = segs.join(' ');
@@ -351,9 +364,39 @@ function dailyBuildScript(rng, c) {
   }
   return 's120 r55,140 s80 l70,115 s90 r95,85 s70 l50,160 s85 j s75 r65,120 s80 l85,95 s90 r45,170 s120';
 }
-function dailyStage(dk) {
+function dailyEnsurePar(st) {
+  if (!st || !st.daily) return 55;
+  const dk = st.day;
+  const dr = typeof Save !== 'undefined' && Save.d && (Save.d.dailyRun = Save.d.dailyRun || { lastDay: '', day: '', bestT: 0, bestPace: 1, medal: 0, paid: 0, streak: 0, bestStreak: 0, car: '', par: 0 });
+  if (dr && dr.day === dk && dr.par > 0) { PARS[st.id] = dr.par; return dr.par; }
+  let par = 55;
+  if (typeof botTime === 'function') {
+    // Always calibrate par at PACE = 1 so parOf() scales cleanly once for any Game Speed setting
+    const prevPace = PACE;
+    PACE = 1;
+    try {
+      const bt = botTime(st, st.dailyCar, 0.94);
+      par = Math.max(25, Math.round(bt.t * 10) / 10);
+    } finally { PACE = prevPace; }
+  }
+  PARS[st.id] = par;
+  if (dr) {
+    if (dr.day !== dk) { dr.day = dk; dr.bestT = 0; dr.bestPace = 1; dr.medal = 0; dr.paid = 0; dr.car = st.dailyCar; }
+    dr.par = par;
+    Save.store();
+  }
+  return par;
+}
+function dailyStage(dk, opts) {
   dk = dk || (typeof dayKey === 'function' ? dayKey() : '2026-1-1');
-  if (_dailyCache && _dailyCache.day === dk) return _dailyCache.stage;
+  opts = opts || {};
+  if (_dailyCache && _dailyCache.day === dk) {
+    const st = _dailyCache.stage, c = st.country, car = CAR_BY_ID[st.dailyCar] || CARS[0];
+    st.name = (LANG === 'pt' ? 'Desafio · ' : 'Daily · ') + c.name;
+    st.blurb = (LANG === 'pt' ? 'Pista exclusiva de hoje em ' + c.name + ' com ' + car.name + ' (test-drive).' : 'Today\'s track in ' + c.name + ' driving ' + car.name + ' (test-drive).');
+    if (!opts.skipPar && !(PARS[st.id] > 0)) dailyEnsurePar(st);
+    return st;
+  }
   const rng = mulberry32(dailySeedOf(dk));
   const ci = (rng() * COUNTRIES.length) | 0, c = COUNTRIES[ci];
   const car = CARS[(rng() * CARS.length) | 0];
@@ -369,21 +412,16 @@ function dailyStage(dk) {
   };
   STAGE_BY_ID[id] = st;
   const dr = typeof Save !== 'undefined' && Save.d && Save.d.dailyRun;
-  let par = (dr && dr.day === dk && dr.par > 0) ? dr.par : 0;
-  if (!par && typeof botTime === 'function') {
-    const bt = botTime(st, car.id, 0.94);
-    par = Math.max(25, Math.round(bt.t * 10) / 10);
-    if (dr && dr.day === dk) { dr.par = par; Save.store(); }
-  }
-  PARS[id] = par || 55;
+  if (dr && dr.day === dk && dr.par > 0) PARS[id] = dr.par;
+  else if (!opts.skipPar) dailyEnsurePar(st);
   _dailyCache = { day: dk, stage: st };
   return st;
 }
 function dailyBank(run) {
   const d = Save.d, st = run.W.stage, dk = st.day || dayKey(), prevDk = dailyPrevDayKey();
-  const dr = d.dailyRun = d.dailyRun || { lastDay: '', day: '', bestT: 0, medal: 0, paid: 0, streak: 0, bestStreak: 0, car: '', par: 0 };
-  if (dr.day !== dk) { dr.day = dk; dr.bestT = 0; dr.medal = 0; dr.paid = 0; dr.car = st.dailyCar; dr.par = PARS[st.id] || 55; }
-  const t = run.finishT, prev = dr.bestT > 0 ? dr.bestT : null;
+  const dr = d.dailyRun = d.dailyRun || { lastDay: '', day: '', bestT: 0, bestPace: 1, medal: 0, paid: 0, streak: 0, bestStreak: 0, car: '', par: 0 };
+  if (dr.day !== dk) { dr.day = dk; dr.bestT = 0; dr.bestPace = PACE; dr.medal = 0; dr.paid = 0; dr.car = st.dailyCar; dr.par = PARS[st.id] || 55; }
+  const t = run.finishT, prev = dr.bestT > 0 ? bestTime({ t: dr.bestT, pace: dr.bestPace != null ? dr.bestPace : 1 }) : null;
   const mt = medalTimes(st);
   const medal = t <= mt[3] ? 4 : t <= mt[2] ? 3 : t <= mt[1] ? 2 : t <= mt[0] ? 1 : 0;
   const newBest = prev == null || t < prev;
@@ -401,7 +439,7 @@ function dailyBank(run) {
     if (diff > 0) add(MEDAL_NAMES[Math.min(3, medal)] + ' medal', diff);
     dr.paid = medal;
   }
-  if (newBest) dr.bestT = t;
+  if (newBest) { dr.bestT = t; dr.bestPace = PACE; }
   if (medal > dr.medal) dr.medal = medal;
   if (typeof Ads !== 'undefined') { const sup = Ads.creditBonus(credits); if (sup > 0) add(LANG === 'pt' ? 'Apoio Sem Anúncios (+25%)' : 'No-Ads Supporter (+25%)', sup); }
   d.credits += credits;

@@ -173,7 +173,7 @@ function setupGhost(W, stage, carId, paint, opts) {
 function quickRestartStage(stageId, carId, paint, opts) {
   opts = opts || {};
   const W = G.W;
-  if (!W || !W.stage || W.stage.id !== stageId || W.stage.free || W.stage.endless || opts.attract) return false;
+  if (!W || !W.stage || W.stage.id !== stageId || W.stage.free || W.stage.endless || opts.attract || G.attract) return false;
   G.loadToken++;
   if (typeof freeReset === 'function') freeReset();
   if (typeof endCleanup === 'function') endCleanup();

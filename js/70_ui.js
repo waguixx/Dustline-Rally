@@ -607,7 +607,7 @@ const UI = (() => {
   function startDaily() {
     if (typeof endCleanup === 'function') endCleanup();
     clearDust();
-    const st = dailyStage(), pt = LANG === 'pt';
+    const st = dailyStage(null, { skipPar: true }), pt = LANG === 'pt';
     lastStage = st; results = null; savedResults = null;
     show(''); $('hud').hidden = true; $('hud').classList.remove('endless', 'fuga', 'free');
     Audio2.music(false); Audio2.silence();
@@ -625,14 +625,17 @@ const UI = (() => {
       if (steerMode() === 'tilt') an.tiltZero = an.tiltRaw;
       wake(true);
     };
-    if (typeof quickRestartStage === 'function' && quickRestartStage(st.id, st.dailyCar, 0, { medalGhost, stock: true })) {
+    if (PARS[st.id] > 0 && typeof quickRestartStage === 'function' && quickRestartStage(st.id, st.dailyCar, 0, { medalGhost, stock: true })) {
       done();
       return;
     }
     $('l-ss').textContent = (pt ? 'Desafio do Dia · ' : 'Daily Challenge · ') + st.dateLbl + ' · ' + st.country.name + ' · ' + T(TOD_NAME[st.tod]) + ' · ' + T(WX_NAME[st.weather]);
     $('l-name').textContent = st.name; $('l-blurb').textContent = st.blurb; $('l-perk').textContent = perkLine(st.dailyCar, st);
-    $('l-bar').style.width = '0'; $('loading').hidden = false;
-    loadStage(st.id, st.dailyCar, 0, { medalGhost, stock: true }).then(done);
+    $('l-bar').style.width = '5%'; $('l-text').textContent = pt ? 'Preparando pista do dia' : 'Preparing daily track'; $('loading').hidden = false;
+    setTimeout(() => {
+      if (typeof dailyEnsurePar === 'function') dailyEnsurePar(st);
+      loadStage(st.id, st.dailyCar, 0, { medalGhost, stock: true }).then(done);
+    }, 16);
   }
   // ---- Estrada Sem Fim "Volta ao Mundo" & Modo Fuga ----
   function startEndless(isFuga) {
@@ -903,7 +906,7 @@ const UI = (() => {
           gd.querySelector('em').textContent = tilt ? (pt ? 'Toque na tela = freio' : 'Touch = brake') : (pt ? '2 dedos = freio' : '2 thumbs = brake'); }
         if (!on) delete gd.dataset.k; gd.classList.toggle('on', on); } }
     const tc = $('turn');
-    if (tc) { if (screen === 'champ') { const m = getModel('trophy'); bakeModel(m, 96); const c = tc.getContext('2d'); c.clearRect(0, 0, 96, 72); drawBaked(c, m, 48, 52, ang); } else if (screen === 'garage') drawGarage(tc, dt); else drawCar(tc, CARS[garageIdx].id, Save.d.paint[CARS[garageIdx].id] || 0, ang); }
+    if (tc) { if (screen === 'champ') { const m = getModel('trophy'); bakeModel(m, m.Nang || 48); const c = tc.getContext('2d'); c.clearRect(0, 0, 96, 72); drawBaked(c, m, 48, 52, ang); } else if (screen === 'garage') drawGarage(tc, dt); else drawCar(tc, CARS[garageIdx].id, Save.d.paint[CARS[garageIdx].id] || 0, ang); }
     if (toastT > 0) { toastT -= dt; if (toastT <= 0) $('toast').classList.remove('on'); }
     pollPad();
     if (!G.run || $('hud').hidden) return;
@@ -1089,16 +1092,18 @@ const UI = (() => {
   function bindInput() {
     const away = () => {
       if (G.state === 'race') pause();
-      cancelEndAuto();
       Audio2.silence(); Audio2.music(false); Audio2.suspend(true);
       wake(false); clearTouch();
       for (const k in keys) keys[k] = false;
       if (Save.flushMirror) Save.flushMirror();
     };
     const back = () => {
+      const cm = $('card-modal');
+      if (cm) { cm.remove(); return true; }
       if (G.state === 'race' && screen === '') { pause(); return true; }
       if (G.state === 'paused' && screen === 'pause') { resume(); return true; }
-      const b = screen && screen !== 'title' ? $('ui').querySelector('.back,[data-a="helpback"]') : null;
+      const sel = screen === 'wrecked' ? '[data-a="rally"],[data-a="title"]' : '.back,[data-a="helpback"],[data-a="reviveno"]';
+      const b = screen && screen !== 'title' ? $('ui').querySelector(sel) : null;
       if (b) { b.click(); return true; }
       return false;
     };

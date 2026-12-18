@@ -40,7 +40,7 @@ const Ads = (() => {
     if (_busy) return false;
     _busy = true;
     const prevState = typeof G !== 'undefined' ? G.state : '';
-    if (typeof G !== 'undefined' && G.state === 'race') G.state = 'pause';
+    if (typeof G !== 'undefined' && G.state === 'race') G.state = 'paused';
     if (typeof Audio2 !== 'undefined') {
       if (Audio2.silence) Audio2.silence();
       if (Audio2.suspend) Audio2.suspend(true);
@@ -50,7 +50,10 @@ const Ads = (() => {
     } finally {
       _busy = false;
       if (typeof Audio2 !== 'undefined' && Audio2.suspend) Audio2.suspend(false);
-      if (typeof G !== 'undefined' && prevState === 'race' && G.state === 'pause') G.state = prevState;
+      if (typeof G !== 'undefined') {
+        G.last = 0;
+        if (prevState === 'race' && G.state === 'paused') G.state = prevState;
+      }
     }
   }
 
@@ -93,12 +96,16 @@ const Ads = (() => {
     },
 
     async init() {
-      if (_inited) return;
-      _inited = true;
       const p = plugin();
       if (!p || !isOnline()) return;
+      if (_inited) {
+        if (!_rewardReady) preloadRewarded();
+        if (A.useInterstitial && !_interReady) preloadInterstitial();
+        return;
+      }
       try {
         await p.initialize({ initializeForTesting: false });
+        _inited = true;
         await A.requestConsent();
         preloadRewarded();
         preloadInterstitial();
@@ -211,11 +218,14 @@ const Ads = (() => {
         const d = (run.W && typeof endDist === 'function') ? endDist(run) : (E.dist || 0);
         E.dust = Math.min(E.dust, d - 140);
       }
-      // Put car safely back on road centerline if off-road/stuck
-      if (!car.on && typeof resetCar === 'function') resetCar(run, 0);
+      // Put car safely back on road centerline if off-road, in water, or stuck against an obstacle
+      if ((!car.on || car.sink > 0.1 || car.hitT > 0 || car.speed < 25) && typeof resetCar === 'function') {
+        resetCar(run, 0, true);
+        car.on = true; car.edge = 0; car.sink = 0;
+      }
       run.state = 'run';
       run.doneT = 0;
-      if (typeof G !== 'undefined') G.state = 'race';
+      if (typeof G !== 'undefined') { G.last = 0; G.state = 'race'; }
       return true;
     },
 
@@ -382,3 +392,11 @@ const PlayServices = (() => {
     },
   };
 })();
+
+if (typeof window !== 'undefined' && window.addEventListener) {
+  window.addEventListener('online', () => {
+    if (typeof Ads !== 'undefined' && Ads.init) Ads.init();
+    if (typeof PlayServices !== 'undefined' && PlayServices.init) PlayServices.init();
+  });
+}
+
