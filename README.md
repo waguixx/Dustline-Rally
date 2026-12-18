@@ -27,6 +27,9 @@ css/style.css           todo o visual dos menus e do HUD
 css/fonts.css           @font-face das fontes locais
 fonts/                  Barlow Semi Condensed, Saira Extra Condensed, Silkscreen (licença SIL OFL)
 assets/cover.jpg        arte de capa (imagem de compartilhamento)
+assets/bg/              fundos pintados (WebP 1280x720): tela de carregamento por país (LOAD_BG em js/70_ui.js) e oficina da Garagem
+assets/promo/           arte de divulgação (loja, redes); não entra no APK
+resources/              ícone (icon-only.png 1024) e tela de abertura (splash.png 2732) do app: `npm run icons` gera os tamanhos do Android
 js/                     código do jogo, um arquivo por módulo
 capacitor.config.json   configuração do app Android
 package.json            dependências do Capacitor e atalhos (npm run build/sync/open)
@@ -83,6 +86,7 @@ npm install
 npm run build          # copia o jogo para www/
 npx cap add android    # só na primeira vez
 npx cap sync android
+npm run icons          # ícone e tela de abertura a partir de resources/ (depois do cap add)
 npx cap open android
 ```
 
