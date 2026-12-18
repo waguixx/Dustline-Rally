@@ -305,8 +305,9 @@ const Audio2 = (() => {
       }
     }, 60);
   }
+  A.useOgg = false; // Flip to true once assets/audio/menu.ogg & race.ogg are bundled (avoids 404 console noise)
   function tryOgg(mode) {
-    if (ogg.failed[mode] || typeof Audio === 'undefined') return false;
+    if (!A.useOgg || ogg.failed[mode] || typeof Audio === 'undefined') return false;
     let el = ogg.els[mode];
     if (!el) {
       el = new Audio('assets/audio/' + mode + '.ogg');

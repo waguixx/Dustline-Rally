@@ -95,13 +95,14 @@ function polishCarVox(v, sp, pt) {
   const L = v.sx, W = v.sy, cy = (W - 1) / 2, B = pt.body, A = pt.acc;
   const GL = 0x27364f, GLF = 0x3b5578, HEAD = 0xfff2b0, TAIL = 0xe0262c;
   const lift = (sp && sp.lift) || 0, z0 = 1 + lift, hood = (sp && sp.hood != null) ? sp.hood + lift : 4;
+  const colAt = (x, y, z) => (v.get(x, y, z) ? v.col(x, y, z) : -1);
   // 1. Darken inner wheel wells so tyres and rims pop sharply
   if (sp && sp.wr != null && sp.wf != null) {
     for (const wx of [sp.wr, sp.wf]) {
       for (const yi of [1, W - 2]) {
         for (let x = wx; x <= wx + 4; x++) {
           for (let z = 1; z <= 2 + lift; z++) {
-            const cur = v.get(x, yi, z);
+            const cur = colAt(x, yi, z);
             if (cur === B || cur === A) v.set(x, yi, z, 0x16171d);
           }
         }
@@ -111,13 +112,13 @@ function polishCarVox(v, sp, pt) {
   // 2. Subtle lamp bezels on front and rear faces
   for (let z = z0; z <= hood + 1; z++) {
     for (let y = 1; y <= W - 2; y++) {
-      if (v.get(L - 1, y, z) === B) {
-        if (v.get(L - 1, y - 1, z) === HEAD || v.get(L - 1, y + 1, z) === HEAD || v.get(L - 1, y, z - 1) === HEAD || v.get(L - 1, y, z + 1) === HEAD) {
+      if (colAt(L - 1, y, z) === B) {
+        if (colAt(L - 1, y - 1, z) === HEAD || colAt(L - 1, y + 1, z) === HEAD || colAt(L - 1, y, z - 1) === HEAD || colAt(L - 1, y, z + 1) === HEAD) {
           v.set(L - 1, y, z, shadeCol(B, 0.72));
         }
       }
-      if (v.get(0, y, z) === B) {
-        if (v.get(0, y - 1, z) === TAIL || v.get(0, y + 1, z) === TAIL || v.get(0, y, z - 1) === TAIL || v.get(0, y, z + 1) === TAIL) {
+      if (colAt(0, y, z) === B) {
+        if (colAt(0, y - 1, z) === TAIL || colAt(0, y + 1, z) === TAIL || colAt(0, y, z - 1) === TAIL || colAt(0, y, z + 1) === TAIL) {
           v.set(0, y, z, shadeCol(B, 0.72));
         }
       }
@@ -686,7 +687,9 @@ function custLock(k, v) {
     return ok ? '' : (pt ? '5 Platinas' : '5 Platinums');
   }
   if (k === 'sticker' && +v === 4) {
+    if (d.prestige && d.prestige.brWin) return '';
     const ok = typeof COUNTRIES !== 'undefined' && typeof rallyPos === 'function' && rallyPos(COUNTRIES[0]) === 1;
+    if (ok) { d.prestige = d.prestige || {}; d.prestige.brWin = 1; Save.store(); }
     return ok ? '' : (pt ? 'Vença o Rali Brasil' : 'Win Rali Brasil');
   }
   if (k === 'sticker' && +v === 5) {
@@ -720,11 +723,13 @@ let _policeModel = null;
 function policeCarModel() {
   if (_policeModel) return _policeModel;
   const sp = CAR_BY_ID.opalao || CARS[0];
-  const v = buildCarVox(sp, { body: 0x181b22, acc: 0xf4f6f9, style: 'none' }, {});
+  const pt = { body: 0x181b22, acc: 0xf4f6f9, style: 'none' };
+  const v = buildCarVox(sp, pt, {});
   const L = v.sx, W = v.sy, cy = Math.floor(W / 2);
   let top = 0; for (let z = v.sz - 1; z >= 0 && !top; z--) for (let x = 0; x < L && !top; x++) if (v.get(x, cy, z)) top = z;
   // black-and-white livery: white doors and roof, black hood and trunk
   v.paint((x, y, z, c) => (c === 0x181b22 && ((x >= Math.floor(L * 0.28) && x <= Math.floor(L * 0.68) && z >= 2) || z >= top - 1)) ? 0xf4f6f9 : null);
+  polishCarVox(v, sp, pt);
   // roof lightbar (red left, white centre, blue right)
   const lx = Math.floor(L * 0.48), lz = Math.min(v.sz - 1, top + 1);
   for (let y = Math.max(2, cy - 3); y <= Math.min(W - 3, cy + 3); y++) {
