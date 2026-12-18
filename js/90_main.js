@@ -140,17 +140,7 @@ function loadStage(stageId, carId, paint, opts) {
           while (k < list.length && performance.now() - t1 < 14) { getChunk(W, list[k][0], list[k][1], true); k++; }
           prog(0.75 + 0.25 * k / list.length, 'Painting the ground');
           if (k < list.length) return setTimeout(gen, 0);
-          G.ghost = null; G.ghostRec = null; G.ghostBot = null;
-          if (opts.ghost) { const rec = unpackGhost(opts.ghost.data); if (rec) { G.ghostRec = rec; G.ghost = { x: rec[0] / 2, y: rec[1] / 2, a: rec[2] / 100, model: carModel(opts.ghost.car || carId, opts.ghost.paint || 0) }; } }
-          else if (opts.medalGhost && !opts.attract && !stage.free && !stage.endless && typeof medalTimes === 'function') {
-            const mt = medalTimes(stage), tgtT = mt[opts.medalGhost - 1] || 70;
-            const gr = makeRun(W, carId, paint, 'race', { stock: true });
-            gr.state = 'run'; gr.count = 0; gr.isGhost = true;
-            const m = carModel(carId, paint);
-            if (typeof bakeModel === 'function') bakeModel(m, 48);
-            G.ghostBot = { run: gr, inp: { steer: 0, thr: 0, brk: 0, hb: false }, medal: opts.medalGhost, tgtT, acc: 0, skill: opts.medalGhost === 3 ? 0.94 : opts.medalGhost === 2 ? 0.84 : 0.74 };
-            G.ghost = { x: gr.car.x, y: gr.car.y, a: gr.car.a, model: m, medal: opts.medalGhost };
-          }
+          setupGhost(W, stage, carId, paint, opts);
           G.state = opts.attract ? 'attract' : 'race';
           resolve(W);
         };
@@ -160,3 +150,54 @@ function loadStage(stageId, carId, paint, opts) {
     }, 30);
   });
 }
+
+function setupGhost(W, stage, carId, paint, opts) {
+  G.ghost = null; G.ghostRec = null; G.ghostBot = null;
+  if (opts.ghost) {
+    const rec = unpackGhost(opts.ghost.data);
+    if (rec) { G.ghostRec = rec; G.ghost = { x: rec[0] / 2, y: rec[1] / 2, a: rec[2] / 100, model: carModel(opts.ghost.car || carId, opts.ghost.paint || 0) }; }
+  } else if (opts.medalGhost && !opts.attract && !stage.free && !stage.endless && typeof medalTimes === 'function') {
+    const mt = medalTimes(stage), tgtT = mt[opts.medalGhost - 1] || 70;
+    const gr = makeRun(W, carId, paint, 'race', { stock: true });
+    gr.state = 'run'; gr.count = 0; gr.isGhost = true;
+    const m = carModel(carId, paint);
+    if (typeof bakeModel === 'function') bakeModel(m, 48);
+    G.ghostBot = { run: gr, inp: { steer: 0, thr: 0, brk: 0, hb: false }, medal: opts.medalGhost, tgtT, acc: 0, skill: opts.medalGhost >= 3 ? 0.94 : opts.medalGhost === 2 ? 0.84 : 0.74 };
+    G.ghost = { x: gr.car.x, y: gr.car.y, a: gr.car.a, model: m, medal: opts.medalGhost };
+  }
+}
+
+// Instant in-memory restart when retrying the same rally or daily stage — no loading screen or world rebuild
+function quickRestartStage(stageId, carId, paint, opts) {
+  opts = opts || {};
+  const W = G.W;
+  if (!W || !W.stage || W.stage.id !== stageId || W.stage.free || W.stage.endless || opts.attract) return false;
+  G.loadToken++;
+  if (typeof freeReset === 'function') freeReset();
+  if (typeof endCleanup === 'function') endCleanup();
+  // restore any knocked-down cones, signs, bushes or spectators
+  if (W.ofl) for (let i = 0; i < W.on; i++) W.ofl[i] &= ~OB_GONE;
+  // wipe tyre marks and invalidate only the ground chunks that were painted on
+  W.mk = null; W.mkCol = null; W.mkIdx = null; W.mkN = 0;
+  if (W._dirtyChunks && W._dirtyChunks.size) {
+    for (const k of W._dirtyChunks) {
+      const ch = W.chunks.get(k);
+      if (ch) { ch.cv.width = 0; W.chunks.delete(k); }
+    }
+    W._dirtyChunks.clear();
+  }
+  debris.length = 0;
+  P.n = 0; G.acc = 0; G.cue = null; G.attract = false;
+  if (typeof V !== 'undefined' && V.flashes) V.flashes.length = 0;
+  G.run = makeRun(W, carId, paint, opts.mode, opts.stock ? { stock: true } : undefined);
+  const car = G.run.car;
+  // ensure chunks directly around the start line are ready immediately
+  const scx = Math.floor(car.x / CS), scy = Math.floor(car.y / CS);
+  for (let cy = -2; cy <= 2; cy++) for (let cx = -2; cx <= 2; cx++) getChunk(W, scx + cx, scy + cy, true);
+  initWeather(W.stage.weather);
+  updateCam(G.run, 0.016, true);
+  setupGhost(W, W.stage, carId, paint, opts);
+  G.state = 'race';
+  return true;
+}
+

@@ -150,3 +150,21 @@ function drawStackShadowLive(ctx, m, sx, sy, ang, lift) {
   }
   ctx.restore();
 }
+// firm dark contact shadow right under the chassis so cars sit grounded on road and garage floor
+function drawContactShadow(ctx, m, sx, sy, ang, z) {
+  if (!m) return;
+  const h = z || 0;
+  if (h > 4) return;
+  const a = 0.42 * (1 - h / 4);
+  const rx = ((m.sw || 24) * 0.44), ry = ((m.sh || 12) * 0.44);
+  const c = Math.cos(ang), s = Math.sin(ang);
+  ctx.save();
+  ctx.globalAlpha = a;
+  ctx.fillStyle = '#090a0f';
+  ctx.transform(c, s * SQ, -s, c * SQ, Math.round(sx), Math.round(sy + 1));
+  ctx.beginPath();
+  ctx.ellipse(0, 0, rx, ry, 0, 0, TAU);
+  ctx.fill();
+  ctx.restore();
+}
+

@@ -1,8 +1,8 @@
 'use strict';
 // ---------- saved progress and championship rules ----------
 const SAVE_KEY = 'dustline.save.v1', GHOST_KEY = 'dustline.ghost.';
-const MEDAL_NAMES = ['', 'Bronze', 'Silver', 'Gold'];
-const MEDAL_PAY = [0, 300, 700, 1200];
+const MEDAL_NAMES = ['', 'Bronze', 'Silver', 'Gold', 'Platinum'];
+const MEDAL_PAY = [0, 300, 700, 1200, 1200]; // Platinum is prestige-only (no credit inflation)
 const RALLY_PAY = [3000, 2200, 1600, 1100, 800, 400, 200, 100];
 const UNLOCK_POS = 5;
 function defaultSave() {
@@ -155,6 +155,7 @@ function custVox(v, sp, pt, cu) {
   else if (cu.stripe === 'center') v.paint((x, y, z, c, t) => (c === B && t && Math.abs(y - cy) < 1.3) ? acc : null);
   else if (cu.stripe === 'twin') v.paint((x, y, z, c, t) => (c === B && t && Math.abs(y - cy) > 0.9 && Math.abs(y - cy) < 2.6) ? acc : null);
   else if (cu.stripe === 'side') v.paint((x, y, z, c, t, s) => (c === B && s && !t && z === 3) ? acc : null);
+  else if (cu.stripe === 'champ') v.paint((x, y, z, c, t) => { if (!t || (c !== B && c !== pt.acc)) return null; const d = Math.abs(y - cy); return d < 0.7 ? 0xd8f4ff : d < 1.9 ? 0x52c8e8 : null; });
   // roof sticker: find the roof (highest body voxels)
   let rx0 = L, rx1 = -1; for (let x = 0; x < L; x++) if (v.get(x, Math.round(cy), top)) { rx0 = Math.min(rx0, x); rx1 = Math.max(rx1, x); }
   const rcx = (rx0 + rx1) / 2;
@@ -165,6 +166,17 @@ function custVox(v, sp, pt, cu) {
   if (cu.sticker === 4) v.paint((x, y, z, c, t) => { if (!t || (c !== B && c !== pt.acc)) return null; if (z === top && Math.hypot(x - rcx, y - cy) < 1.6) return 0x2a4fa0; const d = Math.abs(y - cy); return d < 0.8 ? 0xf2d230 : d < 2.0 ? 0x1f9a4a : null; });
   // prestige: outlaw gold five-point star on the roof
   if (cu.sticker === 5) v.paint((x, y, z, c, t) => { if (!t || z !== top) return null; const dx = x - rcx, dy = y - cy, r = Math.hypot(dx, dy); if (r > 3.4) return null; const a = Math.atan2(dy, dx), sr = 1.4 + 1.9 * Math.pow(Math.abs(Math.cos(a * 2.5)), 3); return r < sr ? (r < 1 ? 0xfff2a0 : 0xffc21e) : (r < 3.4 ? 0x15171c : null); });
+  // geometric lightning bolt across roof & bonnet (high-contrast legible voxel shape)
+  if (cu.sticker === 6) v.paint((x, y, z, c, t) => {
+    if (!t || (c !== B && c !== pt.acc)) return null;
+    const dx = x - rcx, dy = y - cy;
+    const zig = dx > 1 ? -1.1 + (dx - 1) * 0.45 : dx < -1 ? 1.1 + (dx + 1) * 0.45 : -dx * 1.1;
+    const d = Math.abs(dy - zig);
+    if (Math.abs(dx) > 5.5) return null;
+    if (d < 0.85) return 0xffd836;
+    if (d < 1.55) return 0x1a1c22;
+    return null;
+  });
   if (cu.food && sp.id === 'kombosa') {
     for (let x = Math.round(rcx) - 4; x <= Math.round(rcx) + 4; x++) for (let z = top + 1; z <= top + 3; z++) v.set(x, Math.round(cy), z, z === top + 2 ? (x % 2 ? 0xd8321e : 0xf7f4ea) : 0xf2d230);
     v.paint((x, y, z, c, t, s) => (s && !t && y === 0 && z >= top - 3 && z <= top - 2 && x > 3 && x < L - 4) ? ((x >> 1) % 2 ? 0xd8321e : 0xf7f4ea) : null);
@@ -181,14 +193,23 @@ const PACE_PAR = { 0.85: 1.16, 1: 1, 1.15: 0.89 }; // measured: how much longer 
 function bestTime(b) { if (typeof b === 'string') b = Save.d.best[b]; if (!b) return null; return b.pace != null ? b.t * ((PACE_PAR[PACE] || 1) / (PACE_PAR[b.pace] || 1)) : b.t; }
 function parOf(stage) { return ((typeof PARS !== 'undefined' && PARS[stage.id]) || stage_lenGuess(stage)) * (PACE_PAR[PACE] || 1); }
 function stage_lenGuess(stage) { return 60; }
-function medalTimes(stage) { const p = parOf(stage); return [p * 1.4, p * 1.2, p * 1.07]; } // bronze, silver, gold
-function medalFor(stage, t) { const m = medalTimes(stage); return t <= m[2] ? 3 : t <= m[1] ? 2 : t <= m[0] ? 1 : 0; }
+function medalTimes(stage) { const p = parOf(stage); return [p * 1.4, p * 1.2, p * 1.07, p * 0.95]; } // bronze, silver, gold, platinum
+function medalFor(stage, t) { const m = medalTimes(stage); return t <= m[3] ? 4 : t <= m[2] ? 3 : t <= m[1] ? 2 : t <= m[0] ? 1 : 0; }
+const RIVAL_PACE_BY_STAB = {
+  3: [1.06, 1.11], // Easy: original pace
+  2: [1.00, 1.04], // Normal: top 2 push harder than Gold (1.07)
+  1: [1.00, 1.04], // legacy Normal alias
+  0: [0.97, 1.01], // Pro: top 2 push toward Platinum
+};
 function rivalTime(stage, ri) {
   const r = RIVALS[ri], p = parOf(stage);
   const wob = (hashf(ri * 7 + 1, stage.no * 13 + 5, 99) - 0.5) * 0.05;
   // every driver has a home rally
   const home = r.flag === stage.country.id ? -0.025 : 0;
-  return p * (r.pace + wob + home);
+  const stab = (typeof Save !== 'undefined' && Save.d && Save.d.set && Save.d.set.stab != null) ? Save.d.set.stab : 2;
+  const ov = RIVAL_PACE_BY_STAB[stab];
+  const basePace = (ov && ri < ov.length) ? ov[ri] : r.pace;
+  return p * (basePace + wob + home);
 }
 function stageBoard(stage, myT) {
   const rows = RIVALS.map((r, i) => ({ name: r.name, flag: r.flag, t: rivalTime(stage, i) }));
@@ -227,7 +248,7 @@ function nextStage() {
   for (let ci = 0; ci < COUNTRIES.length; ci++) { if (!unlocked(ci)) break; const p = rallyPos(COUNTRIES[ci]); if (p > wp) { wp = p; worst = COUNTRIES[ci]; } }
   return (worst || COUNTRIES[0]).stages[0];
 }
-function medalCount() { let n = 0, g = 0; for (const s of STAGES) { const b = Save.d.best[s.id]; if (b && b.medal) { n++; if (b.medal === 3) g++; } } return { n, g }; }
+function medalCount() { let n = 0, g = 0, p = 0; for (const s of STAGES) { const b = Save.d.best[s.id]; if (b && b.medal) { n++; if (b.medal >= 3) g++; if (b.medal >= 4) p++; } } return { n, g, p, total: STAGES.length }; }
 
 // bank a finished run; returns what changed, for the results screen
 function bankRun(run) {
@@ -240,7 +261,11 @@ function bankRun(run) {
   if (run.hits === 0 && run.resets === 0) add('Clean run', 100);
   add('Drift points', Math.min(400, Math.round((run.dPts || 0) / 50))); // v11: the drift model scores about 6x more points (edge x5, PERFECT), so they pay at 1/50
   const paid = d.paidMedal[stage.id] || 0;
-  if (out.medal > paid) { add(MEDAL_NAMES[out.medal] + ' medal', MEDAL_PAY[out.medal] - MEDAL_PAY[paid]); d.paidMedal[stage.id] = out.medal; }
+  if (out.medal > paid) {
+    const diff = (MEDAL_PAY[out.medal] || 0) - (MEDAL_PAY[paid] || 0);
+    if (diff > 0) add(MEDAL_NAMES[Math.min(3, out.medal)] + ' medal', diff);
+    d.paidMedal[stage.id] = out.medal;
+  }
   const nextWasOpen = stage.ci + 1 < COUNTRIES.length && unlocked(stage.ci + 1);
   if (out.newBest) {
     d.best[stage.id] = { t, pace: PACE, splits: run.splitT.slice(), medal: Math.max(out.medal, prev ? prev.medal : 0), car: run.car.spec.id };
@@ -261,7 +286,7 @@ function bankRun(run) {
   out.champion = sb.complete && sb.pos === 1 && !(seasonBefore.complete && seasonBefore.pos === 1);
   out.seasonDone = sb.complete && !seasonBefore.complete;
   d.credits += out.credits;
-  dailyHit('stage'); if (out.medal === 3) dailyHit('medal');
+  dailyHit('stage'); if (out.medal >= 3) dailyHit('medal');
   setTimeout(() => { if (typeof achCheck === 'function') achCheck(false); }, 2500);
   d.stats.runs++; d.stats.dist += run.W.track.length / 7.5 / 1000; d.stats.air += run.airT; d.stats.hits += run.hits; d.stats.time += t;
   Save.store();
@@ -273,7 +298,7 @@ function bankRun(run) {
 }
 
 // ---------- Daily Challenge (100% offline, deterministic, test-drive + streak) ----------
-const DAILY_MEDAL_PAY = [0, 200, 600, 1300]; // Bronze +200, Silver +400, Gold +700 (differential)
+const DAILY_MEDAL_PAY = [0, 200, 600, 1300, 1300]; // Bronze +200, Silver +400, Gold +700 (Platinum prestige-only)
 let _dailyCache = null;
 function dailyDateLabel(d) {
   d = d || new Date();
@@ -358,7 +383,7 @@ function dailyBank(run) {
   if (dr.day !== dk) { dr.day = dk; dr.bestT = 0; dr.medal = 0; dr.paid = 0; dr.car = st.dailyCar; dr.par = PARS[st.id] || 55; }
   const t = run.finishT, prev = dr.bestT > 0 ? dr.bestT : null;
   const mt = medalTimes(st);
-  const medal = t <= mt[2] ? 3 : t <= mt[1] ? 2 : t <= mt[0] ? 1 : 0;
+  const medal = t <= mt[3] ? 4 : t <= mt[2] ? 3 : t <= mt[1] ? 2 : t <= mt[0] ? 1 : 0;
   const newBest = prev == null || t < prev;
   const pay = []; let credits = 0;
   const add = (label, n) => { if (n > 0) { pay.push([label, n]); credits += n; } };
@@ -370,15 +395,15 @@ function dailyBank(run) {
     add(LANG === 'pt' ? 'Desafio concluído' : 'Daily finished', 250);
   }
   if (medal > (dr.paid || 0)) {
-    const diff = DAILY_MEDAL_PAY[medal] - DAILY_MEDAL_PAY[dr.paid || 0];
-    add(MEDAL_NAMES[medal] + ' medal', diff);
+    const diff = (DAILY_MEDAL_PAY[medal] || 0) - (DAILY_MEDAL_PAY[dr.paid || 0] || 0);
+    if (diff > 0) add(MEDAL_NAMES[Math.min(3, medal)] + ' medal', diff);
     dr.paid = medal;
   }
   if (newBest) dr.bestT = t;
   if (medal > dr.medal) dr.medal = medal;
   d.credits += credits;
   d.stats.runs++; d.stats.dist += run.W.track.length / 7.5 / 1000; d.stats.air += run.airT; d.stats.hits += run.hits; d.stats.time += t;
-  dailyHit('stage'); if (medal === 3) dailyHit('medal');
+  dailyHit('stage'); if (medal >= 3) dailyHit('medal');
   if (typeof achCheck === 'function') achCheck(false);
   Save.store();
   return {

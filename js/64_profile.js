@@ -56,7 +56,7 @@ function profileHtml() {
   const d = Save.d, pt = LANG === 'pt', mc = medalCount(), fr = d.free || {}, n = ACHS.filter(a => (d.ach || {})[a[0]]).length;
   const box = (v, l) => '<div><b>' + v + '</b><span>' + l + '</span></div>';
   const mins = Math.round(d.stats.time / 60);
-  return '<div class="pstats">' + box(d.stats.runs, pt ? 'Etapas corridas' : 'Stages driven') + box(d.stats.dist.toFixed(1).replace('.', pt ? ',' : '.') + ' km', pt ? 'Distância' : 'Distance') + box(mc.n + ' / ' + mc.g, pt ? 'Medalhas / ouros' : 'Medals / golds') + box(mins + ' min', pt ? 'Tempo de prova' : 'Time racing') +
+  return '<div class="pstats">' + box(d.stats.runs, pt ? 'Etapas corridas' : 'Stages driven') + box(d.stats.dist.toFixed(1).replace('.', pt ? ',' : '.') + ' km', pt ? 'Distância' : 'Distance') + box(mc.n + ' / ' + mc.g, pt ? 'Medalhas / ouros' : 'Medals / golds') + box((mc.p || 0) + '/' + (mc.total || STAGES.length), pt ? 'Platinas' : 'Platinums') + box(mins + ' min', pt ? 'Tempo de prova' : 'Time racing') +
     box(Math.round(d.stats.air) + ' s', pt ? 'No ar' : 'Airtime') + box(d.stats.hits, pt ? 'Batidas' : 'Knocks') + box(fr.rachaW || 0, pt ? 'Rachas ganhos' : 'Races won') + '</div>' +
     dailyRunHtml(d, pt) + infHtml(d, pt) + fugaHtml(d, pt) + '<h3 class="custh">' + (pt ? 'Conquistas' : 'Achievements') + '<small>' + n + '/' + ACHS.length + '</small></h3><div class="cust panel">' +
     ACHS.map(a => { const ok = (d.ach || {})[a[0]]; return '<div class="ach' + (ok ? ' ok' : '') + '"><i>' + (ok ? '★' : '?') + '</i><div><b>' + a[pt ? 2 : 3] + '</b><span>' + a[pt ? 4 : 5] + '</span></div><em>' + (ok ? (pt ? 'feito' : 'done') : '+' + a[1] + ' CR') + '</em></div>'; }).join('') + '</div>';
