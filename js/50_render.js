@@ -375,6 +375,7 @@ function renderFrame(G, dt) {
       drawBaked(ctx, m, _dx[i], _dy[i], world.orot[o] + cam.phi);
     } else if (o === -1) {
       if (car.sink > 0.2) continue;
+      if (typeof drawContactShadow === 'function') drawContactShadow(ctx, car.model, csx, csy, car.a + cam.phi, car.z);
       drawStackLive(ctx, car.model, csx, csy - car.z - carJig, car.a + cam.phi, { roll: car.roll, pitch: carPitch, spread: carSpread });
       carQ = q;
     } else if (o <= -1000) {
@@ -400,8 +401,8 @@ function renderFrame(G, dt) {
       ctx.globalAlpha = 1;
       if (g.medal && !g.solid) {
         const pt = LANG === 'pt';
-        const lbl = g.medal === 3 ? (pt ? 'OURO' : 'GOLD') : g.medal === 2 ? (pt ? 'PRATA' : 'SILVER') : 'BRONZE';
-        const col = g.medal === 3 ? '#ffd23f' : g.medal === 2 ? '#dce4ee' : '#e09a5a';
+        const lbl = g.medal >= 4 ? (pt ? 'PLATINA' : 'PLATINUM') : g.medal === 3 ? (pt ? 'OURO' : 'GOLD') : g.medal === 2 ? (pt ? 'PRATA' : 'SILVER') : 'BRONZE';
+        const col = g.medal >= 4 ? '#7be7ff' : g.medal === 3 ? '#ffd23f' : g.medal === 2 ? '#dce4ee' : '#e09a5a';
         ctx.save();
         ctx.font = '700 8px sans-serif'; ctx.textAlign = 'center';
         ctx.lineWidth = 2.5; ctx.strokeStyle = 'rgba(13,15,21,0.85)'; ctx.fillStyle = col;

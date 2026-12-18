@@ -392,10 +392,12 @@ function getChunk(W, cx, cy, make) {
 }
 // paint a mark on the ground (skid marks, ruts)
 function stampGround(W, x, y, size, css) {
-  const cx = Math.floor(x / CS), cy = Math.floor(y / CS);
-  const ch = W.chunks.get(chunkKey(cx, cy)); if (!ch) return;
+  const cx = Math.floor(x / CS), cy = Math.floor(y / CS), k = chunkKey(cx, cy);
+  const ch = W.chunks.get(k); if (!ch) return;
   ch.ctx.fillStyle = css;
   ch.ctx.fillRect(Math.round(x - ch.x0 - size / 2), Math.round(y - ch.y0 - size / 2), size, size);
+  if (!W._dirtyChunks) W._dirtyChunks = new Set();
+  W._dirtyChunks.add(k);
 }
 // v11: tyre marks are lines kept for the whole stage. Each segment is painted now and written down for the chunks
 // it touches, so a chunk thrown away and painted again later still shows them.
@@ -407,11 +409,12 @@ function markSeg(ch, x0, y0, x1, y1, size, css) {
 }
 function markLine(W, x0, y0, x1, y1, size, css) {
   if (!W.mk) { W.mk = new Map(); W.mkCol = []; W.mkIdx = {}; W.mkN = 0; }
+  if (!W._dirtyChunks) W._dirtyChunks = new Set();
   let ci = W.mkIdx[css]; if (ci === undefined) { ci = W.mkIdx[css] = W.mkCol.length; W.mkCol.push(css); }
   const ax = Math.floor(Math.min(x0, x1) / CS), bx = Math.floor(Math.max(x0, x1) / CS), ay = Math.floor(Math.min(y0, y1) / CS), by = Math.floor(Math.max(y0, y1) / CS);
   for (let cy = ay; cy <= by; cy++) for (let cx = ax; cx <= bx; cx++) {
     const k = chunkKey(cx, cy), ch = W.chunks.get(k);
-    if (ch) markSeg(ch, x0, y0, x1, y1, size, css);
+    if (ch) { markSeg(ch, x0, y0, x1, y1, size, css); W._dirtyChunks.add(k); }
     if (W.mkN < MK_MAX) { let l = W.mk.get(k); if (!l) W.mk.set(k, l = []); l.push(x0, y0, x1, y1, size, ci); W.mkN++; }
   }
 }

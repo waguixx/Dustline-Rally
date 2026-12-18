@@ -84,7 +84,7 @@ const Audio2 = (() => {
   }
   A.init = () => { init(); };
   A.setVol = (v) => { vol = v; if (master) master.gain.setTargetAtTime(v, ac.currentTime, 0.015); };
-  A.setMusVol = (v) => { musVol = v; if (musGain) musGain.gain.setTargetAtTime(0.5 * v, ac.currentTime, 0.015); };
+  A.setMusVol = (v) => { musVol = v; if (musGain) musGain.gain.setTargetAtTime(0.5 * v, ac.currentTime, 0.015); if (ogg && ogg.active) ogg.active.volume = clamp(v * 0.55, 0, 1); };
   A.click = () => { if (ready) tone(660, ac.currentTime, 0.05, 'square', 0.06, 880); };
   A.back = () => { if (ready) tone(520, ac.currentTime, 0.06, 'square', 0.05, 360); };
   A.deny = () => { if (ready) { tone(160, ac.currentTime, 0.12, 'sawtooth', 0.08); tone(120, ac.currentTime + 0.1, 0.14, 'sawtooth', 0.08); } };
@@ -113,12 +113,12 @@ const Audio2 = (() => {
   A.perfect = () => { if (ready) { const t0 = ac.currentTime; [988, 1319, 1976].forEach((f, i) => tone(f, t0 + i * 0.05, 0.16, 'triangle', 0.12)); burst(t0, 0.18, 0.05, 'highpass', 5000, 0.8, null); } };
   A.chime = () => { if (ready) { tone(784, ac.currentTime, 0.12, 'triangle', 0.16); tone(1175, ac.currentTime + 0.09, 0.22, 'triangle', 0.16); } };
   A.finish = () => { if (ready) [523, 659, 784, 1047, 1319].forEach((f, i) => tone(f, ac.currentTime + i * 0.09, 0.3, 'triangle', 0.14)); };
-  A.medal = (m) => { if (ready) { const b = [392, 440, 523][m - 1] || 392;[1, 1.25, 1.5, 2, 2.5, 3].forEach((k, i) => tone(b * k, ac.currentTime + i * 0.08, 0.35, 'square', 0.06)); } };
+  A.medal = (m) => { if (ready) { const b = [392, 440, 523, 659][m - 1] || 392;[1, 1.25, 1.5, 2, 2.5, 3].forEach((k, i) => tone(b * k, ac.currentTime + i * 0.08, 0.35, m >= 4 ? 'triangle' : 'square', m >= 4 ? 0.09 : 0.06)); } };
   A.thud = (v) => { if (ready) { tone(110, ac.currentTime, 0.2, 'sine', 0.35 * v + 0.08, 40); burst(ac.currentTime, 0.14, 0.2 * v + 0.04, 'lowpass', 700, 1, 200); } };
   A.crash = (v) => { if (ready) { burst(ac.currentTime, 0.3, 0.35 * v + 0.1, 'lowpass', 2400, 1, 300); tone(80, ac.currentTime, 0.22, 'sine', 0.4 * v + 0.1, 36); tone(310, ac.currentTime, 0.07, 'square', 0.07, 120); } };
   A.knock = () => { if (ready) { burst(ac.currentTime, 0.09, 0.2, 'bandpass', 1500, 2, 600); tone(240, ac.currentTime, 0.06, 'square', 0.06, 110); } };
   A.pop = () => { if (!ready) return; const t0 = ac.currentTime; burst(t0, 0.22, 0.34, 'lowpass', 1400, 0.8, 160); tone(150, t0, 0.18, 'sine', 0.22, 45); tone(900, t0, 0.05, 'square', 0.05, 300); };
-  A.backfire = (big) => { if (!ready) return; const t0 = ac.currentTime; burst(t0, big ? 0.12 : 0.08, big ? 0.3 : 0.18, 'lowpass', 900, 0.9, 120); tone(70, t0, 0.07, 'square', big ? 0.12 : 0.07, 45); };
+  A.backfire = (big) => { if (!ready) return; const t0 = ac.currentTime; burst(t0, big ? 0.13 : 0.09, big ? 0.38 : 0.25, 'lowpass', 1150, 0.9, 140); burst(t0 + 0.005, 0.045, big ? 0.2 : 0.13, 'bandpass', 1750, 1.4, 520); tone(78, t0, 0.08, 'square', big ? 0.14 : 0.09, 44); };
   A.crunch = () => { if (!ready) return; const t0 = ac.currentTime; burst(t0, 0.14, 0.14, 'bandpass', 1900, 1.4, 750); burst(t0 + 0.03, 0.1, 0.1, 'highpass', 2800, 0.9, 1400); };
   A.ping = (prox) => { if (!ready) return; const p = clamp(prox || 0, 0, 1); tone(520 + p * 660, ac.currentTime, 0.075, 'sine', 0.045 + p * 0.045, 620 + p * 740); };
   A.splash = () => { if (ready) burst(ac.currentTime, 0.5, 0.3, 'bandpass', 2600, 0.7, 700); };
@@ -260,6 +260,83 @@ const Audio2 = (() => {
     o.start(t); o.stop(t + dur + 0.03);
   }
   let musMode = 'menu';
+  // Optional local .ogg soundtracks (assets/audio/menu.ogg, assets/audio/race.ogg) with smooth fade and automatic WebAudio synth fallback
+  const ogg = { els: {}, active: null, mode: null, failed: {}, fadeTimer: null };
+  function oggStop() {
+    if (ogg.fadeTimer) { clearInterval(ogg.fadeTimer); ogg.fadeTimer = null; }
+    if (ogg.active) { try { ogg.active.pause(); } catch (e) {} ogg.active = null; ogg.mode = null; }
+  }
+  function oggFadeTo(el, target) {
+    if (ogg.fadeTimer) clearInterval(ogg.fadeTimer);
+    ogg.fadeTimer = setInterval(() => {
+      if (!el || el !== ogg.active) { clearInterval(ogg.fadeTimer); ogg.fadeTimer = null; return; }
+      const d = target - el.volume;
+      if (Math.abs(d) < 0.03) { el.volume = clamp(target, 0, 1); clearInterval(ogg.fadeTimer); ogg.fadeTimer = null; return; }
+      el.volume = clamp(el.volume + d * 0.25, 0, 1);
+    }, 30);
+  }
+  function startSynth(mode) {
+    if (musicTimer) return;
+    musStep = 0;
+    musNext = ac.currentTime + 0.1;
+    musicTimer = setInterval(() => {
+      if (!ac || ac.state !== 'running') { musNext = ac ? ac.currentTime + 0.1 : 0; return; }
+      if (musNext < ac.currentTime - 0.3) musNext = ac.currentTime + 0.05;
+      while (musNext < ac.currentTime + 0.25) {
+        if (musMode === 'race') { raceStep(musStep++, musNext); musNext += 60 / 140 / 4; continue; }
+        const s = musStep++, st = 60 / 118 / 4, k = s % 16, bar = Math.floor(s / 16) % 16, part = bar >> 2, ch = bar & 3, cycle = Math.floor(s / 256) & 1, rest = cycle === 1 && part === 0;
+        const swing = k % 2 ? st * 0.16 : 0, t = musNext + swing;
+        const A3 = 220, root = A3 * Math.pow(2, ROOTS[ch] / 12) / 2, last = bar === 15;
+        // drums: the tamborzao kick, claps on two and four, busy hats, a fill into the top (lighter breather on 2nd cycle intro)
+        if (k === 0 || k === 6 || k === 10 || (!rest && (k === 3 || k === 13))) tone(130, t, 0.16, 'sine', rest ? 0.38 : 0.5, 42, musGain);
+        if (k === 4 || k === 12 || (last && k >= 12)) burst(t, 0.12, last && k > 12 ? 0.14 : (rest ? 0.14 : 0.2), 'bandpass', 1500, 0.8, null, musGain);
+        if (k % 2 === 0) burst(t, 0.03, k % 4 === 2 ? 0.065 : 0.038, 'highpass', 8000, 1, null, musGain);
+        else burst(t, 0.05, 0.022, 'highpass', 6000, 1, null, musGain);
+        if (k === 14) burst(t, 0.16, 0.05, 'highpass', 7000, 1, null, musGain);
+        if (!rest && (k === 7 || k === 15)) tone(380, t, 0.06, 'triangle', 0.055, 300, musGain);
+        // bass follows the kick, with an alternate syncopated bounce on every 2nd 16-bar cycle
+        const bassHit = cycle === 1 ? (k === 0 || k === 6 || k === 10 || k === 14) : (k === 0 || k === 3 || k === 6 || k === 10 || k === 13);
+        if (bassHit) bassNote(root * (k === 6 || k === 13 || k === 14 ? 2 : 1), t, k === 0 ? 0.24 : 0.16, rest ? 0.21 : 0.26, musGain);
+        // offbeat chord stabs (transposed up a fifth on 2nd cycle bar 2-3 for harmonic lift)
+        if (k === 2 || k === 7 || k === 10) for (const n of CHORDS[ch]) pluck(A3 * Math.pow(2, (n + (cycle === 1 && part === 1 ? 7 : 0)) / 12), t, 0.12, 0.022, musGain);
+        // the hook (sits out on the first two bars, and takes a breather during 2nd-cycle part 0)
+        if (!rest && (s >= 32 || bar >= 2)) { const H = part === 2 ? HOOK_B : HOOK_A; for (const [p, n] of H[ch]) if (p === k) pluck(440 * Math.pow(2, n / 12), t, part === 2 ? 0.26 : 0.2, 0.056, musGain); }
+        musNext += st;
+      }
+    }, 60);
+  }
+  function tryOgg(mode) {
+    if (ogg.failed[mode] || typeof Audio === 'undefined') return false;
+    let el = ogg.els[mode];
+    if (!el) {
+      el = new Audio('assets/audio/' + mode + '.ogg');
+      el.loop = true;
+      el.preload = 'auto';
+      el.addEventListener('error', () => {
+        ogg.failed[mode] = true;
+        if (ogg.active === el) oggStop();
+        if (musWanted && musicOn && musMode === mode && ready) startSynth(mode);
+      }, { once: true });
+      ogg.els[mode] = el;
+    }
+    if (ogg.active && ogg.active !== el) oggStop();
+    ogg.active = el; ogg.mode = mode;
+    el.volume = 0;
+    try {
+      const p = el.play();
+      if (p && typeof p.then === 'function') {
+        p.then(() => { if (ogg.active === el && musWanted && musicOn) oggFadeTo(el, clamp(musVol * 0.55, 0, 1)); })
+          .catch(() => { ogg.failed[mode] = true; if (ogg.active === el) oggStop(); if (musWanted && musicOn && musMode === mode && ready) startSynth(mode); });
+      } else {
+        oggFadeTo(el, clamp(musVol * 0.55, 0, 1));
+      }
+      return true;
+    } catch (e) {
+      ogg.failed[mode] = true;
+      oggStop();
+      return false;
+    }
+  }
   A.music = (on, mode) => {
     musWanted = on;
     const prev = musMode;
@@ -267,39 +344,21 @@ const Audio2 = (() => {
     if (!ready) return;
     mode = mode || musMode || 'menu';
     if (on && musicTimer && mode !== prev) { clearInterval(musicTimer); musicTimer = null; }
+    if (on && ogg.active && ogg.mode !== mode) oggStop();
     musMode = mode;
-    if (on && musicOn && !musicTimer) {
-      musStep = 0;
-      musNext = ac.currentTime + 0.1;
-      musicTimer = setInterval(() => {
-        if (!ac || ac.state !== 'running') { musNext = ac ? ac.currentTime + 0.1 : 0; return; }
-        if (musNext < ac.currentTime - 0.3) musNext = ac.currentTime + 0.05;
-        while (musNext < ac.currentTime + 0.25) {
-          if (musMode === 'race') { raceStep(musStep++, musNext); musNext += 60 / 140 / 4; continue; }
-          const s = musStep++, st = 60 / 118 / 4, k = s % 16, bar = Math.floor(s / 16) % 16, part = bar >> 2, ch = bar & 3, cycle = Math.floor(s / 256) & 1, rest = cycle === 1 && part === 0;
-          const swing = k % 2 ? st * 0.16 : 0, t = musNext + swing;
-          const A3 = 220, root = A3 * Math.pow(2, ROOTS[ch] / 12) / 2, last = bar === 15;
-          // drums: the tamborzao kick, claps on two and four, busy hats, a fill into the top (lighter breather on 2nd cycle intro)
-          if (k === 0 || k === 6 || k === 10 || (!rest && (k === 3 || k === 13))) tone(130, t, 0.16, 'sine', rest ? 0.38 : 0.5, 42, musGain);
-          if (k === 4 || k === 12 || (last && k >= 12)) burst(t, 0.12, last && k > 12 ? 0.14 : (rest ? 0.14 : 0.2), 'bandpass', 1500, 0.8, null, musGain);
-          if (k % 2 === 0) burst(t, 0.03, k % 4 === 2 ? 0.065 : 0.038, 'highpass', 8000, 1, null, musGain);
-          else burst(t, 0.05, 0.022, 'highpass', 6000, 1, null, musGain);
-          if (k === 14) burst(t, 0.16, 0.05, 'highpass', 7000, 1, null, musGain);
-          if (!rest && (k === 7 || k === 15)) tone(380, t, 0.06, 'triangle', 0.055, 300, musGain);
-          // bass follows the kick, with an alternate syncopated bounce on every 2nd 16-bar cycle
-          const bassHit = cycle === 1 ? (k === 0 || k === 6 || k === 10 || k === 14) : (k === 0 || k === 3 || k === 6 || k === 10 || k === 13);
-          if (bassHit) bassNote(root * (k === 6 || k === 13 || k === 14 ? 2 : 1), t, k === 0 ? 0.24 : 0.16, rest ? 0.21 : 0.26, musGain);
-          // offbeat chord stabs (transposed up a fifth on 2nd cycle bar 2-3 for harmonic lift)
-          if (k === 2 || k === 7 || k === 10) for (const n of CHORDS[ch]) pluck(A3 * Math.pow(2, (n + (cycle === 1 && part === 1 ? 7 : 0)) / 12), t, 0.12, 0.022, musGain);
-          // the hook (sits out on the first two bars, and takes a breather during 2nd-cycle part 0)
-          if (!rest && (s >= 32 || bar >= 2)) { const H = part === 2 ? HOOK_B : HOOK_A; for (const [p, n] of H[ch]) if (p === k) pluck(440 * Math.pow(2, n / 12), t, part === 2 ? 0.26 : 0.2, 0.056, musGain); }
-          musNext += st;
-        }
-      }, 60);
-    } else if ((!on || !musicOn) && musicTimer) { clearInterval(musicTimer); musicTimer = null; }
+    if (on && musicOn) {
+      if (ogg.active && ogg.mode === mode) return;
+      if (!musicTimer && !tryOgg(mode)) startSynth(mode);
+    } else if (!on || !musicOn) {
+      if (musicTimer) { clearInterval(musicTimer); musicTimer = null; }
+      oggStop();
+    }
   };
   A.setMusic = (on) => { musicOn = !!on; A.music(musWanted); };
-  A.suspend = (s) => { if (ac) { if (s) ac.suspend().catch(() => {}); else if (ac.state !== 'running') ac.resume().catch(() => {}); } };
+  A.suspend = (s) => {
+    if (ogg.active) { try { if (s) ogg.active.pause(); else if (musWanted && musicOn) ogg.active.play().catch(() => {}); } catch (e) {} }
+    if (ac) { if (s) ac.suspend().catch(() => {}); else if (ac.state !== 'running') ac.resume().catch(() => {}); }
+  };
   // corner cues instead of a voice: three quick high beeps for a hairpin, a square corner or a 1; two for a 2; one low blip for a crest or water
   A.setLang = () => { };
   A.call = (keys) => {

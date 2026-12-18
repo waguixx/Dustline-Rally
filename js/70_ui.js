@@ -90,6 +90,7 @@ const UI = (() => {
   function drawCar(cv, id, paint, a) {
     const c = cv.getContext('2d'); c.imageSmoothingEnabled = false; c.clearRect(0, 0, cv.width, cv.height);
     const m = carModel(id, paint, 0, custOf(id)), x = cv.width / 2, y = cv.height * 0.66;
+    if (typeof drawContactShadow === 'function') drawContactShadow(c, m, x, y, a, 0);
     c.globalAlpha = 0.3; drawStackShadowLive(c, m, x, y, a, 0); c.globalAlpha = 1;
     drawStackLive(c, m, x, y, a);
   }
@@ -191,10 +192,12 @@ const UI = (() => {
     },
     rallies() {
       const sb = seasonBoard();
+      const BG_MAP = { br: 'br-fazenda.webp', fi: 'fi.webp', wa: 'wa.webp', it: 'it.webp', ke: 'ke.webp', se: 'se.webp', ma: 'ma.webp', jp: 'jp.webp' };
       let h = '<section class="screen">' + bar('Championship', 'title') + '<div class="scroll"><div class="wrap"><div class="rgrid">';
       COUNTRIES.forEach((c, ci) => {
         const open = unlocked(ci), pos = rallyPos(c), b = Save.d.best, core = coreStages(c);
-        h += '<button type="button" class="plate rally' + (open ? '' : ' locked') + '" data-a="' + (open ? 'rally' : 'locked') + '" data-v="' + ci + '"><div class="band">' + flagBand(c.id) + '</div><div class="in"><div class="no">' + (ci + 1) + '</div><div class="nm"><b>' + esc(c.name) + '</b><span>' + esc(c.rally) + ' · ' + SURFS[SURF[c.surf]].name + '</span></div>' +
+        const bg = BG_MAP[c.id] ? ' style="background-image:linear-gradient(96deg,rgba(12,14,20,.88) 0%,rgba(12,14,20,.72) 56%,rgba(12,14,20,.46) 100%),url(\'' + assetUrl('assets/bg/' + BG_MAP[c.id]) + '\')"' : ''; // inline: a url() in a CSS variable resolves against css/, not index.html
+        h += '<button type="button" class="plate rally rcard' + (open ? '' : ' locked') + '"' + bg + ' data-a="' + (open ? 'rally' : 'locked') + '" data-v="' + ci + '"><div class="band">' + flagBand(c.id) + '</div><div class="in"><div class="no">' + (ci + 1) + '</div><div class="nm"><b>' + esc(c.name) + '</b><span>' + esc(c.rally) + ' · ' + SURFS[SURF[c.surf]].name + '</span></div>' +
           '<div class="rt">' + (open ? '<div class="dots">' + c.stages.filter(s => !s.bonus || stageUnlocked(s)).map(s => '<i class="m' + (b[s.id] ? (b[s.id].medal || 0) : '') + '"></i>').join('') + '</div><div class="pos">' + (pos ? 'P' + pos : core.filter(s => b[s.id]).length + '/' + core.length) + '</div>' : '<div class="pos">Top ' + UNLOCK_POS + ' in ' + esc(COUNTRIES[ci - 1].name) + '</div>') + '</div></div></button>';
       });
       h += '</div><div class="panel side"><h3>Season standings' + (sb.rallies ? ' after ' + sb.rallies + ' of ' + COUNTRIES.length + ' rallies' : '') + '</h3>' +
@@ -210,7 +213,7 @@ const UI = (() => {
         const tag = s.bonus ? 'BONUS' : 'SS' + (si + 1);
         h += '<div class="panel stg' + (open ? '' : ' locked') + '"><canvas width="152" height="152" data-mini="' + esc(s.id) + '"></canvas><div class="mid"><span class="pix ss">' + tag + ' · ' + fmt1(kmOf(m.len)) + ' km</span><b>' + esc(s.name) + '</b><div class="meta">' + (open ? TOD_NAME[s.tod] + ' · ' + WX_NAME[s.weather] + ' · ' + esc(s.blurb) : 'Finish Rali Brasil to unlock') + '</div>' +
           '<div class="best num">' + (bs ? medalDot(bs.medal) + fmtTime(bestTime(bs)) : '<span style="color:var(--mute)">' + (open ? 'Not driven' : 'Locked') + '</span>') + '</div>' +
-          '<div class="tg num"><span>' + medalDot(3) + ' ' + fmtTime(mt[2]) + '</span><span>' + medalDot(2) + ' ' + fmtTime(mt[1]) + '</span><span>' + medalDot(1) + ' ' + fmtTime(mt[0]) + '</span></div></div>' +
+          '<div class="tg num">' + (bs && bs.medal >= 3 ? '<span>' + medalDot(4) + ' ' + fmtTime(mt[3]) + '</span>' : '') + '<span>' + medalDot(3) + ' ' + fmtTime(mt[2]) + '</span><span>' + medalDot(2) + ' ' + fmtTime(mt[1]) + '</span><span>' + medalDot(1) + ' ' + fmtTime(mt[0]) + '</span></div></div>' +
           (open ? '<button type="button" class="btn go sm" data-a="drive" data-v="' + esc(s.id) + '">Drive</button>' : '<button type="button" class="btn sm" data-a="lockedb">Locked</button>') + '</div>';
       });
       h += '</div><div style="display:flex;flex-direction:column;gap:10px"><button type="button" class="panel carpick" data-a="garage" data-v="rally"><canvas width="64" height="48" id="pickcar"></canvas><div style="text-align:left;flex:1"><b>' + esc(car.name) + '</b><span>Change car or paint</span></div>' + ICON_FWD.replace('<svg', '<svg width="18" height="18"') + '</button>' +
@@ -312,9 +315,9 @@ const UI = (() => {
     },
     results(o) {
       const st = lastStage || (G.W && G.W.stage), c = st.country, mt = medalTimes(st), pt = LANG === 'pt';
-      const medalChip = o.medal ? '<span class="chip ' + ['', 'bronze', 'silver', 'gold'][o.medal] + '">' + MEDAL_NAMES[o.medal] + ' medal</span>' : '<span class="chip">No medal · bronze is ' + fmtTime(mt[0]) + '</span>';
+      const medalChip = o.medal ? '<span class="chip ' + ['', 'bronze', 'silver', 'gold', 'plat'][o.medal] + '">' + MEDAL_NAMES[o.medal] + ' medal</span>' : '<span class="chip">No medal · bronze is ' + fmtTime(mt[0]) + '</span>';
       const delta = o.prev == null ? '<span class="chip good">First time set</span>' : o.newBest ? '<span class="chip good">New best ' + fmtDelta(o.t - o.prev) + '</span>' : '<span class="chip bad">' + fmtDelta(o.t - o.prev) + ' off your best</span>';
-      const nextM = o.medal < 3 ? 'Next: ' + MEDAL_NAMES[o.medal + 1].toLowerCase() + ' at ' + fmtTime(mt[o.medal]) : 'Every medal on this stage is yours';
+      const nextM = o.medal < 4 ? 'Next: ' + MEDAL_NAMES[o.medal + 1].toLowerCase() + ' at ' + fmtTime(mt[o.medal]) : 'Every medal on this stage is yours';
       const telBox = (o.rec && o.tel && o.tel.length > 1) ? '<div class="rt-tel"><canvas id="telcv" width="128" height="128" aria-label="Telemetry"></canvas><div class="rt-leg"><span><i style="background:#34c77b"></i>' + (pt ? 'Rápido' : 'Fast') + '</span><span><i style="background:#ff9a2e"></i>Drift</span><span><i style="background:#ff4a3a"></i>' + (pt ? 'Batida' : 'Hit') + '</span></div></div>' : '';
       if (o.daily) {
         const car = CAR_BY_ID[o.car] || CARS[0];
@@ -416,6 +419,7 @@ const UI = (() => {
     const rv = garFx.rev, kick = rv > 0 ? Math.sin(Math.min(1, (1.6 - rv) / 0.45) * Math.PI / 2) * Math.min(1, rv / 0.4) : 0;
     const jig = rv > 0 && Math.random() < kick ? (Math.random() < 0.5 ? -1 : 1) : 0;
     if (garFx.pulse > 0) { c.globalAlpha = garFx.pulse * 2 > 1 ? 1 : garFx.pulse * 2; c.strokeStyle = garFx.pulseCol; c.lineWidth = 1; const r = 10 + (0.5 - garFx.pulse) * 60; c.beginPath(); c.ellipse(x, y, r, r * 0.42, 0, 0, TAU); c.stroke(); c.globalAlpha = 1; }
+    if (typeof drawContactShadow === 'function') drawContactShadow(c, m, x, y, garAng, 0);
     c.globalAlpha = 0.45; drawStackShadowLive(c, m, x, y, garAng, 0); c.globalAlpha = 1;
     drawStackLive(c, m, x + jig, y - (kick > 0.3 ? 1 : 0), garAng, { roll: kick * 0.05 * Math.sin(rv * 40), pitch: -kick * 0.06 });
     // exhaust: smoke while revving, a pop of flame as the revs drop
@@ -522,16 +526,14 @@ const UI = (() => {
     $('hud').classList.remove('endless', 'fuga');
     $('hud').classList.toggle('free', !!st.free);
     const stag = st.bonus ? T('BONUS') : 'SS' + (st.si + 1);
-    $('l-ss').textContent = st.free ? T('Free roam') + ' · ' + T('No clock') : T(st.country.rally) + ' · ' + stag + ' · ' + fmt1(kmOf(miniOf(st).len)) + ' km · ' + T(TOD_NAME[st.tod]) + ' · ' + T(WX_NAME[st.weather]);
-    $('l-name').textContent = st.name; $('l-blurb').textContent = T(st.blurb); $('l-perk').textContent = perkLine(Save.d.car, st); $('l-bar').style.width = '0'; setLoadBg(loadBgOf(st)); $('loading').hidden = false;
     Audio2.music(false); Audio2.silence();
     const curMedal = (Save.d.best[id] && Save.d.best[id].medal) || 0;
     const gs = set().ghost, gMode = (gs === 0 || gs === '0' || gs === false) ? 'off' : gs === 'best' ? 'best' : 'medal';
     let g = null, medalGhost = 0;
     if (!st.free && gMode !== 'off') {
       const savedG = Save.ghost(id);
-      if (gMode === 'best') { g = savedG; if (!g && curMedal < 3) medalGhost = curMedal + 1; }
-      else { if (curMedal < 3) medalGhost = curMedal + 1; else g = savedG; }
+      if (gMode === 'best') { g = savedG; if (!g && curMedal < 4) medalGhost = curMedal + 1; }
+      else { if (curMedal < 4) medalGhost = curMedal + 1; else g = savedG; }
     }
     const done = () => {
       $('loading').hidden = true; $('hud').hidden = false; if (!st.free && set().rmus) setTimeout(() => { if (G.state === 'race' && screen === '') Audio2.music(true, 'race'); }, 300);
@@ -547,7 +549,14 @@ const UI = (() => {
       if (steerMode() === 'tilt') { an.tiltZero = an.tiltRaw; }
       wake(true);
     };
-    loadStage(id, Save.d.car, Save.d.paint[Save.d.car] || 0, { ghost: st.free ? null : g, medalGhost, mode: st.free ? 'free' : undefined }).then(done);
+    const opts = { ghost: st.free ? null : g, medalGhost, mode: st.free ? 'free' : undefined };
+    if (!st.free && typeof quickRestartStage === 'function' && quickRestartStage(id, Save.d.car, Save.d.paint[Save.d.car] || 0, opts)) {
+      done();
+      return;
+    }
+    $('l-ss').textContent = st.free ? T('Free roam') + ' · ' + T('No clock') : T(st.country.rally) + ' · ' + stag + ' · ' + fmt1(kmOf(miniOf(st).len)) + ' km · ' + T(TOD_NAME[st.tod]) + ' · ' + T(WX_NAME[st.weather]);
+    $('l-name').textContent = st.name; $('l-blurb').textContent = T(st.blurb); $('l-perk').textContent = perkLine(Save.d.car, st); $('l-bar').style.width = '0'; setLoadBg(loadBgOf(st)); $('loading').hidden = false;
+    loadStage(id, Save.d.car, Save.d.paint[Save.d.car] || 0, opts).then(done);
   }
   function startDaily() {
     if (typeof endCleanup === 'function') endCleanup();
@@ -555,13 +564,10 @@ const UI = (() => {
     const st = dailyStage(), pt = LANG === 'pt';
     lastStage = st; results = null; savedResults = null;
     show(''); $('hud').hidden = true; $('hud').classList.remove('endless', 'fuga', 'free');
-    $('l-ss').textContent = (pt ? 'Desafio do Dia · ' : 'Daily Challenge · ') + st.dateLbl + ' · ' + st.country.name + ' · ' + T(TOD_NAME[st.tod]) + ' · ' + T(WX_NAME[st.weather]);
-    $('l-name').textContent = st.name; $('l-blurb').textContent = st.blurb; $('l-perk').textContent = perkLine(st.dailyCar, st);
-    $('l-bar').style.width = '0'; $('loading').hidden = false;
     Audio2.music(false); Audio2.silence();
     const dr = Save.d.dailyRun || {}, curMedal = dr.day === st.day ? (dr.medal || 0) : 0;
-    const gs = set().ghost, medalGhost = (gs === 0 || gs === '0' || gs === false) ? 0 : (curMedal < 3 ? curMedal + 1 : 3);
-    loadStage(st.id, st.dailyCar, 0, { medalGhost, stock: true }).then(() => {
+    const gs = set().ghost, medalGhost = (gs === 0 || gs === '0' || gs === false) ? 0 : (curMedal < 4 ? curMedal + 1 : 4);
+    const done = () => {
       $('loading').hidden = true; $('hud').hidden = false;
       if (set().rmus) setTimeout(() => { if (G.state === 'race' && screen === '') Audio2.music(true, 'race'); }, 300);
       noteIdx = 0; saidTo = -1; voiced = -1; noteKey = ''; lastSurf = -1; surfT = 0; deltaT = 0;
@@ -572,7 +578,15 @@ const UI = (() => {
       applySettings(); G.W.bakedAll = true; stuckT = 0;
       if (steerMode() === 'tilt') an.tiltZero = an.tiltRaw;
       wake(true);
-    });
+    };
+    if (typeof quickRestartStage === 'function' && quickRestartStage(st.id, st.dailyCar, 0, { medalGhost, stock: true })) {
+      done();
+      return;
+    }
+    $('l-ss').textContent = (pt ? 'Desafio do Dia · ' : 'Daily Challenge · ') + st.dateLbl + ' · ' + st.country.name + ' · ' + T(TOD_NAME[st.tod]) + ' · ' + T(WX_NAME[st.weather]);
+    $('l-name').textContent = st.name; $('l-blurb').textContent = st.blurb; $('l-perk').textContent = perkLine(st.dailyCar, st);
+    $('l-bar').style.width = '0'; setLoadBg(loadBgOf(st)); $('loading').hidden = false;
+    loadStage(st.id, st.dailyCar, 0, { medalGhost, stock: true }).then(done);
   }
   // ---- Estrada Sem Fim "Volta ao Mundo" & Modo Fuga ----
   function startEndless(isFuga) {
@@ -807,11 +821,11 @@ const UI = (() => {
       } else if (o.endless) {
         c.fillStyle = '#f3f0e6'; c.font = '700 19px ' + body; c.fillText((pt ? 'Nível ' : 'Level ') + (o.lv || 1) + ' · ' + (o.countries || 1) + (pt ? ' países' : ' countries'), 28, 214);
       } else {
-        const mc = ['#8a8e96', '#c7834a', '#c9ced6', '#f2c230'][o.medal || 0];
+        const mc = ['#8a8e96', '#c7834a', '#c9ced6', '#f2c230', '#7be7ff'][o.medal || 0];
         c.fillStyle = mc; c.beginPath(); c.arc(46, 208, 18, 0, TAU); c.fill();
-        c.fillStyle = '#15171c'; c.font = '700 14px ' + pix; c.textAlign = 'center'; c.fillText(o.medal ? String(o.medal) : '-', 46, 214); c.textAlign = 'left';
+        c.fillStyle = '#15171c'; c.font = '700 14px ' + pix; c.textAlign = 'center'; c.fillText(o.medal >= 4 ? '★' : o.medal ? String(o.medal) : '-', 46, 214); c.textAlign = 'left';
         c.fillStyle = '#f3f0e6'; c.font = '800 24px ' + disp;
-        const mTxt = (o.medal ? (pt ? ['', 'BRONZE', 'PRATA', 'OURO'] : ['', 'BRONZE', 'SILVER', 'GOLD'])[o.medal] : (pt ? 'SEM MEDALHA' : 'NO MEDAL'));
+        const mTxt = (o.medal ? (pt ? ['', 'BRONZE', 'PRATA', 'OURO', 'PLATINA'] : ['', 'BRONZE', 'SILVER', 'GOLD', 'PLATINUM'])[o.medal] : (pt ? 'SEM MEDALHA' : 'NO MEDAL'));
         const extra = o.daily && o.streak ? (' · ' + (pt ? 'SEQUÊNCIA ' : 'STREAK ') + o.streak + 'D') : (o.stagePos ? ' · P' + o.stagePos : '');
         c.fillText(mTxt + extra, 74, 216);
       }
@@ -978,8 +992,8 @@ const UI = (() => {
     wake(false);
     results = run.W && run.W.stage && run.W.stage.daily ? dailyBank(run) : bankRun(run);
     $('h-notes').innerHTML = ''; noteKey = ''; toast('Finish');
-    if ((results.medal === 3 || (results.newBest && results.prev != null)) && typeof finishCelebration === 'function') finishCelebration(run);
-    Audio2.call([results.medal === 3 ? 'done_gold' : results.newBest && results.prev != null ? 'done_best' : results.medal === 2 ? 'done_silver' : results.medal === 1 ? 'done_bronze' : 'done_ok']);
+    if ((results.medal >= 3 || (results.newBest && results.prev != null)) && typeof finishCelebration === 'function') finishCelebration(run);
+    Audio2.call([results.medal >= 3 ? 'done_gold' : results.newBest && results.prev != null ? 'done_best' : results.medal === 2 ? 'done_silver' : results.medal === 1 ? 'done_bronze' : 'done_ok']);
   };
   function toast(t) { const e = $('toast'); e.textContent = T(t); e.classList.add('on'); toastT = 1.8; }
   U.toast = toast;

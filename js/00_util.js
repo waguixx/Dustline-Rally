@@ -95,7 +95,7 @@ const PT = {
   'Paused': 'Pausado', 'Resume': 'Continuar', 'Restart stage': 'Reiniciar etapa', 'Leave stage': 'Sair da etapa',
   'Stage complete': 'Etapa concluída', 'First time set': 'Primeiro tempo registrado', 'Stage times': 'Tempos da etapa', 'Prize money': 'Premiação', 'Season finale': 'Final da temporada', 'Next stage': 'Próxima etapa', 'Rally board': 'Quadro do rali', 'Retry': 'Repetir',
   'Every medal on this stage is yours': 'Todas as medalhas desta etapa são suas', 'You are the Dustline champion.': 'Você é o campeão Dustline.', 'No medal': 'Sem medalha',
-  'Bronze medal': 'Medalha de bronze', 'Silver medal': 'Medalha de prata', 'Gold medal': 'Medalha de ouro', 'bronze': 'bronze', 'silver': 'prata', 'gold': 'ouro', 'Stage finished': 'Etapa concluída', 'Clean run': 'Volta limpa',
+  'Bronze medal': 'Medalha de bronze', 'Silver medal': 'Medalha de prata', 'Gold medal': 'Medalha de ouro', 'Platinum medal': 'Platina · Recorde do Piloto', 'bronze': 'bronze', 'silver': 'prata', 'gold': 'ouro', 'platinum': 'platina', 'Stage finished': 'Etapa concluída', 'Clean run': 'Volta limpa',
   'Champion': 'Campeão', 'Season complete': 'Temporada concluída', 'Eight rallies': 'Oito ralis', 'twenty-four stages': 'vinte e quatro etapas', 'You won the title': 'Você ganhou o título', 'Final standings': 'Classificação final',
   'Every country, every surface, quicker than all seven rivals. The gold medals are still out there if you want them.': 'Todos os países, todos os pisos, mais rápido que os sete rivais. As medalhas de ouro ainda estão lá, se você quiser.',
   'The season is run. Improve any rally result to climb the table and take the title.': 'A temporada acabou. Melhore o resultado de qualquer rali para subir na tabela e conquistar o título.',

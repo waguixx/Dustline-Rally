@@ -87,17 +87,79 @@ const OLD_CAR = { pikku: 'besouro', volpe: 'gaivota', tundra: 'sertanejo', kestr
 const CAR_BY_ID = {}; CARS.forEach(c => CAR_BY_ID[c.id] = c);
 
 function rimCol(base, rim) {
-  return rim === 1 ? 0xff3b30 : rim === 2 ? 0xffcf40 : rim === 3 ? 0x707884 : rim === 4 ? 0xb8963a : base; // sport: bright red rim, gold rally rims, high-contrast gunmetal off-road, prestige matte gold
+  return rim === 1 ? 0xff3b30 : rim === 2 ? 0xffcf40 : rim === 3 ? 0x707884 : rim === 4 ? 0xb8963a : rim === 5 ? 0xd8f4ff : base; // sport, gold, gunmetal off-road, prestige matte gold, prestige platinum
 }
 
-function addGlassGlint(v) {
-  // subtle 1-px diagonal highlight across the windscreen (GLF 0x3b5578) so glass reads as polished, not flat
-  const L = v.sx, W = v.sy, GLF = 0x3b5578, GLINT = 0x6b8cb4;
-  for (let i = 0; i < v.c.length; i++) {
-    if (!v.f[i] || v.c[i] !== GLF) continue;
-    const x = i % L, y = Math.floor(i / L) % W, z = Math.floor(i / (L * W));
-    if ((x + y + z) % 5 === 1 && y > 1 && y < W - 2) v.c[i] = GLINT;
+function polishCarVox(v, sp, pt) {
+  // Cars 2.0 finish: vertical paint gradient, specular gloss highlight, subtle panel seams, 2-tone glass, dark wheel wells & lamp bezels
+  const L = v.sx, W = v.sy, cy = (W - 1) / 2, B = pt.body, A = pt.acc;
+  const GL = 0x27364f, GLF = 0x3b5578, HEAD = 0xfff2b0, TAIL = 0xe0262c;
+  const lift = (sp && sp.lift) || 0, z0 = 1 + lift, hood = (sp && sp.hood != null) ? sp.hood + lift : 4;
+  // 1. Darken inner wheel wells so tyres and rims pop sharply
+  if (sp && sp.wr != null && sp.wf != null) {
+    for (const wx of [sp.wr, sp.wf]) {
+      for (const yi of [1, W - 2]) {
+        for (let x = wx; x <= wx + 4; x++) {
+          for (let z = 1; z <= 2 + lift; z++) {
+            const cur = v.get(x, yi, z);
+            if (cur === B || cur === A) v.set(x, yi, z, 0x16171d);
+          }
+        }
+      }
+    }
   }
+  // 2. Subtle lamp bezels on front and rear faces
+  for (let z = z0; z <= hood + 1; z++) {
+    for (let y = 1; y <= W - 2; y++) {
+      if (v.get(L - 1, y, z) === B) {
+        if (v.get(L - 1, y - 1, z) === HEAD || v.get(L - 1, y + 1, z) === HEAD || v.get(L - 1, y, z - 1) === HEAD || v.get(L - 1, y, z + 1) === HEAD) {
+          v.set(L - 1, y, z, shadeCol(B, 0.72));
+        }
+      }
+      if (v.get(0, y, z) === B) {
+        if (v.get(0, y - 1, z) === TAIL || v.get(0, y + 1, z) === TAIL || v.get(0, y, z - 1) === TAIL || v.get(0, y, z + 1) === TAIL) {
+          v.set(0, y, z, shadeCol(B, 0.72));
+        }
+      }
+    }
+  }
+  // 3. Find body z range for vertical paint gradient + specular highlight + seams + 2-tone glass
+  let zMin = 99, zMax = 0;
+  for (let i = 0; i < v.c.length; i++) {
+    if (!v.f[i]) continue;
+    const c = v.c[i];
+    if (c === B || c === A) {
+      const z = Math.floor(i / (L * W));
+      if (z < zMin) zMin = z;
+      if (z > zMax) zMax = z;
+    }
+  }
+  const zSpan = Math.max(1, zMax - zMin);
+  const seamF = sp && sp.wf != null ? sp.wf - 2 : Math.round(L * 0.68);
+  const seamR = sp && sp.wr != null ? sp.wr + 5 : Math.round(L * 0.30);
+  const specY = Math.max(2, Math.floor(cy) - 2);
+  v.paint((x, y, z, c, top, side) => {
+    // 2-tone windscreen with bright diagonal reflection & deeper side glass
+    if (c === GLF) {
+      const d = (x + y + z) % 5;
+      if (d === 1 && y > 1 && y < W - 2) return (y === Math.floor(cy) || y === Math.ceil(cy)) ? 0x9bc0e6 : 0x6b8eb8;
+      return null;
+    }
+    if (c === GL) return 0x1e2c44;
+    if (c !== B && c !== A) return null;
+    // subtle door & bonnet panel seams
+    if (c === B) {
+      if (side && !top && z > z0 && z <= hood && (x === seamF || x === seamR)) return shadeCol(B, 0.86);
+      if (top && !sp.kombi && !sp.bugre && z <= hood && x === seamF && y >= 2 && y <= W - 3) return shadeCol(B, 0.86);
+    }
+    // specular gloss line offset along bonnet and roof
+    if (top && y === specY && x > 2 && x < L - 3 && (z >= hood || z === zMax)) return shadeCol(c, 1.16);
+    // vertical paint luminosity gradient (darker lower body, brighter top)
+    const t = (z - zMin) / zSpan;
+    if (t < 0.28) return shadeCol(c, 0.90);
+    if (top && t > 0.62) return shadeCol(c, 1.07);
+    return null;
+  });
   return v;
 }
 
@@ -105,11 +167,11 @@ function buildCarVox(sp, pt, o) {
   o = o || {};
   const TY = 0x16161b, RIM = rimCol(0x9a9aa6, o.rim), DK = 0x25252d, GL = 0x27364f, GLF = 0x3b5578, HEAD = 0xfff2b0, TAIL = 0xe0262c;
   const B = pt.body, L = sp.L, W = sp.W;
-  if (sp.beetle) return addGlassGlint(buildBeetleVox(sp, pt, o));
-  if (sp.kombi) return addGlassGlint(buildKombiVox(sp, pt, o));
-  if (sp.bugre) return addGlassGlint(buildBugreVox(sp, pt, o));
-  if (sp.onca) return addGlassGlint(buildOncaVox(sp, pt, o));
-  if (sp.sertanejo) return addGlassGlint(buildSertanejoVox(sp, pt, o));
+  if (sp.beetle) return buildBeetleVox(sp, pt, o);
+  if (sp.kombi) return buildKombiVox(sp, pt, o);
+  if (sp.bugre) return buildBugreVox(sp, pt, o);
+  if (sp.onca) return buildOncaVox(sp, pt, o);
+  if (sp.sertanejo) return buildSertanejoVox(sp, pt, o);
   const ride = o.ride || 0;
   const lift = Math.max(0, (sp.lift || 0) + ride), z0 = 1 + lift, hood = sp.hood + lift, roof = sp.roof + lift;
   const v = new Vox(L, W, roof + 4);
@@ -152,7 +214,7 @@ function buildCarVox(sp, pt, o) {
     v.box(wx, y, 1, wx + 5, y + 1, h, TY);
     v.box(wx + 1, y, h, wx + 4, y + 1, h + 1, TY);
     v.set(wx + 2, y, 1 + (lift ? 1 : 0), RIM);
-    if (o.rim === 1 || o.rim === 2 || o.rim === 4) v.set(wx + 2, y, lift ? 1 : 2, RIM);
+    if (o.rim === 1 || o.rim === 2 || o.rim === 4 || o.rim === 5) v.set(wx + 2, y, lift ? 1 : 2, RIM);
     if (o.rim === 3) { v.set(wx, y, 0, TY); v.set(wx + 4, y, 0, TY); }
     const yi = y === 0 ? 1 : W - 2;
     v.box(wx + 1, yi, 0, wx + 4, yi + 1, 1, TY);
@@ -231,7 +293,7 @@ function buildCarVox(sp, pt, o) {
   // door mirrors, so the car reads as a real car from above
   for (const y of [0, W - 1]) v.set(sp.cab1 - 1, y, hood + 1, sp.bumper === 0xd9dee5 ? 0xd9dee5 : DK);
   if (ride < 0 && !(sp.lift > 0)) for (let x = sp.wr + 5; x < sp.wf; x++) { v.set(x, 0, 0, DK); v.set(x, W - 1, 0, DK); }
-  return addGlassGlint(v);
+  return v;
 }
 
 // round-backed beetle: built from blobs instead of boxes
@@ -248,7 +310,7 @@ function buildBeetleVox(sp, pt, o) {
   for (const wx of [sp.wr, sp.wf]) for (const y of [0, W - 1]) {
     v.box(wx + 1, y, 0, wx + 4, y + 1, 1, TY); v.box(wx, y, 1, wx + 5, y + 1, 2, TY); v.box(wx + 1, y, 2, wx + 4, y + 1, 3, TY);
     v.set(wx + 2, y, 1, RIM);
-    if (o.rim === 1 || o.rim === 2 || o.rim === 4) v.set(wx + 2, y, 2, RIM);
+    if (o.rim === 1 || o.rim === 2 || o.rim === 4 || o.rim === 5) v.set(wx + 2, y, 2, RIM);
     if (o.rim === 3) { v.set(wx, y, 0, TY); v.set(wx + 4, y, 0, TY); }
   }
   // glass: side windows with a pillar, windscreen and rear window
@@ -355,7 +417,7 @@ function buildOncaVox(sp, pt, o) {
   for (const wx of [sp.wr, sp.wf]) for (const y of [0, W - 1]) {
     v.box(wx + 1, y, 0, wx + 4, y + 1, 1, TY); v.box(wx, y, 1, wx + 5, y + 1, 2, TY); v.box(wx + 1, y, 2, wx + 4, y + 1, 3, TY);
     v.set(wx + 2, y, 1, RIM);
-    if (o.rim === 1 || o.rim === 2 || o.rim === 4) v.set(wx + 2, y, 2, RIM);
+    if (o.rim === 1 || o.rim === 2 || o.rim === 4 || o.rim === 5) v.set(wx + 2, y, 2, RIM);
     if (o.rim === 3) { v.set(wx, y, 0, TY); v.set(wx + 4, y, 0, TY); }
   }
   // raked windscreen, side windows, fastback rear glass, and factory center stripe
@@ -416,7 +478,7 @@ function buildSertanejoVox(sp, pt, o) {
     v.box(wx, y, 1, wx + 5, y + 1, 3, TY);
     v.box(wx + 1, y, 3, wx + 4, y + 1, 4, TY);
     v.set(wx + 2, y, 2, RIM);
-    if (o.rim === 1 || o.rim === 2 || o.rim === 4) v.set(wx + 2, y, 1, RIM);
+    if (o.rim === 1 || o.rim === 2 || o.rim === 4 || o.rim === 5) v.set(wx + 2, y, 1, RIM);
     if (o.rim === 3) { v.set(wx, y, 0, TY); v.set(wx + 4, y, 0, TY); }
     const yi = y === 0 ? 1 : W - 2;
     v.box(wx + 1, yi, 0, wx + 4, yi + 1, 1, TY);
@@ -435,7 +497,7 @@ function buildSertanejoVox(sp, pt, o) {
 const _carModelCache = {};
 // knocks show on the car: dented corners, broken lamps, cracked glass, scraped paint (level 0 to 3)
 function damageVox(v, lvl, seed, sp) {
-  const L = v.sx, W = v.sy, GLS = { 0x3b5578: 1, 0x27364f: 1, 0x6b8cb4: 1 }, LAMP = { 0xfff2b0: 1, 0xfffbe0: 1 };
+  const L = v.sx, W = v.sy, GLS = { 0x3b5578: 1, 0x27364f: 1, 0x1e2c44: 1, 0x6b8eb8: 1, 0x9bc0e6: 1 }, LAMP = { 0xfff2b0: 1, 0xfffbe0: 1 };
   const lift = (sp && sp.lift) || 0, z0 = 1 + lift, hood = (sp && sp.hood != null) ? sp.hood + lift : 5;
   const zMin = Math.max(1, z0), zCap = Math.min(6, hood);
   const bite = (x0, x1, yA, yB, zMax) => { const zm = Math.min(zMax, zCap); for (let z = zMin; z <= zm; z++) for (let y = yA; y <= yB; y++) for (let x = x0; x <= x1; x++) if (v.get(x, y, z) && hashf(x, y, seed + z) < 0.7) v.del(x, y, z); };
@@ -507,6 +569,7 @@ function carModel(id, paintIdx, dmg, cu, up) {
     const pt = sp.paints[paintIdx];
     let vx = buildCarVox(sp, pt, { rim, ride });
     if (typeof custVox === 'function' && cu && ((cu.stripe && cu.stripe !== 'auto') || cu.sticker || cu.food)) vx = custVox(vx, sp, pt, cu);
+    vx = polishCarVox(vx, sp, pt);
     if (upk) vx = applyUpgradesVox(vx, sp, up);
     if (dmg) vx = damageVox(vx, dmg, (id.length * 31 + paintIdx * 7) | 0, sp);
     const m = vx.toModel({ noGround: true });
@@ -519,9 +582,9 @@ function carModel(id, paintIdx, dmg, cu, up) {
 const CUST_ROWS = () => {
   const pt = LANG === 'pt';
   const rows = [
-    ['rim', pt ? 'Rodas' : 'Wheels', [[0, 'Original'], [1, pt ? 'Esportivas' : 'Sport'], [2, pt ? 'Douradas' : 'Gold'], [3, 'Off-road'], [4, pt ? '★ Ouro Fosco' : '★ Matte Gold']]],
-    ['stripe', pt ? 'Faixas' : 'Stripes', [['auto', 'Original'], ['none', pt ? 'Sem' : 'None'], ['center', pt ? 'Central' : 'Centre'], ['twin', pt ? 'Dupla' : 'Twin'], ['side', pt ? 'Lateral' : 'Side']]],
-    ['sticker', pt ? 'Adesivo' : 'Sticker', [[0, pt ? 'Nenhum' : 'None'], [1, pt ? 'Número' : 'Number'], [2, pt ? 'Bandeira' : 'Flag'], [3, pt ? 'Chamas' : 'Flames'], [4, pt ? '★ Brasil Campeão' : '★ Brazil Champion'], [5, pt ? '★ Estrela Fuga' : '★ Outlaw Star']]],
+    ['rim', pt ? 'Rodas' : 'Wheels', [[0, 'Original'], [1, pt ? 'Esportivas' : 'Sport'], [2, pt ? 'Douradas' : 'Gold'], [3, 'Off-road'], [4, pt ? '★ Ouro Fosco' : '★ Matte Gold'], [5, pt ? '★ Platina' : '★ Platinum']]],
+    ['stripe', pt ? 'Faixas' : 'Stripes', [['auto', 'Original'], ['none', pt ? 'Sem' : 'None'], ['center', pt ? 'Central' : 'Centre'], ['twin', pt ? 'Dupla' : 'Twin'], ['side', pt ? 'Lateral' : 'Side'], ['champ', pt ? '★ Platina' : '★ Platinum']]],
+    ['sticker', pt ? 'Adesivo' : 'Sticker', [[0, pt ? 'Nenhum' : 'None'], [1, pt ? 'Número' : 'Number'], [2, pt ? 'Bandeira' : 'Flag'], [3, pt ? 'Chamas' : 'Flames'], [6, pt ? 'Raio' : 'Bolt'], [4, pt ? '★ Brasil Campeão' : '★ Brazil Champion'], [5, pt ? '★ Estrela Fuga' : '★ Outlaw Star']]],
   ];
   return rows;
 };
@@ -604,7 +667,7 @@ function perkHere(id, st) { // true when this stage's ground suits the car's per
   return true;
 }
 function perkLine(id, st) { const pt = LANG === 'pt', c = CAR_BY_ID[id]; return '★ ' + (c ? c.name + ': ' : '') + perkOf(id) + (st && perkHere(id, st) ? (pt ? ' · bônus ativo nesta etapa' : ' · perk active on this stage') : ''); }
-const CUST_PRICE = { paint: 1500, rim: [0, 400, 700, 600, 0], stripe: { auto: 0, none: 300, center: 800, twin: 800, side: 800 }, sticker: [0, 900, 1200, 1500, 0, 0], food: [0, 3000] };
+const CUST_PRICE = { paint: 1500, rim: [0, 400, 700, 600, 0, 0], stripe: { auto: 0, none: 300, center: 800, twin: 800, side: 800, champ: 0 }, sticker: [0, 900, 1200, 1500, 0, 0, 1100], food: [0, 3000] };
 const crFmt = (n) => Math.round(n).toLocaleString(LANG === 'pt' ? 'pt-BR' : 'en-GB');
 // prestige cosmetics: free, but only unlocked by achievements. Returns the requirement while locked, '' once earned (or for normal options)
 function custLock(k, v) {
@@ -613,6 +676,14 @@ function custLock(k, v) {
   if (k === 'rim' && +v === 4) {
     const ok = typeof COUNTRIES !== 'undefined' && COUNTRIES.some(c => { const core = typeof coreStages === 'function' ? coreStages(c) : c.stages.filter(s => !s.bonus); return core.length && core.every(s => d.best[s.id] && (d.best[s.id].medal || 0) >= 3); });
     return ok ? '' : (pt ? '3 ouros em 1 país' : '3 golds in 1 country');
+  }
+  if (k === 'rim' && +v === 5) {
+    const ok = typeof medalCount === 'function' && (medalCount().p || 0) >= 15;
+    return ok ? '' : (pt ? '15 Platinas' : '15 Platinums');
+  }
+  if (k === 'stripe' && String(v) === 'champ') {
+    const ok = typeof medalCount === 'function' && (medalCount().p || 0) >= 5;
+    return ok ? '' : (pt ? '5 Platinas' : '5 Platinums');
   }
   if (k === 'sticker' && +v === 4) {
     const ok = typeof COUNTRIES !== 'undefined' && typeof rallyPos === 'function' && rallyPos(COUNTRIES[0]) === 1;
