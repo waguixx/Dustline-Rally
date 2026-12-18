@@ -30,7 +30,7 @@ const Audio2 = (() => {
     // engine
     engGain = ac.createGain(); engGain.gain.value = 0; engFilt = ac.createBiquadFilter(); engFilt.type = 'lowpass'; engFilt.frequency.value = 500; engFilt.Q.value = 2.5;
     o1 = ac.createOscillator(); o1.type = 'sawtooth'; o2 = ac.createOscillator(); o2.type = 'square'; o3 = ac.createOscillator(); o3.type = 'sawtooth';
-    const g1 = ac.createGain(); g1.gain.value = 0.5; const g2 = ac.createGain(); g2.gain.value = 0.35; const g3 = ac.createGain(); g3.gain.value = 0.3;
+    const g1 = ac.createGain(); g1.gain.value = 0.5; const g2 = ac.createGain(); g2.gain.value = 0.24; const g3 = ac.createGain(); g3.gain.value = 0.3;
     o1.connect(g1); o2.connect(g2); o3.connect(g3); g1.connect(engFilt); g2.connect(engFilt); g3.connect(engFilt); engFilt.connect(engGain); engGain.connect(master);
     o1.start(); o2.start(); o3.start();
     engLfo = ac.createOscillator(); engLfo.type = 'square'; lfoG = ac.createGain(); lfoG.gain.value = 0; engLfo.connect(lfoG); lfoG.connect(engGain.gain); engLfo.start();
@@ -95,13 +95,13 @@ const Audio2 = (() => {
     if (activeRev) { activeRev(t0); activeRev = null; }
     const fl = ac.createBiquadFilter(); fl.type = 'lowpass'; fl.Q.value = EV.q; const g = ac.createGain(); g.gain.value = 0.0001; fl.connect(g); g.connect(master);
     const fr = (k, r) => base * (1 + k * 2.3) * r, nodes = [fl, g], oscs = [];
-    for (const [ty, r, gv] of [['sawtooth', 1, 0.5], ['square', EV.r2, 0.35], ['sawtooth', EV.r3, 0.3]]) { const o = ac.createOscillator(), og = ac.createGain(); o.type = ty; og.gain.value = gv; o.connect(og); og.connect(fl);
+    for (const [ty, r, gv] of [['sawtooth', 1, 0.5], ['square', EV.r2, 0.24], ['sawtooth', EV.r3, 0.3]]) { const o = ac.createOscillator(), og = ac.createGain(); o.type = ty; og.gain.value = gv; o.connect(og); og.connect(fl);
       o.frequency.setValueAtTime(fr(0.08, r), t0); o.frequency.linearRampToValueAtTime(fr(0.9, r), t0 + 0.45); o.frequency.setTargetAtTime(fr(0.08, r), t0 + 0.55, 0.28); o.start(t0); o.stop(t0 + dur + 0.08); nodes.push(o, og); oscs.push(o); }
     const lf = ac.createOscillator(), lg = ac.createGain(); lf.type = 'square'; lf.connect(lg); lg.connect(g.gain);
     lf.frequency.setValueAtTime(fr(0.08, EV.lr), t0); lf.frequency.linearRampToValueAtTime(fr(0.9, EV.lr), t0 + 0.45); lf.frequency.setTargetAtTime(fr(0.08, EV.lr), t0 + 0.55, 0.28);
     lg.gain.setValueAtTime(EV.ld * 0.05, t0); lg.gain.setValueAtTime(EV.ld * 0.05, t0 + dur - 0.35); lg.gain.linearRampToValueAtTime(0, t0 + dur + 0.04);
     lf.start(t0); lf.stop(t0 + dur + 0.08); nodes.push(lf, lg); oscs.push(lf);
-    fl.frequency.setValueAtTime(380 * EV.fl, t0); fl.frequency.linearRampToValueAtTime(2600 * EV.fl, t0 + 0.45); fl.frequency.setTargetAtTime(380 * EV.fl, t0 + 0.55, 0.3);
+    fl.frequency.setValueAtTime(340 * EV.fl, t0); fl.frequency.linearRampToValueAtTime(2120 * EV.fl, t0 + 0.45); fl.frequency.setTargetAtTime(340 * EV.fl, t0 + 0.55, 0.3);
     g.gain.setValueAtTime(0.0001, t0); g.gain.exponentialRampToValueAtTime(0.17, t0 + 0.06); g.gain.exponentialRampToValueAtTime(0.08, t0 + 0.9); g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur); g.gain.linearRampToValueAtTime(0, t0 + dur + 0.04);
     let done = false;
     const clean = () => { if (done) return; done = true; for (const n of nodes) try { n.disconnect(); } catch (e) {} if (activeRev === stopRev) activeRev = null; };
@@ -136,7 +136,7 @@ const Audio2 = (() => {
     const EV = ENGINE_VOICE[sp.id] || ENGINE_VOICE._;
     o1.frequency.setTargetAtTime(f, t, 0.03); o2.frequency.setTargetAtTime(f * EV.r2, t, 0.03); o3.frequency.setTargetAtTime(f * EV.r3, t, 0.03);
     engLfo.frequency.setTargetAtTime(f * EV.lr, t, 0.03); lfoG.gain.setTargetAtTime(EV.ld * (0.04 + car.thr * 0.05) * gainM, t, 0.05);
-    engFilt.frequency.setTargetAtTime((260 + rpm * 1500 + car.thr * 900) * EV.fl, t, 0.05); engFilt.Q.value = EV.q;
+    engFilt.frequency.setTargetAtTime((240 + rpm * 1220 + car.thr * 720) * EV.fl, t, 0.05); engFilt.Q.value = EV.q;
     engGain.gain.setTargetAtTime((0.045 + car.thr * 0.075 + rpm * 0.03) * gainM * sput, t, 0.04);
     if (sputCd > 0) sputCd -= dt;
     if (lowHp && sput < 0.7 && sputCd <= 0) { sputCd = 0.22 + Math.random() * 0.35; burst(t, 0.045, 0.11, 'lowpass', 640, 1.2, 150); }
@@ -276,22 +276,23 @@ const Audio2 = (() => {
         if (musNext < ac.currentTime - 0.3) musNext = ac.currentTime + 0.05;
         while (musNext < ac.currentTime + 0.25) {
           if (musMode === 'race') { raceStep(musStep++, musNext); musNext += 60 / 140 / 4; continue; }
-          const s = musStep++, st = 60 / 118 / 4, k = s % 16, bar = Math.floor(s / 16) % 16, part = bar >> 2, ch = bar & 3;
+          const s = musStep++, st = 60 / 118 / 4, k = s % 16, bar = Math.floor(s / 16) % 16, part = bar >> 2, ch = bar & 3, cycle = Math.floor(s / 256) & 1, rest = cycle === 1 && part === 0;
           const swing = k % 2 ? st * 0.16 : 0, t = musNext + swing;
           const A3 = 220, root = A3 * Math.pow(2, ROOTS[ch] / 12) / 2, last = bar === 15;
-          // drums: the tamborzao kick, claps on two and four, busy hats, a fill into the top
-          if (k === 0 || k === 3 || k === 6 || k === 10 || k === 13) tone(130, t, 0.16, 'sine', 0.5, 42, musGain);
-          if (k === 4 || k === 12 || (last && k >= 12)) burst(t, 0.12, last && k > 12 ? 0.14 : 0.2, 'bandpass', 1500, 0.8, null, musGain);
-          if (k % 2 === 0) burst(t, 0.03, k % 4 === 2 ? 0.07 : 0.04, 'highpass', 8000, 1, null, musGain);
-          else burst(t, 0.05, 0.025, 'highpass', 6000, 1, null, musGain);
+          // drums: the tamborzao kick, claps on two and four, busy hats, a fill into the top (lighter breather on 2nd cycle intro)
+          if (k === 0 || k === 6 || k === 10 || (!rest && (k === 3 || k === 13))) tone(130, t, 0.16, 'sine', rest ? 0.38 : 0.5, 42, musGain);
+          if (k === 4 || k === 12 || (last && k >= 12)) burst(t, 0.12, last && k > 12 ? 0.14 : (rest ? 0.14 : 0.2), 'bandpass', 1500, 0.8, null, musGain);
+          if (k % 2 === 0) burst(t, 0.03, k % 4 === 2 ? 0.065 : 0.038, 'highpass', 8000, 1, null, musGain);
+          else burst(t, 0.05, 0.022, 'highpass', 6000, 1, null, musGain);
           if (k === 14) burst(t, 0.16, 0.05, 'highpass', 7000, 1, null, musGain);
-          if (k === 7 || k === 15) tone(380, t, 0.06, 'triangle', 0.06, 300, musGain); // a little cowbell-ish tick
-          // bass follows the kick, jumping the octave
-          if (k === 0 || k === 3 || k === 6 || k === 10 || k === 13) bassNote(root * (k === 6 || k === 13 ? 2 : 1), t, k === 0 ? 0.24 : 0.16, 0.26, musGain);
-          // offbeat chord stabs
-          if (k === 2 || k === 7 || k === 10) for (const n of CHORDS[ch]) pluck(A3 * Math.pow(2, n / 12), t, 0.12, 0.022, musGain);
-          // the hook (it sits out the first two bars so the groove lands first)
-          if (s >= 32 || bar >= 2) { const H = part === 2 ? HOOK_B : HOOK_A; for (const [p, n] of H[ch]) if (p === k) pluck(440 * Math.pow(2, n / 12), t, part === 2 ? 0.26 : 0.2, 0.06, musGain); }
+          if (!rest && (k === 7 || k === 15)) tone(380, t, 0.06, 'triangle', 0.055, 300, musGain);
+          // bass follows the kick, with an alternate syncopated bounce on every 2nd 16-bar cycle
+          const bassHit = cycle === 1 ? (k === 0 || k === 6 || k === 10 || k === 14) : (k === 0 || k === 3 || k === 6 || k === 10 || k === 13);
+          if (bassHit) bassNote(root * (k === 6 || k === 13 || k === 14 ? 2 : 1), t, k === 0 ? 0.24 : 0.16, rest ? 0.21 : 0.26, musGain);
+          // offbeat chord stabs (transposed up a fifth on 2nd cycle bar 2-3 for harmonic lift)
+          if (k === 2 || k === 7 || k === 10) for (const n of CHORDS[ch]) pluck(A3 * Math.pow(2, (n + (cycle === 1 && part === 1 ? 7 : 0)) / 12), t, 0.12, 0.022, musGain);
+          // the hook (sits out on the first two bars, and takes a breather during 2nd-cycle part 0)
+          if (!rest && (s >= 32 || bar >= 2)) { const H = part === 2 ? HOOK_B : HOOK_A; for (const [p, n] of H[ch]) if (p === k) pluck(440 * Math.pow(2, n / 12), t, part === 2 ? 0.26 : 0.2, 0.056, musGain); }
           musNext += st;
         }
       }, 60);

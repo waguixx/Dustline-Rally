@@ -267,6 +267,8 @@ function bankRun(run) {
   Save.store();
   out.board = stageBoard(stage, t);
   out.stagePos = out.board.find(r => r.you).pos;
+  out.rec = run.rec ? run.rec.slice() : null;
+  out.tel = run.tel ? run.tel.slice() : null;
   return out;
 }
 
@@ -383,5 +385,6 @@ function dailyBank(run) {
     daily: true, dateLbl: st.dateLbl || dailyDateLabel(), t, prev, newBest, medal,
     car: st.dailyCar, countryId: st.country.id, streak: dr.streak, bestStreak: dr.bestStreak,
     pay, credits, stagePos: 0, board: [],
+    rec: run.rec ? run.rec.slice() : null, tel: run.tel ? run.tel.slice() : null,
   };
 }

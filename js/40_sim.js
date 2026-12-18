@@ -308,7 +308,7 @@ function collideCar(run, car, fx) {
 function makeRun(W, carId, paint, mode, opt) {
   const run = {
     W, car: makeCar(carId, paint, opt), t: 0, state: mode === 'free' ? 'free' : 'count', count: 3.6, mode: mode || 'race',
-    split: 0, splitT: [], penalty: 0, hits: 0, resets: 0, wrongT: 0, tick: 0, runTick: 0, rec: [], finishT: 0, doneT: 0, topSpeed: 0, airT: 0, driftT: 0,
+    split: 0, splitT: [], penalty: 0, hits: 0, resets: 0, wrongT: 0, tick: 0, runTick: 0, rec: [], tel: [], _telBad: 0, finishT: 0, doneT: 0, topSpeed: 0, airT: 0, driftT: 0,
     wet: W.stage.weather === 'rain', msg: null,
   };
   placeCar(W, run.car, W.track.startI - 9, true);
@@ -327,7 +327,7 @@ function resetCar(run, penalty) {
     }
   }
   placeCar(run.W, car, fi);
-  run._sw = 0; run._tl = 0; run.wrongT = 0;
+  run._sw = 0; run._tl = 0; run.wrongT = 0; run._telBad = 1;
   run.dOn = false; run.dCur = 0; run.dCombo = 0; run.dGap = 0;
   if (typeof FF !== 'undefined' && (typeof G === 'undefined' || !G.run || G.run === run)) FF.air = false;
   if (run.state === 'run') {
@@ -374,8 +374,17 @@ function stepRun(run, inp, fx) {
     const ta = tr.a[clamp(car.fi | 0, 0, tr.n - 1)];
     const along = car.vx * Math.cos(ta) + car.vy * Math.sin(ta);
     if (along < -15) run.wrongT += dt; else run.wrongT = Math.max(0, run.wrongT - dt * 2);
+    if (car.hitT > 0 || !car.on) run._telBad = 1;
     const rt = run.runTick || 0;
-    if (rt % 12 === 0) run.rec.push(Math.round(car.x * 2), Math.round(car.y * 2), Math.round(car.a * 100));
+    if (rt % 12 === 0) {
+      run.rec.push(Math.round(car.x * 2), Math.round(car.y * 2), Math.round(car.a * 100));
+      if (run.tel && !run.isGhost) {
+        const maxV = 269 * car.spec.top * spdK();
+        const code = (car.hitT > 0 || !car.on || run._telBad) ? 2 : (driftK(car) > 0.45 && car.speed > 55) ? 1 : (car.speed > maxV * 0.56) ? 0 : 3;
+        run.tel.push(code);
+        run._telBad = 0;
+      }
+    }
     run.runTick = rt + 1;
   }
   // drift combo: each slide scores by angle and speed; slides strung together multiply; a knock or the grass loses it.

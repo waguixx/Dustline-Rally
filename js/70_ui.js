@@ -15,7 +15,7 @@ const UI = (() => {
   const fmt1 = (n) => n.toFixed(1).replace('.', LANG === 'pt' ? ',' : '.');
   const ordEn = (n) => { const v = n % 100; return n + (v >= 11 && v <= 13 ? 'th' : (['th', 'st', 'nd', 'rd'][n % 10] || 'th')); };
   const esc = (s) => typeof escHtml === 'function' ? escHtml(s) : String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
-  const clearTouch = () => { for (const k in holdIds) delete holdIds[k]; holdN = 0; const fl = $('t-float'); if (fl) fl.classList.remove('on', 'l', 'r'); };
+  const clearTouch = () => { for (const k in holdIds) delete holdIds[k]; holdN = 0; const ed = $('t-edges'); if (ed) ed.classList.remove('l', 'r', 'b'); };
   const clearDust = () => { const dv = $('h-dust'); if (dv) dv.style.opacity = '0'; };
   const ICON_BACK = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 4 6 12l9 8" fill="none" stroke="currentColor" stroke-width="3"/></svg>';
   const ICON_FWD = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 4l9 8-9 8" fill="none" stroke="currentColor" stroke-width="3"/></svg>';
@@ -49,6 +49,33 @@ const UI = (() => {
     const dot = (i, col) => { c.fillStyle = col; c.beginPath(); c.arc(ox + (m.pts[i] - m.x0) * sc, oy + (m.pts[i + 1] - m.y0) * sc, lw * 1.5, 0, TAU); c.fill(); };
     dot(0, '#46d98a'); dot(m.pts.length - 2, '#ff5a5a');
     return { sc, ox, oy, m };
+  }
+  function drawTelemetry(cv, st, o) {
+    if (!cv || !st) return;
+    const m = miniOf(st), c = cv.getContext('2d'), W = cv.width, H = cv.height, pad = 10;
+    c.clearRect(0, 0, W, H);
+    const sc = Math.min((W - pad * 2) / (m.x1 - m.x0 || 1), (H - pad * 2) / (m.y1 - m.y0 || 1));
+    const ox = (W - (m.x1 - m.x0) * sc) / 2, oy = (H - (m.y1 - m.y0) * sc) / 2;
+    c.lineJoin = c.lineCap = 'round';
+    // subtle base track underneath
+    c.strokeStyle = 'rgba(21,23,28,0.16)'; c.lineWidth = 4; c.beginPath();
+    for (let i = 0; i < m.pts.length; i += 2) { const x = ox + (m.pts[i] - m.x0) * sc, y = oy + (m.pts[i + 1] - m.y0) * sc; if (i) c.lineTo(x, y); else c.moveTo(x, y); }
+    c.stroke();
+    // coloured telemetry segments
+    if (o && o.rec && o.tel && o.tel.length > 1) {
+      const COL = ['#34c77b', '#ff9a2e', '#ff4a3a', '#8b93a6'];
+      c.lineWidth = 3.2;
+      const n = Math.min(o.tel.length, Math.floor(o.rec.length / 3));
+      for (let i = 1; i < n; i++) {
+        const x0 = ox + (o.rec[(i - 1) * 3] / 2 - m.x0) * sc, y0 = oy + (o.rec[(i - 1) * 3 + 1] / 2 - m.y0) * sc;
+        const x1 = ox + (o.rec[i * 3] / 2 - m.x0) * sc, y1 = oy + (o.rec[i * 3 + 1] / 2 - m.y0) * sc;
+        if (Math.hypot(x1 - x0, y1 - y0) > 28) continue; // skip teleport across reset
+        c.strokeStyle = COL[o.tel[i]] || COL[3];
+        c.beginPath(); c.moveTo(x0, y0); c.lineTo(x1, y1); c.stroke();
+      }
+    }
+    const dot = (i, col) => { c.fillStyle = col; c.strokeStyle = '#fff'; c.lineWidth = 1.5; c.beginPath(); c.arc(ox + (m.pts[i] - m.x0) * sc, oy + (m.pts[i + 1] - m.y0) * sc, 4, 0, TAU); c.fill(); c.stroke(); };
+    dot(0, '#34c77b'); dot(m.pts.length - 2, '#ff4a3a');
   }
   function drawCar(cv, id, paint, a) {
     const c = cv.getContext('2d'); c.imageSmoothingEnabled = false; c.clearRect(0, 0, cv.width, cv.height);
@@ -183,15 +210,22 @@ const UI = (() => {
     },
     garage(from) {
       if (from) { garageFrom = from; garageIdx = Math.max(0, CARS.findIndex(c => c.id === Save.d.car)); garTab = 'car'; }
-      const pt = LANG === 'pt', c0 = CARS[garageIdx], c = tunedSpec(c0.id), owned = isOwned(c.id), cur = Save.d.car === c.id, u = upOf(c.id);
-      const st = (label, v) => '<div class="stat"><span>' + label + '</span><div class="tr"><i style="width:' + Math.round(clamp(v, 0.05, 1) * 100) + '%"></i></div></div>';
+      const pt = LANG === 'pt', c0 = CARS[garageIdx], c = tunedSpec(c0.id), owned = isOwned(c.id), cur = Save.d.car === c.id, u = upOf(c.id), eq = cur ? c : tunedSpec(Save.d.car);
+      const st = (label, v, rv) => {
+        const pv = clamp(v, 0.05, 1) * 100, pr = cur || rv == null ? pv : clamp(rv, 0.05, 1) * 100;
+        let inner;
+        if (!cur && pv > pr + 0.4) inner = '<i style="width:' + pr.toFixed(1) + '%"></i><em class="up" style="left:' + pr.toFixed(1) + '%;width:' + (pv - pr).toFixed(1) + '%"></em>';
+        else if (!cur && pv < pr - 0.4) inner = '<i style="width:' + pv.toFixed(1) + '%"></i><em class="dn" style="left:' + pv.toFixed(1) + '%;width:' + (pr - pv).toFixed(1) + '%"></em>';
+        else inner = '<i style="width:' + pv.toFixed(1) + '%"></i>';
+        return '<div class="stat"><span>' + label + '</span><div class="tr">' + inner + '</div></div>';
+      };
       const tabs = [['car', pt ? 'Carros' : 'Cars'], ['up', pt ? 'Melhorias' : 'Upgrades'], ['vis', 'Visual']];
       const buyFirst = '<p class="note gnote">' + (pt ? 'Compre este carro na aba Carros para melhorar e personalizar.' : 'Buy this car in the Cars tab to upgrade and customise it.') + '</p>';
       let body;
       if (garTab === 'up') body = owned ? '<div class="shop panel">' + UP_KINDS.map(k => '<div class="uprow"><div><b>' + esc(T(k[1])) + '</b><span>' + esc(T(k[2])) + '</span>' + upBar(c.id, k[0], u[k[0]]) + '</div><div class="lv">' + [0, 1, 2].map(i => '<i class="' + (i < u[k[0]] ? 'on' : '') + '"></i>').join('') + '</div>' + (u[k[0]] >= 3 ? '<span class="chip">Max</span>' : '<button type="button" class="btn sm" data-a="upg" data-v="' + k[0] + '"' + (Save.d.credits >= UP_COST[u[k[0]]] ? '' : ' disabled') + '>' + (pt ? 'Melhorar' : 'Upgrade') + '<small>' + fmtCr(UP_COST[u[k[0]]]) + ' CR</small></button>') + '</div>').join('') + '</div>' : buyFirst;
       else if (garTab === 'vis') body = owned ? (c.id === 'quadrado' ? '<p class="note gnote">' + (pt ? 'A escada no teto vem de fábrica no Quadrado.' : 'The Quadrado comes with its roof ladder.') + '</p>' : '') + custPanel(c.id, true) : buyFirst;
       else body = '<div class="ginfo"><span class="pix" style="color:var(--hot)">' + (garageIdx + 1) + ' / ' + CARS.length + ' · ' + ({ fwd: 'Front-wheel drive', rwd: 'Rear-wheel drive', awd: 'All-wheel drive' })[c.drive] + '</span><p>' + esc(c.tag) + '</p>' +
-        st('Power', (c.power - 0.7) / 0.55) + st('Top speed', (c.top - 0.75) / 0.38) + st('Grip', (c.grip - 0.85) / 0.25) + st('Steering', (c.steer - 0.85) / 0.3) + st('Loose ground', (c.loose - 0.85) / 0.47) +
+        st('Power', (c.power - 0.7) / 0.55, (eq.power - 0.7) / 0.55) + st('Top speed', (c.top - 0.75) / 0.38, (eq.top - 0.75) / 0.38) + st('Grip', (c.grip - 0.85) / 0.25, (eq.grip - 0.85) / 0.25) + st('Steering', (c.steer - 0.85) / 0.3, (eq.steer - 0.85) / 0.3) + st('Loose ground', (c.loose - 0.85) / 0.47, (eq.loose - 0.85) / 0.47) +
         '<div class="acts">' + (owned ? '<button type="button" class="btn go" data-a="gselect"' + (cur ? ' disabled' : '') + '>' + (cur ? 'Your car' : 'Drive this car') + '</button>' : '<button type="button" class="btn go" data-a="gbuy"' + (Save.d.credits >= c.price ? '' : ' disabled') + '>Buy<small>' + fmtCr(c.price) + ' credits' + (Save.d.credits >= c.price ? '' : ' · ' + fmtCr(c.price - Save.d.credits) + ' short') + '</small></button>') + '</div></div>';
       return '<section class="screen">' + bar('Garage', garageFrom === 'rally' ? 'rally' : garageFrom === 'res' ? 'resback' : 'title') + '<div class="scroll"><div class="wrap garu">' +
         '<div class="gbox"><div class="gview"><canvas id="turn" width="96" height="62" aria-label="' + esc(c.name) + '"></canvas>' +
@@ -271,9 +305,10 @@ const UI = (() => {
       const medalChip = o.medal ? '<span class="chip ' + ['', 'bronze', 'silver', 'gold'][o.medal] + '">' + MEDAL_NAMES[o.medal] + ' medal</span>' : '<span class="chip">No medal · bronze is ' + fmtTime(mt[0]) + '</span>';
       const delta = o.prev == null ? '<span class="chip good">First time set</span>' : o.newBest ? '<span class="chip good">New best ' + fmtDelta(o.t - o.prev) + '</span>' : '<span class="chip bad">' + fmtDelta(o.t - o.prev) + ' off your best</span>';
       const nextM = o.medal < 3 ? 'Next: ' + MEDAL_NAMES[o.medal + 1].toLowerCase() + ' at ' + fmtTime(mt[o.medal]) : 'Every medal on this stage is yours';
+      const telBox = (o.rec && o.tel && o.tel.length > 1) ? '<div class="rt-tel"><canvas id="telcv" width="128" height="128" aria-label="Telemetry"></canvas><div class="rt-leg"><span><i style="background:#34c77b"></i>' + (pt ? 'Rápido' : 'Fast') + '</span><span><i style="background:#ff9a2e"></i>Drift</span><span><i style="background:#ff4a3a"></i>' + (pt ? 'Batida' : 'Hit') + '</span></div></div>' : '';
       if (o.daily) {
         const car = CAR_BY_ID[o.car] || CARS[0];
-        return '<section class="screen">' + bar(pt ? 'Desafio do Dia' : 'Daily Challenge', 'title') + '<div class="scroll"><div class="wrap"><div class="plate rtime"><span class="pix">' + (pt ? 'DESAFIO DO DIA · ' : 'DAILY · ') + esc(o.dateLbl || '') + ' · ' + esc(c.name) + ' · ' + esc(car.name) + '</span><div class="big">' + fmtTime(o.t) + '</div><div class="sub">' + medalChip + delta + '<span class="chip">' + (pt ? 'Sequência: ' : 'Streak: ') + (o.streak || 1) + 'd</span></div></div>' +
+        return '<section class="screen">' + bar(pt ? 'Desafio do Dia' : 'Daily Challenge', 'title') + '<div class="scroll"><div class="wrap"><div class="plate rtime"><div class="rt-row"><div class="rt-main"><span class="pix">' + (pt ? 'DESAFIO DO DIA · ' : 'DAILY · ') + esc(o.dateLbl || '') + ' · ' + esc(c.name) + ' · ' + esc(car.name) + '</span><div class="big">' + fmtTime(o.t) + '</div><div class="sub">' + medalChip + delta + '<span class="chip">' + (pt ? 'Sequência: ' : 'Streak: ') + (o.streak || 1) + 'd</span></div></div>' + telBox + '</div></div>' +
           '<div style="max-width:520px;margin:10px auto 0;display:flex;flex-direction:column;gap:10px"><div class="panel pay"><h3 class="pix" style="color:var(--mute);margin:0 0 4px;font-weight:400">' + (pt ? 'Recompensas de hoje' : 'Today\'s rewards') + '</h3>' + (o.pay.length ? o.pay.map(p => '<div><span>' + esc(p[0]) + '</span><span class="num">+' + fmtCr(p[1]) + '</span></div>').join('') : '<div><span>' + (pt ? 'Prêmio de hoje já recebido' : 'Today\'s reward already claimed') + '</span><span class="num">+0</span></div>') + '<div><span>Total</span><span class="num">+' + fmtCr(o.credits) + ' CR</span></div></div>' + nudgeCardHtml() + '<p class="note" style="margin:0">' + nextM + '</p>' +
           '<div class="acts"><button type="button" class="btn go" data-a="daily">' + (pt ? 'Correr de novo' : 'Retry') + '</button><button type="button" class="btn" data-a="sharecard">' + (pt ? 'Cartão' : 'Card') + '</button><button type="button" class="btn" data-a="title">' + (pt ? 'Início' : 'Home') + '</button></div></div></div></div></section>';
       }
@@ -284,7 +319,7 @@ const UI = (() => {
       if (o.champion) news += '<div class="news">You are the Dustline champion.</div>';
       const nxt = nextAfter(st);
       const stag = st.bonus ? 'BONUS' : 'SS' + (st.si + 1);
-      return '<section class="screen">' + bar('Stage complete', 'rally') + '<div class="scroll"><div class="wrap"><div class="plate rtime"><span class="pix">' + stag + ' · ' + esc(st.name) + ' · ' + esc(c.name) + '</span><div class="big">' + fmtTime(o.t) + '</div><div class="sub">' + medalChip + delta + '<span class="chip">P' + o.stagePos + ' of 8</span></div></div>' + news +
+      return '<section class="screen">' + bar('Stage complete', 'rally') + '<div class="scroll"><div class="wrap"><div class="plate rtime"><div class="rt-row"><div class="rt-main"><span class="pix">' + stag + ' · ' + esc(st.name) + ' · ' + esc(c.name) + '</span><div class="big">' + fmtTime(o.t) + '</div><div class="sub">' + medalChip + delta + '<span class="chip">P' + o.stagePos + ' of 8</span></div></div>' + telBox + '</div></div>' + news +
         '<div class="res"><div class="panel side"><h3>Stage times</h3>' + boardRows(o.board, timeCells) + '</div><div style="display:flex;flex-direction:column;gap:10px"><div class="panel pay"><h3 class="pix" style="color:var(--mute);margin:0 0 4px;font-weight:400">Prize money</h3>' + o.pay.map(p => '<div><span>' + esc(p[0]) + '</span><span class="num">+' + fmtCr(p[1]) + '</span></div>').join('') + '<div><span>Total</span><span class="num">+' + fmtCr(o.credits) + ' CR</span></div></div>' + nudgeCardHtml() + '<p class="note" style="margin:0">' + nextM + (G.run && G.run.penalty ? ' · includes ' + G.run.penalty + 's of penalties' : '') + '</p>' +
         '<div class="acts">' + (o.champion || o.seasonDone ? '<button type="button" class="btn go" data-a="champ">Season finale</button>' : nxt ? '<button type="button" class="btn go" data-a="drive" data-v="' + esc(nxt.id) + '">Next stage<small>' + esc(nxt.name) + '</small></button>' : '<button type="button" class="btn go" data-a="rally" data-v="' + st.ci + '">Rally board</button>') + '<button type="button" class="btn" data-a="drive" data-v="' + esc(st.id) + '">Retry</button><button type="button" class="btn" data-a="sharecard">' + (LANG === 'pt' ? 'Cartão' : 'Card') + '</button></div></div></div></div></div></section>';
     },
@@ -302,6 +337,7 @@ const UI = (() => {
       const up = () => { px = null; }; cv.addEventListener('pointerup', up); cv.addEventListener('pointercancel', up);
     },
     rally(ci) { document.querySelectorAll('[data-mini]').forEach(cv => drawMini(cv, STAGE_BY_ID[cv.dataset.mini], 14, 4)); drawCar($('pickcar'), Save.d.car, Save.d.paint[Save.d.car] || 0, 0.5); },
+    results(o) { const cv = $('telcv'); if (cv) drawTelemetry(cv, lastStage || (G.W && G.W.stage), o); },
     settings() {
       const v = $('vol');
       v.addEventListener('input', () => { set().vol = +v.value; Audio2.setVol(+v.value); });
@@ -809,8 +845,14 @@ const UI = (() => {
     // surface call-outs
     if (car.on && car.surf !== lastSurf && run.state === 'run') { if (lastSurf >= 0 && car.surf < 9) { $('h-surf').textContent = T(SURFS[car.surf].name); $('h-surf').hidden = false; surfT = 2.2; } lastSurf = car.surf; }
     if (surfT > 0) { surfT -= dt; if (surfT <= 0) $('h-surf').hidden = true; }
-    { const hd = $('h-drift'), fl = $('t-float');
-      fl.classList.toggle('l', !!(run._holdT > 0 && run._holdDir < 0)); fl.classList.toggle('r', !!(run._holdT > 0 && run._holdDir > 0));
+    { const hd = $('h-drift'), ed = $('t-edges');
+      if (ed) {
+        const tilt = steerMode() === 'tilt';
+        const brk = car.brk > 0.1 || (tilt && holdN > 0) || (!tilt && holdN >= 2);
+        ed.classList.toggle('l', !brk && !!(run._holdT > 0 && run._holdDir < 0));
+        ed.classList.toggle('r', !brk && !!(run._holdT > 0 && run._holdDir > 0));
+        ed.classList.toggle('b', !!brk);
+      }
       if (run.dLost > 0) { run.dLost -= dt; hd.hidden = false; hd.className = 'lost'; hd.firstElementChild.textContent = T('Lost it'); hd.lastElementChild.textContent = ''; }
       else if (run.pfShow > 0) { run.pfShow -= dt; hd.hidden = false; if (hd.className !== 'pf') { hd.className = 'pf'; } hd.firstElementChild.textContent = 'PERFECT'; hd.lastElementChild.textContent = '+' + Math.round(run.pfBonus || 0) + (run.dCombo > 1 ? ' x' + run.dCombo : ''); }
       else if (run.dOn && run.dCur > 3) { hd.hidden = false; { const cl = (run.dEdge || 1) >= 3 ? 'hot e' + run.dEdge : ''; if (hd.className !== cl) hd.className = cl; } hd.firstElementChild.textContent = Math.round(run.dCur); hd.lastElementChild.textContent = T('Drift') + (run.dCombo > 1 ? ' x' + run.dCombo : ''); if ((run.dEdge || 1) > 1) { const em = document.createElement('em'); em.textContent = T('Edge') + ' x' + run.dEdge; hd.lastElementChild.appendChild(em); } }
@@ -1010,7 +1052,17 @@ const UI = (() => {
     $('h-pause').addEventListener('click', () => { Audio2.init(); pause(); });
     $('h-reset').addEventListener('click', () => { doReset(); });
     // a finger on the left or right half of the screen steers that way (two fingers brake); with Tilt any finger brakes
-    { const stage = $('stage'), fl = $('t-float');
+    { const stage = $('stage'), ed = $('t-edges');
+      const syncEdges = () => {
+        if (!ed) return;
+        const tilt = steerMode() === 'tilt';
+        if (!holdN) { ed.classList.remove('l', 'r', 'b'); return; }
+        const brk = tilt || holdN >= 2;
+        if (brk) { ed.classList.remove('l', 'r'); ed.classList.add('b'); return; }
+        let l = false, r = false;
+        for (const k in holdIds) { if (holdIds[k].dir < 0) l = true; else r = true; }
+        ed.classList.toggle('l', l && !r); ed.classList.toggle('r', r && !l); ed.classList.toggle('b', l && r);
+      };
       const down = (e) => {
         if (G.state !== 'race' || screen !== '') return;
         if (e.pointerType === 'mouse' && e.button !== 0) return;
@@ -1020,20 +1072,19 @@ const UI = (() => {
         const dir = e.clientX < window.innerWidth / 2 ? -1 : 1;
         holdIds[e.pointerId] = { x: e.clientX, y: e.clientY, dir };
         holdN = Object.keys(holdIds).length;
-        fl.style.left = e.clientX + 'px'; fl.style.top = e.clientY + 'px'; fl.classList.add('on');
+        syncEdges();
       };
       const move = (e) => {
         const h = holdIds[e.pointerId]; if (!h) return;
         if (e.pointerType === 'mouse' && e.buttons === 0) { up(e); return; }
         h.x = e.clientX; h.y = e.clientY; h.dir = e.clientX < window.innerWidth / 2 ? -1 : 1;
-        fl.style.left = h.x + 'px'; fl.style.top = h.y + 'px';
+        syncEdges();
       };
       const up = (e) => {
         if (!holdIds[e.pointerId]) return;
         delete holdIds[e.pointerId];
-        const ks = Object.keys(holdIds); holdN = ks.length;
-        if (!holdN) fl.classList.remove('on', 'l', 'r');
-        else { const h = holdIds[ks[ks.length - 1]]; fl.style.left = h.x + 'px'; fl.style.top = h.y + 'px'; }
+        holdN = Object.keys(holdIds).length;
+        syncEdges();
       };
       stage.addEventListener('pointerdown', down);
       window.addEventListener('pointermove', move);
