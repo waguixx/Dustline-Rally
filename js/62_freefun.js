@@ -136,12 +136,13 @@ function rachaStep(run, dt, pf, fi, fs) {
   if (FF.cool > 0) FF.cool -= dt;
   if (!rc && FF.cool <= 0 && fi > r0 - 120 && fi < r0 - 40 && FF.rpark) {
     const tierIdx = clamp(fs.rachaLv || 0, 0, FF_RACHA_TIERS.length - 1), tier = FF_RACHA_TIERS[tierIdx];
-    const basePool = tier.cars ? CARS.filter(c => tier.cars.includes(c.id)) : CARS;
-    const pool = basePool.filter(c => c.id !== car.spec.id);
-    const sp = (pool.length ? pool : CARS)[(Math.random() * (pool.length ? pool.length : CARS.length)) | 0];
+    // the rival was picked and its car built and baked beforehand (loading screen, or the calm after the last racha)
+    let nx = FF.next;
+    if (!nx || nx.tierIdx !== tierIdx || nx.id === car.spec.id) nx = ffPickRival(car.spec.id, tierIdx);
+    FF.next = null;
     const names = ['Tonhão', 'Biel', 'Cleitinho', 'Rafinha', 'Zé do Posto', 'Juninho'];
-    rc = FF.rc = { st: 'invite', t: 0, tierIdx, tier, id: sp.id, paint: (Math.random() * sp.paints.length) | 0, name: names[(Math.random() * names.length) | 0], r0, r1 };
-    G.ghost = { x: FF.rpark.x, y: FF.rpark.y, a: FF.rpark.a, model: carModel(sp.id, rc.paint), solid: true };
+    rc = FF.rc = { st: 'invite', t: 0, tierIdx, tier, id: nx.id, paint: nx.paint, name: names[(Math.random() * names.length) | 0], r0, r1 };
+    G.ghost = { x: FF.rpark.x, y: FF.rpark.y, a: FF.rpark.a, model: nx.model || carModel(nx.id, nx.paint), solid: true };
     btn.textContent = ffL('Aceitar racha Nv ', 'Accept race Lv ') + (tierIdx + 1); btn.hidden = false; btn.onclick = () => rachaGo(run);
     const goal = ffL('Até a igreja', 'To the church');
     ffMsg(rc.name + ffL(' chama pra um racha Nv ' + (tierIdx + 1) + '!', ' wants a Lv ' + (tierIdx + 1) + ' race!'),
@@ -150,7 +151,7 @@ function rachaStep(run, dt, pf, fi, fs) {
   }
   if (!rc) return;
   rc.t += dt;
-  if (rc.st === 'invite') { if (rc.t > 9 || fi > r0 + 60 || fi < r0 - 200) { btn.hidden = true; G.ghost = null; FF.rc = null; FF.cool = 30; } return; }
+  if (rc.st === 'invite') { if (rc.t > 9 || fi > r0 + 60 || fi < r0 - 200) { btn.hidden = true; FF.next = { tierIdx: rc.tierIdx, id: rc.id, paint: rc.paint, model: G.ghost && G.ghost.model }; G.ghost = null; FF.rc = null; FF.cool = 30; } return; }
   if (rc.st === 'count') {
     for (const [c, s] of [[car, rc.ps], [rc.run.car, rc.rs]]) { c.x = s.x; c.y = s.y; c.a = s.a; c.vx = c.vy = c.w = c.vf = c.vl = c.speed = 0; c.fi = rc.r0; }
     if (rc.t >= 3) {
@@ -166,7 +167,7 @@ function rachaStep(run, dt, pf, fi, fs) {
       if (n !== rc.lastN) { rc.lastN = n; UI.count(n); if (Audio2.beep) Audio2.beep(n); else Audio2.click && Audio2.click(); }
     }
   } else if (rc.st === 'race' || rc.st === 'end') {
-    const rr = rc.run; botDrive(rr, rc.skill, rc.inp); stepRun(rr, rc.inp, null);
+    const rr = rc.run; if ((rr.tick & 1) === 0 || rc.inp.steer == null) botDrive(rr, rc.skill, rc.inp); stepRun(rr, rc.inp, null);
     const LP = tr.finishI - tr.startI;
     let df = fi - rc.lastFi; if (df < -LP / 2) df += LP; else if (df > LP / 2) df -= LP;
     rc.pp += clamp(df, -2, 1.5); rc.lastFi = fi;
@@ -178,8 +179,10 @@ function rachaStep(run, dt, pf, fi, fs) {
     const gap = rc.rp - rc.pp, baseSk = rc.tier.skill;
     rc.skill = clamp(baseSk - gap * 0.0012, baseSk - 0.14, Math.min(1.06, baseSk + 0.09));
     G.ghost.x = rr.car.x; G.ghost.y = rr.car.y; G.ghost.a = rr.car.a;
-    const span = Math.max(1, rc.r1 - rc.r0);
-    bar.firstElementChild.style.left = clamp((rc.rp - rc.r0) / span * 100, 0, 100) + '%'; bar.lastElementChild.style.left = clamp((rc.pp - rc.r0) / span * 100, 0, 100) + '%';
+    // the progress bar moves in steps of half a percent: writing a style 120 times a second makes the phone lay out the HUD each time
+    const span = Math.max(1, rc.r1 - rc.r0), bR = Math.round(clamp((rc.rp - rc.r0) / span * 200, 0, 200)), bP = Math.round(clamp((rc.pp - rc.r0) / span * 200, 0, 200));
+    if (bR !== rc.bR) { rc.bR = bR; bar.firstElementChild.style.left = bR / 2 + '%'; }
+    if (bP !== rc.bP) { rc.bP = bP; bar.lastElementChild.style.left = bP / 2 + '%'; }
     if (rc.st === 'race') {
       if (rc.cp1 && rc.cp2 && rc.pp >= rc.r1) {
         rc.st = 'end'; rc.t = 0;
@@ -194,18 +197,38 @@ function rachaStep(run, dt, pf, fi, fs) {
         rc.st = 'end'; rc.t = 0; const fee = Math.min(rc.tier.fee, Save.d.credits); ffPay(-fee);
         ffMsg(rc.name + ffL(' chegou primeiro.', ' got there first.'), ffL('Você paga a gasolina: −', 'You pay for the fuel: −') + fee + ' CR'); FF.msgT = 4;
       }
-    } else if (rc.t > 3.5) { G.ghost = null; FF.rc = null; FF.cool = 25; bar.hidden = true; }
+    } else if (rc.t > 3.5) { G.ghost = null; FF.rc = null; FF.cool = 25; bar.hidden = true; ffPrepNext(car.spec.id); }
   }
+}
+// pick the next racha rival and get its car ready: built now, baked a little per frame (or right away while loading)
+function ffPickRival(playerId, tierIdx) {
+  if (tierIdx == null) { const fs = ffSave(); tierIdx = clamp(fs.rachaLv || 0, 0, FF_RACHA_TIERS.length - 1); }
+  const tier = FF_RACHA_TIERS[tierIdx];
+  const basePool = tier.cars ? CARS.filter(c => tier.cars.includes(c.id)) : CARS;
+  const pool = basePool.filter(c => c.id !== playerId), from = pool.length ? pool : CARS;
+  const sp = from[(Math.random() * from.length) | 0];
+  return { tierIdx, id: sp.id, paint: (Math.random() * sp.paints.length) | 0, model: null };
+}
+function ffPrepNext(playerId, now) {
+  const nx = FF.next = ffPickRival(playerId);
+  nx.model = carModel(nx.id, nx.paint);
+  const sc = nx.model.hd ? (nx.model.trackScale || 0.5) : 1;
+  if (now) bakeModel(nx.model, 48, sc); else bakeModelAsync(nx.model, 48, sc);
+}
+// while the open map loads: the traffic cars and the first racha rival are built and baked, so none of it happens mid-drive
+function freePrewarm(playerId) {
+  for (let k = 0; k < TRAFFIC.length; k++) { const id = TRAFFIC[k][0], sp = CAR_BY_ID[id]; const m = carModel(id, (k * 3 + 1) % sp.paints.length); bakeModel(m, 48, m.hd ? 0.5 : 1); }
+  ffPrepNext(playerId, true);
 }
 const TRAFFIC = [['besouro', 400], ['kombosa', 1050], ['quadrado', 1650], ['opalao', 820]];
 function trafficStep(run, dt) {
   const W = run.W, car = run.car;
   if (!FF.traffic) { FF.traffic = []; FF._trNext = 0; G.extra = []; }
-  if (FF._trNext < TRAFFIC.length && (run.tick % 10 === 0)) {
+  if (FF._trNext < TRAFFIC.length && (run.tick % 4 === 0)) {
     const k = FF._trNext++, [id, fi] = TRAFFIC[k];
     const sp = CAR_BY_ID[id], r = makeRun(W, id, (k * 3 + 1) % sp.paints.length, 'free', { stock: true });
     r.car.model = carModel(id, (k * 3 + 1) % sp.paints.length);
-    if (typeof bakeModel === 'function') bakeModel(r.car.model, 48, r.car.model.hd ? 0.5 : 1);
+    bakeModelAsync(r.car.model, 48, r.car.model.hd ? 0.5 : 1); // already baked while loading; otherwise a bit per frame
     placeCar(W, r.car, Math.min(fi, W.track.finishI - 20));
     FF.traffic.push({ r, inp: {}, cap: 95 + k * 12 });
     G.extra = FF.traffic.map(t => ({ x: t.r.car.x, y: t.r.car.y, a: t.r.car.a, model: t.r.car.model }));
@@ -254,7 +277,7 @@ function rachaGo(run) {
   FF.prevFi = rc.r0;
   document.getElementById('h-rbar').hidden = false;
 }
-function freeReset() { FF.W = null; FF.rc = null; FF.fails = 0; FF.gateCombo = 0; FF.gateComboT = 0; FF.gateCd = {}; FF.air = false; FF.pingT = 0; G.ghost = null; G.ghostBot = null; FF.traffic = null; G.extra = null; for (const id of ['h-racha', 'h-rbar']) { const e = document.getElementById(id); if (e) e.hidden = true; } for (const id of ['h-ff', 'h-fmsg']) { const e = document.getElementById(id); if (e) { e.innerHTML = ''; e.classList.remove('on'); } } }
+function freeReset() { FF.W = null; FF.rc = null; FF.next = null; FF.fails = 0; FF.gateCombo = 0; FF.gateComboT = 0; FF.gateCd = {}; FF.air = false; FF.pingT = 0; G.ghost = null; G.ghostBot = null; FF.traffic = null; G.extra = null; for (const id of ['h-racha', 'h-rbar']) { const e = document.getElementById(id); if (e) e.hidden = true; } for (const id of ['h-ff', 'h-fmsg']) { const e = document.getElementById(id); if (e) { e.innerHTML = ''; e.classList.remove('on'); } } }
 function stepGame(dt) {
   if (G.chunkBoost > 0) G.chunkBoost -= dt;
   if (G.run && G.run.end) { if (G.run.cpHit) endNext(G.run); else endPrebuild(G.run); if (G.run.end.tod) endTod(G.run.end, endDist(G.run) / 1000, dt); }
@@ -319,6 +342,7 @@ function frame(now) {
   else if (G.state === 'race' && !G.dprCap && (window.devicePixelRatio || 1) > 1.3) { G.slowT2 = G.fps < 32 ? (G.slowT2 || 0) + dt : 0; if (G.slowT2 > 5) { G.dprCap = 1.25; window.dispatchEvent(new Event('resize')); } }
   renderFrame(G, rdt);
   if (hasUI) UI.hud(G, rdt);
+  pumpBakes(performance.now() + 3);
 }
 
 function boot() {

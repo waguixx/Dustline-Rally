@@ -155,6 +155,7 @@ function loadStage(stageId, carId, paint, opts) {
           prog(0.75 + 0.25 * k / list.length, 'Painting the ground');
           if (k < list.length) return setTimeout(gen, 0);
           setupGhost(W, stage, carId, paint, opts);
+          if (stage.free && !opts.attract && typeof freePrewarm === 'function') freePrewarm(carId);
           if (G.run && G.run.car && G.run.car.model && G.run.car.model.hd && (V.quality === 0 || G.carBaked) && typeof bakeModel === 'function') {
             bakeModel(G.run.car.model, 48, G.run.car.model.trackScale || 0.5);
           }

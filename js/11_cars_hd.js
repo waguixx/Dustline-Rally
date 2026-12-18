@@ -547,6 +547,7 @@
     if (typeof FF !== 'undefined' && FF) {
       if (FF.traffic) for (let i = 0; i < FF.traffic.length; i++) if (FF.traffic[i] && FF.traffic[i].r && FF.traffic[i].r.car && FF.traffic[i].r.car.model) used.add(FF.traffic[i].r.car.model);
       if (FF.rc && FF.rc.run && FF.rc.run.car && FF.rc.run.car.model) used.add(FF.rc.run.car.model);
+      if (FF.next && FF.next.model) used.add(FF.next.model);
     }
     return used;
   }

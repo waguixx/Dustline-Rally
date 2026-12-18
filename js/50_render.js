@@ -386,6 +386,29 @@ function drawWeather0(ctx, dt, t, car) {
 // ----- the frame -----
 const _ord = [], _key = new Float32Array(4096), _dx = new Float32Array(4096), _dy = new Float32Array(4096);
 const _item = [];
+// spare frame time paints the ground that is coming up, a few rows at a time: first along the road ahead, then around
+// where the camera will be in about a second (off-road in the open map, or when the road bends back)
+function prefetchGround(world, run, wcx, wcy, vr, until) {
+  if (performance.now() >= until) return;
+  const tr = world.track, car = run.car;
+  if (car.fi >= 0) for (let a = 20; a <= 260; a += 24) {
+    trackPoint(tr, car.fi + a + car.speed / 5, 0, _pf);
+    const cx = Math.floor(_pf.x / CS), cy = Math.floor(_pf.y / CS);
+    for (let oy = -1; oy <= 1; oy++) for (let ox = -1; ox <= 1; ox++) {
+      if (world.chunks.get(chunkKey(cx + ox, cy + oy))) continue;
+      if (!pumpChunk(world, cx + ox, cy + oy, until) || performance.now() >= until) return;
+    }
+  }
+  const lead = 0.9, px = wcx + (car.vx || 0) * lead, py = wcy + (car.vy || 0) * lead, r = vr + CS * 0.6;
+  const c0x = Math.floor((px - r) / CS), c1x = Math.floor((px + r) / CS), c0y = Math.floor((py - r) / CS), c1y = Math.floor((py + r) / CS);
+  let bx = 0, by = 0, bd = 1e18;
+  for (let cy = c0y; cy <= c1y; cy++) for (let cx = c0x; cx <= c1x; cx++) {
+    if (world.chunks.get(chunkKey(cx, cy))) continue;
+    const dx = cx * CS + CS / 2 - px, dy = cy * CS + CS / 2 - py, d = dx * dx + dy * dy;
+    if (d < bd) { bd = d; bx = cx; by = cy; }
+  }
+  if (bd < 1e18) pumpChunk(world, bx, by, until);
+}
 function renderFrame(G, dt) {
   if (!G || G.state === 'loading' || !G.W || !G.run) return;
   const ctx = V.ctx, W = V.W, H = V.H, world = G.W, run = G.run;
@@ -404,14 +427,16 @@ function renderFrame(G, dt) {
   const vr = Math.hypot(W / 2, H / 2 / SQ) + 4;
   const c0x = Math.floor((wcx - vr) / CS), c1x = Math.floor((wcx + vr) / CS), c0y = Math.floor((wcy - vr) / CS), c1y = Math.floor((wcy + vr) / CS);
   ctx.setTransform(cam.a, cam.b, cam.c, cam.d, cam.e, cam.f);
-  let budget = G.chunkBoost > 0 ? 4 : G.chunkBudget || 2;
+  // painting ground costs time: a piece on screen that is not ready yet gets a few milliseconds a frame and is drawn once
+  // done (the plain ground colour shows meanwhile), so a fast car never freezes the game waiting for it
+  const tg0 = performance.now(), gUntil = tg0 + (G.chunkBoost > 0 ? 14 : G.chunkMs || 6);
   const half = CS / 2, cr = CS * 0.72;
   for (let cy = c0y; cy <= c1y; cy++) for (let cx = c0x; cx <= c1x; cx++) {
     const mx = cx * CS + half, my = cy * CS + half;
     const sx = scrX(mx, my), sy = scrY(mx, my);
     if (sx < -cr || sx > W + cr || sy < -cr || sy > H + cr) continue;
     let ch = world.chunks.get(chunkKey(cx, cy));
-    if (!ch) { if (budget > 0) { budget--; ch = getChunk(world, cx, cy, true); } else continue; }
+    if (!ch) { if (performance.now() < gUntil) ch = pumpChunk(world, cx, cy, gUntil); if (!ch) continue; }
     ch.used = V.frame;
     ctx.drawImage(ch.cv, ch.x0, ch.y0);
   }
@@ -420,7 +445,7 @@ function renderFrame(G, dt) {
   if (G.cue && run && !G.attract && G.cue.i > run.car.fi + 4) drawCue(ctx, world, G.cue, run.car);
   if (run && run.end) drawEndMarks(ctx, world, run);
   // spare frame time: paint the ground that is coming up, one piece at a time, so a fast corner never has to wait for it
-  if (budget > 0 && run && (V.frame & 1)) { const tr = world.track; for (let a = 20; a <= 120; a += 20) { trackPoint(tr, run.car.fi + a + run.car.speed / 6, 0, _pf); const cx = Math.floor(_pf.x / CS), cy = Math.floor(_pf.y / CS); if (!world.chunks.get(chunkKey(cx, cy))) { getChunk(world, cx, cy, true); break; } } }
+  if (run && !frozen) prefetchGround(world, run, wcx, wcy, vr, tg0 + (G.chunkPre || 3));
   // --- gather sprites ---
   const GC = world.GC;
   const gx0 = Math.max(0, Math.floor((wcx - vr - 40 - world.gx0) / GC)), gx1 = Math.min(world.ggw - 1, Math.floor((wcx + vr + 40 - world.gx0) / GC));
@@ -458,10 +483,7 @@ function renderFrame(G, dt) {
     if (G.carSlowT > 2.5) { G.carBaked = true; G.carSlowT = 0; }
   }
   const wantBakedCar = !!(car.model && car.model.hd && (V.quality === 0 || G.carBaked));
-  if (wantBakedCar && (!car.model.bake || car.model.bake.N !== 48 || car.model.bake.scale !== carSc) && !car.model._baking) {
-    const bm = car.model; bm._baking = true;
-    setTimeout(() => { bm._baking = false; if (bm.strip) bakeModel(bm, 48, carSc); }, 0);
-  }
+  if (wantBakedCar && (!car.model.bake || car.model.bake.N !== 48 || car.model.bake.scale !== carSc)) bakeModelAsync(car.model, 48, carSc);
   const useBakedCar = !!(wantBakedCar && car.model.bake && car.model.bake.N === 48 && car.model.bake.scale === carSc);
   const modSc = (m) => m && m.hd ? (m.trackScale || 0.5) : 1;
   // --- shadows ---
@@ -471,7 +493,7 @@ function renderFrame(G, dt) {
     for (let i = 0; i < nObj; i++) { const o = _item[i]; drawBakedShadow(sx2, models[om[o]], _dx[i], _dy[i], world.orot[o] + cam.phi); }
     for (let i = 0; i < debris.length; i++) { const d = debris[i]; if (d.life < 0.5 && (V.frame & 1)) continue; drawBakedShadow(sx2, d.m, scrX(d.x, d.y) + d.z * SH_DX, scrY(d.x, d.y) + d.z * SH_DY, d.rot + cam.phi); }
     if (G.extra) for (let k = 0; k < G.extra.length; k++) { const g = G.extra[k]; if (g.model && g.model.bake) drawBakedShadow(sx2, g.model, scrX(g.x, g.y), scrY(g.x, g.y), g.a + cam.phi); else drawStackShadowLive(sx2, g.model, scrX(g.x, g.y), scrY(g.x, g.y), g.a + cam.phi, 0, modSc(g.model)); }
-    if (G.ghost && G.ghost.solid) { const g = G.ghost; drawStackShadowLive(sx2, g.model, scrX(g.x, g.y), scrY(g.x, g.y), g.a + cam.phi, 0, modSc(g.model)); }
+    if (G.ghost && G.ghost.solid) { const g = G.ghost; if (g.model && g.model.bake) drawBakedShadow(sx2, g.model, scrX(g.x, g.y), scrY(g.x, g.y), g.a + cam.phi); else drawStackShadowLive(sx2, g.model, scrX(g.x, g.y), scrY(g.x, g.y), g.a + cam.phi, 0, modSc(g.model)); }
     if (car.sink < 0.2) {
       if (useBakedCar && car.model.bake) drawBakedShadow(sx2, car.model, csx + car.z * SH_DX, csy + car.z * SH_DY, car.a + cam.phi);
       else drawStackShadowLive(sx2, car.model, csx, csy, car.a + cam.phi, car.z, carSc);
@@ -525,7 +547,7 @@ function renderFrame(G, dt) {
     } else if (o === -2) {
       const g = G.ghost;
       ctx.globalAlpha = g.solid ? 1 : 0.48;
-      if (!g.solid && g.model && g.model.bake) drawBaked(ctx, g.model, _dx[i], _dy[i], g.a + cam.phi);
+      if (g.model && g.model.bake) drawBaked(ctx, g.model, _dx[i], _dy[i], g.a + cam.phi); // the racha rival is baked ahead of time
       else { const gs = modSc(g.model); drawStackLive(ctx, g.model, _dx[i], _dy[i], g.a + cam.phi, { outline: !!g.solid, scale: gs, spread: gs }); }
       ctx.globalAlpha = 1;
       if (g.medal && !g.solid) {

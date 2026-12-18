@@ -22,11 +22,30 @@ function bakeModel(m, N, scale) {
   const sc = scale || 1;
   if (m.bake && m.bake.N === N && (m.bake.scale || 1) === sc) return m.bake;
   if (!m.strip) return m.bake;
-  if (m.bake) {
-    if (m.bake.atlas) m.bake.atlas.width = 0;
-    if (m.bake.shadow && m.bake.shadow.atlas) m.bake.shadow.atlas.width = 0;
-    m.bake = null;
+  const g = bakeJob(m, N, sc); let r = g.next(); while (!r.done) r = g.next();
+  return m.bake;
+}
+// the same bake, a slice of work at a time: bakeModelAsync queues it and pumpBakes runs it in spare frame time,
+// so a car that shows up mid-race (a rival, traffic, the slow-phone switch) never freezes the game
+const _bakeQ = [];
+function bakeModelAsync(m, N, scale) {
+  const sc = scale || 1;
+  if (!m || (m.bake && m.bake.N === N && (m.bake.scale || 1) === sc) || !m.strip) return;
+  for (const j of _bakeQ) if (j.m === m) return;
+  _bakeQ.push({ m, N, sc, g: null });
+}
+function pumpBakes(until) {
+  while (_bakeQ.length && performance.now() < until) {
+    const j = _bakeQ[0];
+    if (!j.m.strip || (j.m.bake && j.m.bake.N === j.N && (j.m.bake.scale || 1) === j.sc)) { _bakeQ.shift(); continue; }
+    if (!j.g) j.g = bakeJob(j.m, j.N, j.sc);
+    let r = { done: false };
+    try { do { if (!j.m.strip) { r = { done: true }; break; } r = j.g.next(); } while (!r.done && performance.now() < until); }
+    catch (e) { r = { done: true }; }
+    if (r.done) _bakeQ.shift();
   }
+}
+function* bakeJob(m, N, sc) {
   const { sw, sh, n, strip } = m;
   const swS = sw * sc, shS = sh * sc, nS = Math.ceil(n * sc);
   const R = Math.ceil(Math.hypot(swS, shS) / 2) + 1;
@@ -50,8 +69,10 @@ function bakeModel(m, N, scale) {
       ctx.setTransform(c * sc, s * SQ * sc, -s * sc, c * SQ * sc, ox, oy - k * sc);
       ctx.drawImage(strip, k * sw, 0, sw, sh, -sw / 2, -sh / 2, sw, sh);
     }
+    if ((i & 3) === 3) yield 0;
   }
   ctx.setTransform(1, 0, 0, 1, 0, 0);
+  yield 0;
   const W = atlas.width, H = atlas.height;
   const img = ctx.getImageData(0, 0, W, H), d = img.data;
   const solid = new Uint8Array(W * H);
@@ -66,6 +87,7 @@ function bakeModel(m, N, scale) {
     }
   }
   ctx.putImageData(img, 0, 0);
+  yield 0;
   let shadow = null;
   if (m.shadow !== false) {
     const sil = makeCanvas(strip.width, strip.height), sx = sil.getContext('2d');
@@ -84,9 +106,15 @@ function bakeModel(m, N, scale) {
         c2.setTransform(c * sc, s * SQ * sc, -s * sc, c * SQ * sc, ox + Math.round(k * sc * SH_DX), oy + Math.round(k * sc * SH_DY));
         c2.drawImage(sil, k * sw, 0, sw, sh, -sw / 2, -sh / 2, sw, sh);
       }
+      if ((i & 3) === 3) yield 0;
     }
     sil.width = 0;
     shadow = { atlas: sat, cw: scw, ch: sch, ax: sax, ay: say, cols: scols };
+  }
+  if (!m.strip) { atlas.width = 0; if (shadow) shadow.atlas.width = 0; return null; } // thrown away while baking
+  if (m.bake) {
+    if (m.bake.atlas) m.bake.atlas.width = 0;
+    if (m.bake.shadow && m.bake.shadow.atlas) m.bake.shadow.atlas.width = 0;
   }
   m.bake = { atlas, cw, ch, ax, ay, cols, N, scale: sc, shadow };
   if (!m.keepStrip && !m.live && m.strip) { m.strip.width = 0; m.strip = null; }
