@@ -200,7 +200,7 @@ function rachaStep(run, dt, pf, fi, fs) {
 const TRAFFIC = [['besouro', 400], ['kombosa', 1050], ['quadrado', 1650], ['opalao', 820]];
 function trafficStep(run, dt) {
   const W = run.W, car = run.car;
-  if (!FF.traffic) { FF.traffic = TRAFFIC.map(([id, fi], k) => { const sp = CAR_BY_ID[id], r = makeRun(W, id, (k * 3 + 1) % sp.paints.length, 'free', { stock: true }); r.car.model = carModel(id, (k * 3 + 1) % sp.paints.length); if (typeof bakeModel === 'function') bakeModel(r.car.model, 48); placeCar(W, r.car, Math.min(fi, W.track.finishI - 20)); return { r, inp: {}, cap: 95 + k * 12 }; }); G.extra = FF.traffic.map(t => ({ x: t.r.car.x, y: t.r.car.y, a: t.r.car.a, model: t.r.car.model })); }
+  if (!FF.traffic) { FF.traffic = TRAFFIC.map(([id, fi], k) => { const sp = CAR_BY_ID[id], r = makeRun(W, id, (k * 3 + 1) % sp.paints.length, 'free', { stock: true }); r.car.model = carModel(id, (k * 3 + 1) % sp.paints.length); if (typeof bakeModel === 'function') bakeModel(r.car.model, 48, r.car.model.hd ? 0.5 : 1); placeCar(W, r.car, Math.min(fi, W.track.finishI - 20)); return { r, inp: {}, cap: 95 + k * 12 }; }); G.extra = FF.traffic.map(t => ({ x: t.r.car.x, y: t.r.car.y, a: t.r.car.a, model: t.r.car.model })); }
   FF.traffic.forEach((t, k) => {
     const c = t.r.car;
     if (((run.tick + k) % 6) === 0 || t.inp.steer == null) botDrive(t.r, 0.55, t.inp);

@@ -175,7 +175,7 @@ function setupGhost(W, stage, carId, paint, opts) {
     const gr = makeRun(W, carId, paint, 'race', { stock: true });
     gr.state = 'run'; gr.count = 0; gr.isGhost = true;
     const m = carModel(carId, paint);
-    if (typeof bakeModel === 'function') bakeModel(m, 48);
+    if (typeof bakeModel === 'function') bakeModel(m, 48, m.hd ? 0.5 : 1);
     G.ghostBot = { run: gr, inp: { steer: 0, thr: 0, brk: 0, hb: false }, medal: opts.medalGhost, tgtT, acc: 0, skill: opts.medalGhost >= 3 ? 0.94 : opts.medalGhost === 2 ? 0.84 : 0.74 };
     G.ghost = { x: gr.car.x, y: gr.car.y, a: gr.car.a, model: m, medal: opts.medalGhost };
   }

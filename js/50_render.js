@@ -125,28 +125,98 @@ function stepParticles(dt) {
     else { P.vx[i] *= damp; P.vy[i] *= damp; P.size[i] += P.grow[i] * dt; }
   }
 }
+const _fxExt = {};
+function fxExtImg(key) {
+  const man = typeof window !== 'undefined' && window.FX_MANIFEST;
+  if (!man || !man[key]) return null;
+  if (!_fxExt[key]) {
+    const img = new Image();
+    img.src = typeof assetUrl === 'function' ? assetUrl('assets/fx/' + man[key]) : ('assets/fx/' + man[key]);
+    _fxExt[key] = img;
+  }
+  const im = _fxExt[key];
+  return (im.complete && im.naturalWidth > 0) ? im : null;
+}
+
 const _puffs = {};
-function puffSprite(col, r) {
-  const key = col + ':' + r;
+function puffSprite(col, r, variant) {
+  const v = (variant || 0) % 3;
+  const key = col + ':' + r + ':' + v;
   let s = _puffs[key];
   if (!s) {
-    const d = r * 2 + 1; s = makeCanvas(d, d); const x = s.getContext('2d'); x.fillStyle = col;
-    for (let yy = 0; yy < d; yy++) for (let xx = 0; xx < d; xx++) { const dx = xx - r, dy = yy - r; if (dx * dx + dy * dy <= r * r + r * 0.8) x.fillRect(xx, yy, 1, 1); }
+    const d = r * 2 + 3;
+    s = makeCanvas(d, d);
+    const x = s.getContext('2d');
+    const cNum = hex(col);
+    const cHi = cssCol(shadeCol(cNum, 1.18)), cMid = col, cLo = cssCol(shadeCol(cNum, 0.76));
+    const cx = d / 2, cy = d / 2;
+    const lobes = v === 0
+      ? [[0, 0, r], [-r * 0.45, r * 0.15, r * 0.68], [r * 0.42, -r * 0.18, r * 0.65]]
+      : v === 1
+      ? [[0, 0, r * 0.92], [r * 0.45, r * 0.2, r * 0.7], [-r * 0.35, -r * 0.32, r * 0.64]]
+      : [[0, r * 0.08, r * 0.95], [-r * 0.42, -r * 0.2, r * 0.68], [r * 0.36, r * 0.25, r * 0.62]];
+    for (let yy = 0; yy < d; yy++) {
+      for (let xx = 0; xx < d; xx++) {
+        let inside = false;
+        for (let k = 0; k < lobes.length; k++) {
+          const dx = xx - (cx + lobes[k][0]), dy = yy - (cy + lobes[k][1]), lr = lobes[k][2];
+          if (dx * dx + dy * dy <= lr * lr + 0.6) { inside = true; break; }
+        }
+        if (!inside) continue;
+        const nx = (xx - cx) / Math.max(1, r), ny = (yy - cy) / Math.max(1, r);
+        const shade = nx * 0.6 + ny * 0.75;
+        const bayer = ((xx & 1) + ((yy & 1) << 1)) * 0.12 - 0.18;
+        if (shade + bayer < -0.32 && r >= 3) x.fillStyle = cHi;
+        else if (shade + bayer > 0.38 && r >= 2) x.fillStyle = cLo;
+        else x.fillStyle = cMid;
+        x.fillRect(xx, yy, 1, 1);
+      }
+    }
     _puffs[key] = s;
   }
   return s;
 }
+
+const HOT_PART = { '#fff6c8': 1, '#ffd040': 1, '#ff8a28': 1, '#fff4b0': 1, '#ffb030': 1, '#ff5a1e': 1, '#ff6a20': 1, '#ffd23f': 1, '#fff2a8': 1, '#ffc840': 1, '#ff9a3c': 1 };
+const WET_PART = { '#eaf4fa': 1, '#e6f5ff': 1, '#96c8e8': 1 };
+
 function drawParticles(ctx) {
   for (let i = 0; i < P.n; i++) {
     const sx = scrX(P.x[i], P.y[i]), sy = scrY(P.x[i], P.y[i]) - P.z[i];
-    if (sx < -12 || sy < -12 || sx > V.W + 12 || sy > V.H + 12) continue;
+    if (sx < -14 || sy < -14 || sx > V.W + 14 || sy > V.H + 14) continue;
     const t = P.life[i] / P.max[i];
-    if (P.kind[i] === 1) { ctx.globalAlpha = 1; ctx.fillStyle = P.col[i]; const s = P.size[i] | 0 || 1; ctx.fillRect(sx | 0, sy | 0, s, s); }
-    else {
+    if (P.kind[i] === 1) {
+      const col = P.col[i], s = P.size[i] | 0 || 1;
+      ctx.globalAlpha = 1;
+      if (HOT_PART[col]) {
+        const vxS = P.vx[i] * cam.cs - P.vy[i] * cam.sn;
+        const vyS = (P.vx[i] * cam.sn + P.vy[i] * cam.cs) * SQ - P.vz[i] * 0.4;
+        const mag = Math.hypot(vxS, vyS) || 1;
+        const dx = (vxS / mag) * Math.min(4, 1.5 + mag * 0.025);
+        const dy = (vyS / mag) * Math.min(4, 1.5 + mag * 0.025);
+        ctx.fillStyle = col;
+        ctx.fillRect(sx | 0, sy | 0, s, s);
+        if (mag > 45) {
+          ctx.globalAlpha = 0.72;
+          ctx.fillRect((sx - dx * 0.6) | 0, (sy - dy * 0.6) | 0, 1, 1);
+          if (s >= 2) { ctx.fillStyle = '#fff9dc'; ctx.fillRect(sx | 0, sy | 0, 1, 1); }
+        }
+      } else if (WET_PART[col]) {
+        ctx.fillStyle = col; ctx.fillRect(sx | 0, sy | 0, s, s + 1);
+        ctx.fillStyle = '#ffffff'; ctx.fillRect(sx | 0, sy | 0, 1, 1);
+      } else {
+        ctx.fillStyle = col; ctx.fillRect(sx | 0, sy | 0, s, s);
+      }
+    } else {
       const r = Math.max(1, Math.min(9, P.size[i] | 0));
-      ctx.globalAlpha = Math.round(Math.min(1, t * 1.6) * 5) / 5 * 0.62;
-      const s = puffSprite(P.col[i], r);
-      ctx.drawImage(s, (sx | 0) - r, (sy | 0) - Math.round(r * 0.8));
+      const v = (P.max[i] * 997 | 0) % 3;
+      ctx.globalAlpha = Math.round(Math.min(1, t * 1.6) * 5) / 5 * 0.68;
+      const ext = fxExtImg('puff' + v);
+      if (ext) ctx.drawImage(ext, (sx | 0) - r, (sy | 0) - Math.round(r * 0.8), r * 2, r * 2);
+      else {
+        const s = puffSprite(P.col[i], r, v);
+        ctx.drawImage(s, (sx | 0) - (s.width >> 1), (sy | 0) - Math.round(s.height * 0.45));
+      }
     }
   }
   ctx.globalAlpha = 1;
@@ -173,14 +243,40 @@ function glowSprite() {
   return _glow;
 }
 function coneSprite() {
+  const ext = fxExtImg('headlight');
+  if (ext) return ext;
   if (_cone) return _cone;
-  _cone = makeCanvas(260, 200); const x = _cone.getContext('2d');
-  const g = x.createRadialGradient(10, 100, 4, 10, 100, 250); g.addColorStop(0, 'rgba(255,246,214,1)'); g.addColorStop(0.5, 'rgba(255,240,200,0.6)'); g.addColorStop(1, 'rgba(255,236,190,0)');
-  x.fillStyle = g; x.beginPath(); x.moveTo(6, 92); x.lineTo(260, 4); x.lineTo(260, 196); x.lineTo(6, 108); x.closePath(); x.fill();
-  // soft edges
+  _cone = makeCanvas(268, 200);
+  const x = _cone.getContext('2d');
+  x.globalCompositeOperation = 'lighter';
+  for (const ly of [88, 112]) {
+    const g = x.createRadialGradient(12, ly, 3, 28, ly, 248);
+    g.addColorStop(0, 'rgba(255,250,224,0.88)');
+    g.addColorStop(0.28, 'rgba(255,244,208,0.52)');
+    g.addColorStop(0.68, 'rgba(255,236,192,0.22)');
+    g.addColorStop(1, 'rgba(255,232,184,0)');
+    x.fillStyle = g;
+    x.beginPath();
+    x.moveTo(8, ly - 5);
+    x.lineTo(268, ly - 76);
+    x.lineTo(268, ly + 76);
+    x.lineTo(8, ly + 5);
+    x.closePath();
+    x.fill();
+    const c2 = x.createRadialGradient(12, ly, 1, 12, ly, 18);
+    c2.addColorStop(0, 'rgba(255,252,232,0.85)');
+    c2.addColorStop(1, 'rgba(255,244,200,0)');
+    x.fillStyle = c2;
+    x.fillRect(0, ly - 18, 32, 36);
+  }
   x.globalCompositeOperation = 'destination-in';
-  const g2 = x.createLinearGradient(0, 0, 0, 200); g2.addColorStop(0, 'rgba(0,0,0,0)'); g2.addColorStop(0.3, 'rgba(0,0,0,1)'); g2.addColorStop(0.7, 'rgba(0,0,0,1)'); g2.addColorStop(1, 'rgba(0,0,0,0)');
-  x.fillStyle = g2; x.fillRect(0, 0, 260, 200);
+  const g2 = x.createLinearGradient(0, 0, 0, 200);
+  g2.addColorStop(0, 'rgba(0,0,0,0)');
+  g2.addColorStop(0.22, 'rgba(0,0,0,1)');
+  g2.addColorStop(0.78, 'rgba(0,0,0,1)');
+  g2.addColorStop(1, 'rgba(0,0,0,0)');
+  x.fillStyle = g2;
+  x.fillRect(0, 0, 268, 200);
   return _cone;
 }
 const GLOWS = [['lamp', 60, 16], ['lantern', 36, 8], ['vending', 40, 7], ['cabin', 46, 6], ['cottage', 46, 6], ['sauna', 36, 5], ['villa', 50, 8], ['farm', 46, 6], ['church', 50, 8], ['hut', 36, 5], ['kasbah', 46, 7], ['ktower', 40, 10], ['minka', 50, 6], ['shop', 50, 8], ['pagoda', 50, 12], ['chapel', 46, 7], ['gazebo', 44, 8], ['service', 54, 8], ['casa_br', 46, 6], ['igreja_br', 54, 10], ['boteco', 46, 7], ['workshop', 54, 8], ['campfire', 42, 4], ['icehut', 36, 5], ['phonebox', 32, 7]];
@@ -351,15 +447,27 @@ function renderFrame(G, dt) {
   for (let i = 0; i < debris.length && n < 4096; i++) { const d = debris[i]; _item[n] = -3 - i; _dx[n] = scrX(d.x, d.y); _dy[n] = scrY(d.x, d.y); _key[n] = _dy[n]; _ord[n] = n; n++; }
   _ord.length = n;
   _ord.sort((p, q) => _key[p] - _key[q]);
+  // HD cars (2x voxels) are drawn at half scale on the track; slow phones switch the player's car to a 64-angle bake
+  const carSc = car.model && car.model.hd ? (car.model.trackScale || 0.5) : 1;
+  if (G.state === 'race' && car.model && car.model.hd && !G.carBaked && V.quality > 0) {
+    G.carSlowT = G.fps < 48 ? (G.carSlowT || 0) + dt : Math.max(0, (G.carSlowT || 0) - dt * 0.5);
+    if (G.carSlowT > 2.5) { G.carBaked = true; G.carSlowT = 0; }
+  }
+  const useBakedCar = !!(car.model && car.model.hd && (V.quality === 0 || G.carBaked));
+  if (useBakedCar && (!car.model.bake || car.model.bake.N !== 64 || car.model.bake.scale !== carSc)) bakeModel(car.model, 64, carSc);
+  const modSc = (m) => m && m.hd ? (m.trackScale || 0.5) : 1;
   // --- shadows ---
   const dark = world.tod.dark || 0;
   if (V.quality > 0) {
     const sx2 = V.shx; sx2.setTransform(1, 0, 0, 1, 0, 0); sx2.clearRect(0, 0, W, H);
     for (let i = 0; i < nObj; i++) { const o = _item[i]; drawBakedShadow(sx2, models[om[o]], _dx[i], _dy[i], world.orot[o] + cam.phi); }
     for (let i = 0; i < debris.length; i++) { const d = debris[i]; if (d.life < 0.5 && (V.frame & 1)) continue; drawBakedShadow(sx2, d.m, scrX(d.x, d.y) + d.z * SH_DX, scrY(d.x, d.y) + d.z * SH_DY, d.rot + cam.phi); }
-    if (G.extra) for (let k = 0; k < G.extra.length; k++) { const g = G.extra[k]; if (g.model && g.model.bake) drawBakedShadow(sx2, g.model, scrX(g.x, g.y), scrY(g.x, g.y), g.a + cam.phi); else drawStackShadowLive(sx2, g.model, scrX(g.x, g.y), scrY(g.x, g.y), g.a + cam.phi, 0); }
-    if (G.ghost && G.ghost.solid) { const g = G.ghost; drawStackShadowLive(sx2, g.model, scrX(g.x, g.y), scrY(g.x, g.y), g.a + cam.phi, 0); }
-    if (car.sink < 0.2) drawStackShadowLive(sx2, car.model, csx, csy, car.a + cam.phi, car.z);
+    if (G.extra) for (let k = 0; k < G.extra.length; k++) { const g = G.extra[k]; if (g.model && g.model.bake) drawBakedShadow(sx2, g.model, scrX(g.x, g.y), scrY(g.x, g.y), g.a + cam.phi); else drawStackShadowLive(sx2, g.model, scrX(g.x, g.y), scrY(g.x, g.y), g.a + cam.phi, 0, modSc(g.model)); }
+    if (G.ghost && G.ghost.solid) { const g = G.ghost; drawStackShadowLive(sx2, g.model, scrX(g.x, g.y), scrY(g.x, g.y), g.a + cam.phi, 0, modSc(g.model)); }
+    if (car.sink < 0.2) {
+      if (useBakedCar && car.model.bake) drawBakedShadow(sx2, car.model, csx + car.z * SH_DX, csy + car.z * SH_DY, car.a + cam.phi);
+      else drawStackShadowLive(sx2, car.model, csx, csy, car.a + cam.phi, car.z, carSc);
+    }
     ctx.globalAlpha = dark ? 0.16 : (world.stage.weather === 'fog' || world.stage.weather === 'rain' ? 0.2 : 0.3);
     ctx.drawImage(V.sh, 0, 0);
     ctx.globalAlpha = 1;
@@ -385,15 +493,16 @@ function renderFrame(G, dt) {
     } else if (o === -1) {
       if (car.sink > 0.2) continue;
       const blink = car._invulnT > 0 && ((V.frame >> 2) & 1);
-      if (typeof drawContactShadow === 'function') drawContactShadow(ctx, car.model, csx, csy, car.a + cam.phi, car.z);
+      if (typeof drawContactShadow === 'function') drawContactShadow(ctx, car.model, csx, csy, car.a + cam.phi, car.z, carSc);
       if (blink) ctx.globalAlpha = 0.42;
-      drawStackLive(ctx, car.model, csx, csy - car.z - carJig, car.a + cam.phi, { roll: car.roll, pitch: carPitch, spread: carSpread });
+      if (useBakedCar && car.model.bake) drawBaked(ctx, car.model, csx, csy - car.z - carJig, car.a + cam.phi);
+      else drawStackLive(ctx, car.model, csx, csy - car.z - carJig, car.a + cam.phi, { roll: car.roll * carSc, pitch: carPitch * carSc, spread: carSpread * carSc, scale: carSc });
       if (blink) ctx.globalAlpha = 1;
       carQ = q;
     } else if (o <= -1000) {
       const g = G.extra[-1000 - o];
       if (g.model && g.model.bake) drawBaked(ctx, g.model, _dx[i], _dy[i], g.a + cam.phi);
-      else drawStackLive(ctx, g.model, _dx[i], _dy[i], g.a + cam.phi, { outline: true });
+      else { const gs = modSc(g.model); drawStackLive(ctx, g.model, _dx[i], _dy[i], g.a + cam.phi, { outline: true, scale: gs, spread: gs }); }
       if (g.police) {
         const ang = g.a + cam.phi, px = -Math.sin(ang) * 3.5, py = Math.cos(ang) * 3.5 * SQ;
         const fl = Math.sin(G.time * 16 + (g.phase || 0)) >= 0;
@@ -409,7 +518,7 @@ function renderFrame(G, dt) {
       const g = G.ghost;
       ctx.globalAlpha = g.solid ? 1 : 0.48;
       if (!g.solid && g.model && g.model.bake) drawBaked(ctx, g.model, _dx[i], _dy[i], g.a + cam.phi);
-      else drawStackLive(ctx, g.model, _dx[i], _dy[i], g.a + cam.phi, { outline: !!g.solid });
+      else { const gs = modSc(g.model); drawStackLive(ctx, g.model, _dx[i], _dy[i], g.a + cam.phi, { outline: !!g.solid, scale: gs, spread: gs }); }
       ctx.globalAlpha = 1;
       if (g.medal && !g.solid) {
         const pt = LANG === 'pt';
@@ -430,7 +539,12 @@ function renderFrame(G, dt) {
   }
   drawParticles(ctx);
   // the car shows faintly through whatever stands in front of it
-  if (hidden && car.sink < 0.2) { ctx.globalAlpha = 0.3; drawStackLive(ctx, car.model, csx, csy - car.z - carJig, car.a + cam.phi, { roll: car.roll, pitch: carPitch, spread: carSpread, outline: false }); ctx.globalAlpha = 1; }
+  if (hidden && car.sink < 0.2) {
+    ctx.globalAlpha = 0.3;
+    if (useBakedCar && car.model.bake) drawBaked(ctx, car.model, csx, csy - car.z - carJig, car.a + cam.phi);
+    else drawStackLive(ctx, car.model, csx, csy - car.z - carJig, car.a + cam.phi, { roll: car.roll * carSc, pitch: carPitch * carSc, spread: carSpread * carSc, scale: carSc, outline: false });
+    ctx.globalAlpha = 1;
+  }
   // --- light (half-resolution V.lt for 75% less fillrate on mobile) ---
   const tod = world.tod;
   if (tod.amb) {

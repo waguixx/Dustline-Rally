@@ -10,6 +10,20 @@ function assetUrl(p) { return (window.ASSET_DATA && window.ASSET_DATA[p]) || p; 
 function setLoadBg(key) { const el = document.getElementById('loading'); if (el) el.style.backgroundImage = LOAD_SHADE + ",url('" + assetUrl('assets/bg/' + key + '.webp') + "')"; } // inline, so the path is relative to index.html
 const GARAGE_BG = new Image(); let garageBgOk = false;
 GARAGE_BG.onload = () => { garageBgOk = true; }; GARAGE_BG.src = assetUrl('assets/bg/garagem.webp');
+// optional 2D art listed in ART_MANIFEST (js/15_asset_manifest.js): nothing is requested when the list is empty
+const _artImgs = {};
+function artPath(group, key) {
+  const man = typeof window !== 'undefined' && window.ART_MANIFEST && window.ART_MANIFEST[group];
+  if (!man || !man[key]) return '';
+  const sub = group === 'cars' ? 'assets/art/cars/' : 'assets/art/';
+  return assetUrl(sub + man[key]);
+}
+function artImg(url) {
+  if (!url) return null;
+  if (!_artImgs[url]) { const im = new Image(); im.src = url; _artImgs[url] = im; }
+  const im = _artImgs[url];
+  return (im.complete && im.naturalWidth > 0) ? im : null;
+}
 const UI = (() => {
   const $ = (id) => document.getElementById(id);
   const U = {};
@@ -30,7 +44,12 @@ const UI = (() => {
   const ICON_BACK = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 4 6 12l9 8" fill="none" stroke="currentColor" stroke-width="3"/></svg>';
   const ICON_FWD = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 4l9 8-9 8" fill="none" stroke="currentColor" stroke-width="3"/></svg>';
   const flagBand = (id) => { const f = FLAGS[id]; let cols = f[0].slice(); if (f[2] != null && cols.length < 3) cols = cols.length === 1 ? [cols[0], f[2], cols[0]] : [cols[0], f[2], cols[1]]; return cols.map(c => '<i style="background:' + cssCol(c) + '"></i>').join(''); };
-  const medalDot = (m) => '<span class="medal m' + (m || 0) + '"></span>';
+  const medalDot = (m) => {
+    const p = m ? artPath('medals', m) : '';
+    if (p) return '<img class="medal-img" src="' + p + '" alt="" aria-hidden="true">';
+    return '<span class="medal m' + (m || 0) + '"></span>';
+  };
+  const artBgStyle = (key, grad) => { const p = artPath('bg', key); return p ? ' style="background-image:' + grad + ",url('" + p + "')" + ';background-size:cover;background-position:center"' : ''; };
   const SEV_COL = ['', '#ff5a5a', '#ff8a3c', '#ffd23f', '#b7e04a', '#5fd98a', '#8fe0e0'];
   const TOD_NAME = { day: 'Day', sunset: 'Sunset', dusk: 'Dusk', night: 'Night' }, WX_NAME = { clear: 'Clear', rain: 'Rain', snow: 'Snowfall', fog: 'Fog', sand: 'Sandstorm', petals: 'Blossom' };
   const kmOf = (len) => (len / 7.5 / 1000);
@@ -90,9 +109,11 @@ const UI = (() => {
   function drawCar(cv, id, paint, a) {
     const c = cv.getContext('2d'); c.imageSmoothingEnabled = false; c.clearRect(0, 0, cv.width, cv.height);
     const m = carModel(id, paint, 0, custOf(id)), x = cv.width / 2, y = cv.height * 0.66;
-    if (typeof drawContactShadow === 'function') drawContactShadow(c, m, x, y, a, 0);
-    c.globalAlpha = 0.3; drawStackShadowLive(c, m, x, y, a, 0); c.globalAlpha = 1;
-    drawStackLive(c, m, x, y, a);
+    // HD cars (2x voxels) show at full size on big canvases and at half size on small ones
+    const sc = m.hd ? (cv.width >= 140 ? 1 : 0.5) : 1;
+    if (typeof drawContactShadow === 'function') drawContactShadow(c, m, x, y, a, 0, sc);
+    c.globalAlpha = 0.3; drawStackShadowLive(c, m, x, y, a, 0, sc); c.globalAlpha = 1;
+    drawStackLive(c, m, x, y, a, { scale: sc, spread: sc });
   }
 
   // ----- screens -----
@@ -156,7 +177,7 @@ const UI = (() => {
     const dr = Save.d.dailyRun || {}, done = dr.lastDay === dk;
     const streak = (done || (typeof dailyPrevDayKey === 'function' && dr.lastDay === dailyPrevDayKey())) ? (dr.streak || 0) : 0;
     const badge = done ? (pt ? '✓ FEITO' : '✓ DONE') : (pt ? 'TEST-DRIVE →' : 'TEST-DRIVE →');
-    return '<button type="button" class="dban' + (done ? ' done' : '') + '" data-a="daily"><div><b>' + (pt ? '★ Desafio do Dia · ' : '★ Daily Challenge · ') + esc(c.name) + '</b><span>' + esc(car.name) + (streak ? ' · ' + streak + (pt ? 'd seguidos' : 'd streak') : '') + '</span></div><em>' + badge + '</em></button>';
+    return '<button type="button" class="dban' + (done ? ' done' : '') + '"' + artBgStyle('daily', 'linear-gradient(90deg,rgba(13,15,21,.82) 0%,rgba(13,15,21,.45) 100%)') + ' data-a="daily"><div><b>' + (pt ? '★ Desafio do Dia · ' : '★ Daily Challenge · ') + esc(c.name) + '</b><span>' + esc(car.name) + (streak ? ' · ' + streak + (pt ? 'd seguidos' : 'd streak') : '') + '</span></div><em>' + badge + '</em></button>';
   }
 
   const SCREENS = {
@@ -167,7 +188,7 @@ const UI = (() => {
       const infBest = Math.max((Save.d.inf && Save.d.inf.best) || 0, (Save.d.fuga && Save.d.fuga.best) || 0);
       const infSub = infBest ? (pt ? 'Estrada Sem Fim & Fuga · recorde ' : 'Endless & Chase · best ') + (infBest / 1000).toFixed(2).replace('.', pt ? ',' : '.') + ' km' : (pt ? 'Estrada Sem Fim e Modo Fuga' : 'Endless Road & Police Chase');
       const gDot = !firstRun && nextGarageNudge().hasNudge ? '<i class="gdot" aria-hidden="true"></i>' : '';
-      return '<section class="screen clear" id="s-title"><div class="logo"><h1>Dustline</h1><div class="dust"><i></i><i></i><i></i><i></i><span class="plate">RALLY</span></div>' +
+      return '<section class="screen clear" id="s-title"' + artBgStyle('title', 'linear-gradient(180deg,rgba(13,15,21,.28) 0%,rgba(13,15,21,.15) 38%,rgba(13,15,21,.88) 76%)') + '><div class="logo"><h1>Dustline</h1><div class="dust"><i></i><i></i><i></i><i></i><span class="plate">RALLY</span></div>' +
         '<p>Eight countries, twenty-four stages, nine Brazilian classics. Every tree, house and car is a stack of flat pixel slices.</p></div>' +
         '<div class="tmenu"><button type="button" class="btn go" data-a="drive" data-v="' + esc(ns.id) + '">' + (drove ? 'Continue' : 'Start rally') + '<small>' + (ns.bonus ? 'BONUS' : 'SS' + (ns.si + 1)) + ' ' + esc(ns.name) + ' · ' + esc(ns.country.name) + '</small></button>' +
         '<button type="button" class="btn endb" data-a="infpick">' + (pt ? 'Infinito' : 'Endless') + '<small>' + infSub + '</small></button>' +
@@ -217,7 +238,7 @@ const UI = (() => {
           '<div class="tg num">' + (bs && bs.medal >= 3 ? '<span>' + medalDot(4) + ' ' + fmtTime(mt[3]) + '</span>' : '') + '<span>' + medalDot(3) + ' ' + fmtTime(mt[2]) + '</span><span>' + medalDot(2) + ' ' + fmtTime(mt[1]) + '</span><span>' + medalDot(1) + ' ' + fmtTime(mt[0]) + '</span></div></div>' +
           (open ? '<button type="button" class="btn go sm" data-a="drive" data-v="' + esc(s.id) + '">Drive</button>' : '<button type="button" class="btn sm" data-a="lockedb">Locked</button>') + '</div>';
       });
-      h += '</div><div style="display:flex;flex-direction:column;gap:10px"><button type="button" class="panel carpick" data-a="garage" data-v="rally"><canvas width="64" height="48" id="pickcar"></canvas><div style="text-align:left;flex:1"><b>' + esc(car.name) + '</b><span>Change car or paint</span></div>' + ICON_FWD.replace('<svg', '<svg width="18" height="18"') + '</button>' +
+      h += '</div><div style="display:flex;flex-direction:column;gap:10px"><button type="button" class="panel carpick" data-a="garage" data-v="rally">' + (artPath('cars', car.id) ? '<img class="carpick-img" src="' + artPath('cars', car.id) + '" alt="">' : '<canvas width="64" height="48" id="pickcar"></canvas>') + '<div style="text-align:left;flex:1"><b>' + esc(car.name) + '</b><span>Change car or paint</span></div>' + ICON_FWD.replace('<svg', '<svg width="18" height="18"') + '</button>' +
         '<div class="panel side"><h3>Classification' + (rb ? (rb.complete ? '' : ' after ' + rb.done + ' of 3 stages') : '') + '</h3>' + (rb ? boardRows(rb.rows, timeCells) : '<p class="note">Seven rivals are waiting. Drive a stage to get on the board.</p>') +
         (rb && rb.complete ? '<p class="note">' + (rb.pos <= UNLOCK_POS ? (ci + 1 < COUNTRIES.length ? esc(COUNTRIES[ci + 1].name) + ' is open. ' : '') + 'Drive any stage again to improve your total.' : 'You need a top-' + UNLOCK_POS + ' finish to open ' + (COUNTRIES[ci + 1] ? esc(COUNTRIES[ci + 1].name) : 'the finale') + '. Improve any stage time.') + '</p>' : '') + '</div></div></div></div></div></section>';
       return h;
@@ -252,7 +273,7 @@ const UI = (() => {
         st('Power', (c.power - 0.7) / 0.55, (eq.power - 0.7) / 0.55) + st('Top speed', (c.top - 0.75) / 0.38, (eq.top - 0.75) / 0.38) + st('Grip', (c.grip - 0.85) / 0.25, (eq.grip - 0.85) / 0.25) + st('Steering', (c.steer - 0.85) / 0.3, (eq.steer - 0.85) / 0.3) + st('Loose ground', (c.loose - 0.85) / 0.47, (eq.loose - 0.85) / 0.47) +
         '<div class="acts">' + (owned ? '<button type="button" class="btn go" data-a="gselect"' + (cur ? ' disabled' : '') + '>' + (cur ? 'Your car' : 'Drive this car') + '</button>' : '<button type="button" class="btn go" data-a="gbuy"' + (Save.d.credits >= c.price ? '' : ' disabled') + '>Buy<small>' + fmtCr(c.price) + ' credits' + (Save.d.credits >= c.price ? '' : ' · ' + fmtCr(c.price - Save.d.credits) + ' short') + '</small></button>') + adBoostBtn + '</div>' + noAdsBar + '</div>';
       return '<section class="screen">' + bar('Garage', garageFrom === 'rally' ? 'rally' : garageFrom === 'res' ? 'resback' : 'title') + '<div class="scroll"><div class="wrap garu">' +
-        '<div class="gbox"><div class="gview"><canvas id="turn" width="96" height="62" aria-label="' + esc(c.name) + '"></canvas>' +
+        '<div class="gbox"><div class="gview"><canvas id="turn" width="192" height="124" aria-label="' + esc(c.name) + '"></canvas>' +
         '<button type="button" class="arr al" data-a="gprev" aria-label="Previous car">' + ICON_BACK + '</button><button type="button" class="arr ar" data-a="gnext" aria-label="Next car">' + ICON_FWD + '</button>' + (owned ? '' : '<span class="glock">' + (pt ? 'À venda' : 'For sale') + '</span>') + '</div>' +
         '<div class="gfoot"><div class="gplate"><b>' + esc(c.name) + '</b><span>★ ' + esc(perkOf(c.id)) + '</span></div>' +
         '<button type="button" class="grev" data-a="grev">' + (pt ? 'Acelerar' : 'Rev') + '</button></div></div>' +
@@ -274,7 +295,7 @@ const UI = (() => {
         '<div class="panel opt"><div><b>Steering speed</b><span>How fast the car turns in while you hold</span></div>' + ((s.sw = s.sw || 1), seg('sw', [[0.7, 'Gentle'], [1, 'Normal'], [1.3, 'Quick']])) + '</div>') +
         '<div class="panel opt"><div><b>Music in races</b><span>Off by default: you hear the engine and the gravel</span></div>' + ((s.rmus = s.rmus ? 1 : 0), seg('rmus', [[1, 'On'], [0, 'Off']])) + '</div>' +
         '<div class="panel opt"><div><b>Pace notes</b><span>Arrows for the corners ahead: 1 is tightest, 6 is flat</span></div>' + seg('notes', [[1, 'On'], [0, 'Off']]) + '</div>' +
-        '<div class="panel opt"><div><b>Corner beeps</b><span>Beeps before hairpins and tight corners, and an arrow on the road, so you can keep your eyes on the car</span></div>' + ((s.cues = s.cues == null ? 1 : s.cues), seg('cues', [[1, 'On'], [0, 'Off']])) + '</div>' +
+        '<div class="panel opt"><div><b>' + (LANG === 'pt' ? 'Avisos do copiloto' : 'Co-driver cues') + '</b><span>' + (LANG === 'pt' ? 'Voz (com bipes quando não há gravação) ou bipes antes das curvas fechadas, e uma seta na estrada' : 'Voice callouts (beeps when no recording) or beeps before tight corners, and an arrow on the road') + '</span></div>' + ((s.cues = (s.cues === 1 || s.cues == null) ? 'voice' : s.cues), seg('cues', LANG === 'pt' ? [['voice', 'Voz'], ['beeps', 'Bipes'], [0, 'Desligado']] : [['voice', 'Voice'], ['beeps', 'Beeps'], [0, 'Off']])) + '</div>' +
         '<div class="panel opt"><div><b>Camera</b><span>Steady follows the road, so left and right always match the screen. Tight stays locked behind the car. Fixed keeps north up: when the road heads down the screen, left and right swap</span></div>' + seg('cam', [['chase', 'Steady'], ['tight', 'Tight'], ['fixed', 'Fixed']]) + '</div>' +
         '<div class="panel opt"><div><b>' + (LANG === 'pt' ? 'Carro fantasma' : 'Ghost car') + '</b><span>' + (LANG === 'pt' ? 'Corra contra a próxima medalha ou contra o seu melhor tempo' : 'Race the next medal pace car or your own best run') + '</span></div>' + ((s.ghost = (s.ghost === 1 || s.ghost === true) ? 'medal' : (s.ghost == null ? 'medal' : s.ghost)), seg('ghost', LANG === 'pt' ? [['medal', 'Próxima medalha'], ['best', 'Meu recorde'], [0, 'Desligado']] : [['medal', 'Next medal'], ['best', 'My best'], [0, 'Off']])) + '</div>' +
         '<div class="panel opt"><div><b>Speed in</b></div>' + seg('mph', [[0, 'km/h'], [1, 'mph']]) + '</div>' +
@@ -381,7 +402,7 @@ const UI = (() => {
     },
     champ() {
       const sb = seasonBoard(), win = sb.pos === 1;
-      return '<section class="screen">' + bar(win ? 'Champion' : 'Season complete', 'rallies', '<span></span>') + '<div class="scroll"><div class="wrap"><div class="gar"><div class="turn"><canvas id="turn" width="96" height="72"></canvas></div><div class="ginfo"><span class="pix" style="color:var(--hot)">Eight rallies · twenty-four stages</span><h3>' + (win ? 'You won the title' : 'P' + sb.pos + ' in the championship') + '</h3><p>' + (win ? 'Every country, every surface, quicker than all seven rivals. The gold medals are still out there if you want them.' : 'The season is run. Improve any rally result to climb the table and take the title.') + '</p><div class="acts"><button type="button" class="btn go" data-a="rallies">Championship</button></div></div></div><div class="panel side"><h3>Final standings</h3>' + boardRows(sb.rows, r => '<td class="t">' + r.pts + ' pts</td>') + '</div></div></div></section>';
+      return '<section class="screen"' + artBgStyle('champ', 'linear-gradient(180deg,rgba(13,15,21,.55) 0%,rgba(13,15,21,.9) 70%)') + '>' + bar(win ? 'Champion' : 'Season complete', 'rallies', '<span></span>') + '<div class="scroll"><div class="wrap"><div class="gar"><div class="turn"><canvas id="turn" width="96" height="72"></canvas></div><div class="ginfo"><span class="pix" style="color:var(--hot)">Eight rallies · twenty-four stages</span><h3>' + (win ? 'You won the title' : 'P' + sb.pos + ' in the championship') + '</h3><p>' + (win ? 'Every country, every surface, quicker than all seven rivals. The gold medals are still out there if you want them.' : 'The season is run. Improve any rally result to climb the table and take the title.') + '</p><div class="acts"><button type="button" class="btn go" data-a="rallies">Championship</button></div></div></div><div class="panel side"><h3>Final standings</h3>' + boardRows(sb.rows, r => '<td class="t">' + r.pts + ' pts</td>') + '</div></div></div></section>';
     },
   };
   const AFTER = {
@@ -402,7 +423,7 @@ const UI = (() => {
       cv.addEventListener('pointermove', (e) => { if (px == null) return; garAng += (e.clientX - px) * 0.022; px = e.clientX; garDrag = 1.5; });
       const up = () => { px = null; }; cv.addEventListener('pointerup', up); cv.addEventListener('pointercancel', up);
     },
-    rally(ci) { document.querySelectorAll('[data-mini]').forEach(cv => drawMini(cv, STAGE_BY_ID[cv.dataset.mini], 14, 4)); drawCar($('pickcar'), Save.d.car, Save.d.paint[Save.d.car] || 0, 0.5); },
+    rally(ci) { document.querySelectorAll('[data-mini]').forEach(cv => drawMini(cv, STAGE_BY_ID[cv.dataset.mini], 14, 4)); if ($('pickcar')) drawCar($('pickcar'), Save.d.car, Save.d.paint[Save.d.car] || 0, 0.5); },
     results(o) { const cv = $('telcv'); if (cv) drawTelemetry(cv, lastStage || (G.W && G.W.stage), o); },
     settings() {
       const v = $('vol');
@@ -453,33 +474,36 @@ const UI = (() => {
   }
   // a quick burst when something is bought: sparks for parts, a mist in the new colour for paint
   function garBurst(kind, col) {
-    const cv = $('turn'), W = cv ? cv.width : 96, H = cv ? cv.height : 62, cx = W / 2, cy = H * 0.64;
+    const cv = $('turn'), W = cv ? cv.width : 192, H = cv ? cv.height : 124, S = W / 96, cx = W / 2, cy = H * 0.64;
     garFx.pulse = 0.5; garFx.pulseCol = col || (kind === 'up' ? '#ffd23f' : '#ffffff');
-    for (let k = 0; k < (kind === 'up' ? 26 : 18); k++) {
-      const a = Math.random() * TAU, sp = 20 + Math.random() * 50;
-      garFx.p.push(kind === 'up' ? { x: cx + Math.cos(a) * 8, y: cy - 4, vx: Math.cos(a) * sp, vy: -20 - Math.random() * 40, g: 90, l: 0.5 + Math.random() * 0.3, c: k % 3 ? '#ffd23f' : '#ff8a3c', s: 1 }
-        : { x: cx + (Math.random() - 0.5) * 30, y: cy - 4 + (Math.random() - 0.5) * 10, vx: Math.cos(a) * sp * 0.4, vy: -8 - Math.random() * 10, g: 0, l: 0.6 + Math.random() * 0.4, c: col || '#ffffff', s: 2 });
+    for (let k = 0; k < (kind === 'up' ? 28 : 20); k++) {
+      const a = Math.random() * TAU, sp = (20 + Math.random() * 50) * S;
+      garFx.p.push(kind === 'up' ? { x: cx + Math.cos(a) * 8 * S, y: cy - 4 * S, vx: Math.cos(a) * sp, vy: (-20 - Math.random() * 40) * S, g: 90 * S, l: 0.5 + Math.random() * 0.3, c: k % 3 ? '#ffd23f' : '#ff8a3c', s: Math.round(S) }
+        : { x: cx + (Math.random() - 0.5) * 30 * S, y: cy - 4 * S + (Math.random() - 0.5) * 10 * S, vx: Math.cos(a) * sp * 0.4, vy: (-8 - Math.random() * 10) * S, g: 0, l: 0.6 + Math.random() * 0.4, c: col || '#ffffff', s: Math.round(2 * S) });
     }
   }
   function drawGarage(cv, dt) {
-    const c = cv.getContext('2d'), W = cv.width, H = cv.height, id = CARS[garageIdx].id; c.imageSmoothingEnabled = false;
-    if (garageBgOk) { c.clearRect(0, 0, W, H); c.drawImage(garLight(W, H), 0, 0); } else c.drawImage(garBg(W, H), 0, 0);
+    const c = cv.getContext('2d'), W = cv.width, H = cv.height, S = W / 96, id = CARS[garageIdx].id; c.imageSmoothingEnabled = false;
+    // the light pool / pixel backdrop keep their 96-pixel art and are scaled up crisp to the HD showcase
+    const H1 = Math.round(H / S);
+    if (garageBgOk) { c.clearRect(0, 0, W, H); c.drawImage(garLight(96, H1), 0, 0, W, H); } else c.drawImage(garBg(96, H1), 0, 0, W, H);
     if (garDrag > 0) garDrag -= dt; else garAng += dt * 0.7;
     garFx.pulse = Math.max(0, garFx.pulse - dt);
     const rv0 = garFx.rev; garFx.rev = Math.max(0, rv0 - dt);
     const m = carModel(id, Save.d.paint[id] || 0, 0, custOf(id)), x = W / 2, y = Math.round(H * 0.64);
+    const sc = m.hd ? (S >= 1.5 ? 1 : 0.5) : S;
     // revving: the body rocks on its springs with the torque, hardest at the top of the blip
     const rv = garFx.rev, kick = rv > 0 ? Math.sin(Math.min(1, (1.6 - rv) / 0.45) * Math.PI / 2) * Math.min(1, rv / 0.4) : 0;
-    const jig = rv > 0 && Math.random() < kick ? (Math.random() < 0.5 ? -1 : 1) : 0;
-    if (garFx.pulse > 0) { c.globalAlpha = garFx.pulse * 2 > 1 ? 1 : garFx.pulse * 2; c.strokeStyle = garFx.pulseCol; c.lineWidth = 1; const r = 10 + (0.5 - garFx.pulse) * 60; c.beginPath(); c.ellipse(x, y, r, r * 0.42, 0, 0, TAU); c.stroke(); c.globalAlpha = 1; }
-    if (typeof drawContactShadow === 'function') drawContactShadow(c, m, x, y, garAng, 0);
-    c.globalAlpha = 0.45; drawStackShadowLive(c, m, x, y, garAng, 0); c.globalAlpha = 1;
-    drawStackLive(c, m, x + jig, y - (kick > 0.3 ? 1 : 0), garAng, { roll: kick * 0.05 * Math.sin(rv * 40), pitch: -kick * 0.06 });
+    const jig = rv > 0 && Math.random() < kick ? (Math.random() < 0.5 ? -S : S) : 0;
+    if (garFx.pulse > 0) { c.globalAlpha = garFx.pulse * 2 > 1 ? 1 : garFx.pulse * 2; c.strokeStyle = garFx.pulseCol; c.lineWidth = Math.max(1, S); const r = (10 + (0.5 - garFx.pulse) * 60) * S; c.beginPath(); c.ellipse(x, y, r, r * 0.42, 0, 0, TAU); c.stroke(); c.globalAlpha = 1; }
+    if (typeof drawContactShadow === 'function') drawContactShadow(c, m, x, y, garAng, 0, sc);
+    c.globalAlpha = 0.45; drawStackShadowLive(c, m, x, y, garAng, 0, sc); c.globalAlpha = 1;
+    drawStackLive(c, m, x + jig, y - (kick > 0.3 ? Math.round(S) : 0), garAng, { roll: kick * 0.05 * Math.sin(rv * 40), pitch: -kick * 0.06, scale: sc, spread: sc });
     // exhaust: smoke while revving, a pop of flame as the revs drop
-    const hl = (m.sw || 30) / 2 - 1, ex = x - Math.cos(garAng) * hl, ey = y - Math.sin(garAng) * hl * SQ - 2;
-    if (rv > 0 && Math.random() < 0.5) garFx.p.push({ x: ex, y: ey, vx: -Math.cos(garAng) * 14 + (Math.random() - 0.5) * 6, vy: -6 - Math.random() * 6, g: 0, l: 0.7, c: '#6a6c74', s: 2 });
-    if (rv0 > 0.55 && rv <= 0.55) for (let k = 0; k < 9; k++) garFx.p.push({ x: ex, y: ey, vx: -Math.cos(garAng) * (20 + Math.random() * 30) + (Math.random() - 0.5) * 16, vy: -Math.sin(garAng) * 12 - Math.random() * 10, g: 30, l: 0.16 + Math.random() * 0.12, c: k % 3 ? '#ffb030' : '#fff4b0', s: 1 });
-    for (const p of garFx.p) { p.l -= dt; p.x += p.vx * dt; p.y += p.vy * dt; p.vy += p.g * dt; if (p.l > 0) { c.globalAlpha = p.s > 1 ? Math.min(0.6, p.l) : 1; c.fillStyle = p.c; c.fillRect(Math.round(p.x), Math.round(p.y), p.s, p.s); } }
+    const hl = ((m.sw || 30) * sc) / 2 - S, ex = x - Math.cos(garAng) * hl, ey = y - Math.sin(garAng) * hl * SQ - 2 * S;
+    if (rv > 0 && Math.random() < 0.5) garFx.p.push({ x: ex, y: ey, vx: (-Math.cos(garAng) * 14 + (Math.random() - 0.5) * 6) * S, vy: (-6 - Math.random() * 6) * S, g: 0, l: 0.7, c: '#6a6c74', s: Math.round(2 * S) });
+    if (rv0 > 0.55 && rv <= 0.55) for (let k = 0; k < 9; k++) garFx.p.push({ x: ex, y: ey, vx: (-Math.cos(garAng) * (20 + Math.random() * 30) + (Math.random() - 0.5) * 16) * S, vy: (-Math.sin(garAng) * 12 - Math.random() * 10) * S, g: 30 * S, l: 0.16 + Math.random() * 0.12, c: k % 3 ? '#ffb030' : '#fff4b0', s: Math.round(S) });
+    for (const p of garFx.p) { p.l -= dt; p.x += p.vx * dt; p.y += p.vy * dt; p.vy += p.g * dt; if (p.l > 0) { c.globalAlpha = p.s > S ? Math.min(0.6, p.l) : 1; c.fillStyle = p.c; c.fillRect(Math.round(p.x), Math.round(p.y), p.s, p.s); } }
     c.globalAlpha = 1; garFx.p = garFx.p.filter(p => p.l > 0);
   }
   function nextAfter(st) {
@@ -516,7 +540,7 @@ const UI = (() => {
       case 'gbuy': { const c = CARS[garageIdx]; if (Save.d.credits >= c.price) { Save.d.credits -= c.price; Save.d.owned[c.id] = 1; Save.d.car = c.id; Save.store(); if (typeof achCheck === 'function') achCheck(false); Audio2.buy(); show('garage'); } else Audio2.deny(); } break;
       case 'settings': Audio2.click(); confirmReset = false; show('settings', v || 'title'); break;
       case 'set': {
-        const k = el.dataset.k; set()[k] = isNaN(+v) ? v : +v; if (k === 'stab') set().cassist = ({ 3: 2, 2: 1, 0: 0 })[+v]; if (k === 'gfx' && +v) G.autoLow = false; Save.store(); applySettings(); Audio2.click(); show('settings'); if (k === 'ctl' && v === 'tilt') startTilt(true);
+        const k = el.dataset.k; set()[k] = isNaN(+v) ? v : +v; if (k === 'stab') set().cassist = ({ 3: 2, 2: 1, 0: 0 })[+v]; if (k === 'gfx' && +v) { G.autoLow = false; G.carBaked = false; G.carSlowT = 0; } Save.store(); applySettings(); Audio2.click(); show('settings'); if (k === 'ctl' && v === 'tilt') startTilt(true);
       } break;
       case 'lang': Audio2.click(); set().lang = LANG === 'pt' ? 'en' : 'pt'; Save.store(); applySettings(); show('title'); break;
       case 'askerase': confirmReset = true; show('settings'); break;
@@ -907,6 +931,13 @@ const UI = (() => {
       const disp = '"Saira Extra Condensed", sans-serif', body = '"Barlow Semi Condensed", sans-serif', pix = '"Silkscreen", monospace';
       // background: dark rally gradient with a diagonal accent stripe
       const g = c.createLinearGradient(0, 0, Wc, Hc); g.addColorStop(0, '#15171c'); g.addColorStop(1, '#2a1a12'); c.fillStyle = g; c.fillRect(0, 0, Wc, Hc);
+      // the country's painted backdrop behind the card, once it has loaded
+      const bgIm = artImg(assetUrl('assets/bg/' + loadBgOf(st || { country: { id: o.countryId || 'br' } }) + '.webp'));
+      if (bgIm) {
+        c.save(); c.globalAlpha = 0.36; c.drawImage(bgIm, 0, 0, Wc, Hc); c.restore();
+        const ov = c.createLinearGradient(0, 0, Wc, 0); ov.addColorStop(0, 'rgba(17,19,26,0.88)'); ov.addColorStop(0.62, 'rgba(17,19,26,0.45)'); ov.addColorStop(1, 'rgba(17,19,26,0.18)');
+        c.fillStyle = ov; c.fillRect(0, 0, Wc, Hc);
+      }
       c.fillStyle = 'rgba(255,90,31,0.85)'; c.beginPath(); c.moveTo(Wc * 0.58, 0); c.lineTo(Wc * 0.70, 0); c.lineTo(Wc * 0.50, Hc); c.lineTo(Wc * 0.38, Hc); c.closePath(); c.fill();
       c.fillStyle = 'rgba(242,194,48,0.85)'; c.beginPath(); c.moveTo(Wc * 0.72, 0); c.lineTo(Wc * 0.75, 0); c.lineTo(Wc * 0.55, Hc); c.lineTo(Wc * 0.52, Hc); c.closePath(); c.fill();
       // country colour band from FLAGS
@@ -914,8 +945,8 @@ const UI = (() => {
       const fc = flagColors(cid);
       for (let i = 0; i < fc.length; i++) { c.fillStyle = fc[i]; c.fillRect(0, i * 6, Wc, 6); }
       // pixel-art car, drawn small and scaled up crisp
-      const sc = makeCanvas(96, 62); drawCar(sc, carId, Save.d.paint[carId] || 0, -0.5);
-      c.imageSmoothingEnabled = false; c.drawImage(sc, Wc - 96 * 3.2 - 10, Hc - 62 * 3.2 - 30, 96 * 3.2, 62 * 3.2);
+      const sc = makeCanvas(192, 124); drawCar(sc, carId, Save.d.paint[carId] || 0, -0.5);
+      c.imageSmoothingEnabled = false; c.drawImage(sc, Wc - 192 * 1.6 - 10, Hc - 124 * 1.6 - 30, 192 * 1.6, 124 * 1.6);
       // texts
       c.textBaseline = 'alphabetic'; c.fillStyle = '#f3f0e6';
       const title = o.daily ? ((pt ? 'DESAFIO DO DIA · ' : 'DAILY CHALLENGE · ') + (o.dateLbl || '')) : o.endless ? (o.fuga ? (pt ? 'MODO FUGA' : 'CHASE MODE') : (pt ? 'ESTRADA SEM FIM' : 'ENDLESS ROAD')) : ((st ? (st.bonus ? 'BONUS · ' : 'SS' + (st.si + 1) + ' · ') + st.name : '').toUpperCase());
