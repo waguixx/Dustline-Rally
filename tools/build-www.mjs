@@ -7,10 +7,11 @@ const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 const out = join(root, 'www');
 const uiPath = join(root, 'js', '70_ui.js');
 if (existsSync(uiPath) && /\bTEST_ALL_CARS\s*=\s*true\b/.test(readFileSync(uiPath, 'utf8'))) {
-  console.warn('\n================================================================');
-  console.warn('WARNING: TEST_ALL_CARS is set to true in js/70_ui.js!');
-  console.warn('Set TEST_ALL_CARS = false before building a release package.');
-  console.warn('================================================================\n');
+  console.error('\n================================================================');
+  console.error('ERROR: TEST_ALL_CARS is set to true in js/70_ui.js!');
+  console.error('Set TEST_ALL_CARS = false before building a production package.');
+  console.error('================================================================\n');
+  process.exit(1);
 }
 rmSync(out, { recursive: true, force: true });
 mkdirSync(out);
@@ -24,6 +25,10 @@ for (const item of ['index.html', 'css', 'js', 'fonts', 'assets']) {
 const outHtml = join(out, 'index.html');
 if (existsSync(outHtml)) {
   const html = readFileSync(outHtml, 'utf8').replace(/\s*<script src="js\/(95_cover|99_gallery)\.js"><\/script>/g, '');
+  if (!html.includes('js/67_ads.js')) {
+    console.error('ERROR: js/67_ads.js is missing from index.html!');
+    process.exit(1);
+  }
   writeFileSync(outHtml, html, 'utf8');
 }
-console.log('Jogo copiado para www/');
+console.log('Jogo copiado para www/ (build limpo de produção)');

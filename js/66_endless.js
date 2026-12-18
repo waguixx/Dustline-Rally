@@ -521,8 +521,8 @@ function fugaStep(run, dt, fx) {
       }
     }
   }
-  // busted check: surrounded or stopped near police for 3 s
-  const trapped = nearCops >= 1 && (car.speed < 36 || (nearCops >= 2 && car.speed < 68));
+  // busted check: surrounded or stopped near police for 3 s (paused during post-revive invulnerability)
+  const trapped = !(car._invulnT > 0) && nearCops >= 1 && (car.speed < 36 || (nearCops >= 2 && car.speed < 68));
   E.nearCops = nearCops;
   E.bustT = trapped ? Math.min(3.0, (E.bustT || 0) + dt) : Math.max(0, (E.bustT || 0) - dt * 1.35);
   G.extra = E.cops;
@@ -584,15 +584,27 @@ function endDustStep(run, dt, fx) {
     const maxGap = Math.max(240, 380 - km * 6);
     if (d - E.dust > maxGap) E.dust = d - maxGap;
   }
-  if (E.dust >= d) endCrash(run, fx, 'dust');
+  if (E.dust >= d && !(run.car._invulnT > 0)) endCrash(run, fx, 'dust');
+}
+function endFinalize(run, fx) {
+  const E = run && run.end; if (!E) return;
+  run.cpHit = false;
+  E.dist = E.dist || endDist(run);
+  E.crashed = true;
+  run.state = 'done'; run.doneT = 0; run.finishT = run.t;
+  endCleanup(E);
+  if (fx && fx.endOver) fx.endOver(run);
 }
 function endCrash(run, fx, cause) {
   const E = run.end; if (!E || run.state !== 'run') return;
   if (cause === 'crash' && endSafe(run)) { if (!E.safeSaid) { E.safeSaid = true; if (fx && fx.msg) fx.msg(LANG === 'pt' ? 'Quase! Ainda na largada segura' : 'Close one! Still in the safe start'); } return; }
-  run.cpHit = false;
-  E.dist = endDist(run); E.crashed = true; E.cause = cause || 'crash'; run.state = 'done'; run.doneT = 0; run.finishT = run.t;
-  endCleanup(E);
-  if (fx && fx.endOver) fx.endOver(run);
+  E.dist = endDist(run); E.crashed = true; E.cause = cause || 'crash';
+  if (typeof Ads !== 'undefined' && Ads.canRevive(run) && fx && fx.endRevive) {
+    run.state = 'revive'; run.doneT = 0;
+    fx.endRevive(run);
+    return;
+  }
+  endFinalize(run, fx);
 }
 // the checkpoint: the car drives on into the next world without being moved
 function endNext(run) {
@@ -788,23 +800,27 @@ function endBank(run) {
   if (E.fuga) {
     d.fuga = d.fuga || { best: 0, bestEvaded: 0, byCar: {}, hist: [] };
     const prev = d.fuga.best || 0, evaded = E.evaded || 0, wanted = fugaWanted(dist);
-    const cr = Math.round(dist / 1000 * 110 + evaded * 55 + wanted * 30 + Math.min(350, (run.dPts || 0) / 130));
+    let cr = Math.round(dist / 1000 * 110 + evaded * 55 + wanted * 30 + Math.min(350, (run.dPts || 0) / 130));
+    if (typeof Ads !== 'undefined') cr += Ads.creditBonus(cr);
     d.credits += cr; d.stats.dist += dist / 1000; d.stats.air += run.airT || 0; d.stats.hits += run.hits || 0; d.stats.time += run.t;
     d.fuga.best = Math.max(prev, dist); d.fuga.bestEvaded = Math.max(d.fuga.bestEvaded || 0, evaded);
     d.fuga.byCar[id] = Math.max(d.fuga.byCar[id] || 0, dist);
     if (dist >= 20) d.fuga.hist.push({ m: dist, evaded, car: id, day: dayKey() });
     d.fuga.hist.sort((a, b) => b.m - a.m); d.fuga.hist.length = Math.min(d.fuga.hist.length, 5);
     Save.store(); try { achCheck(false); } catch (e) { /* ok */ }
+    if (typeof PlayServices !== 'undefined') PlayServices.submitScore('fuga', dist);
     return { endless: true, fuga: true, dist, evaded, wanted, cr, prev, newBest: dist > prev, car: id, leg: E.lastName || '', crashed: !!E.crashed, cause: E.cause || 'crash', t: run.t };
   }
   d.inf = d.inf || { best: 0, byCar: {}, hist: [] };
   const prev = d.inf.best || 0, passed = END_RIVALS.filter(r => r[0] * 1000 <= dist).length;
   const lv = endLevel(dist / 1000), mult = 1 + Math.min(1.5, (lv - 1) * 0.15);
-  const cr = Math.round((dist / 1000 * 90 + passed * 40 + (E.evBonus || 0) + Math.min(350, (run.dPts || 0) / 130)) * mult);
+  let cr = Math.round((dist / 1000 * 90 + passed * 40 + (E.evBonus || 0) + Math.min(350, (run.dPts || 0) / 130)) * mult);
+  if (typeof Ads !== 'undefined') cr += Ads.creditBonus(cr);
   d.credits += cr; d.stats.dist += dist / 1000; d.stats.air += run.airT || 0; d.stats.hits += run.hits || 0; d.stats.time += run.t;
   d.inf.best = Math.max(prev, dist); d.inf.byCar[id] = Math.max(d.inf.byCar[id] || 0, dist);
   if (dist >= 20) d.inf.hist.push({ m: dist, car: id, day: dayKey(), leg: E.lastName || '' }); d.inf.hist.sort((a, b) => b.m - a.m); d.inf.hist.length = Math.min(d.inf.hist.length, 5);
   Save.store(); try { achCheck(false); } catch (e) { /* ok */ }
+  if (typeof PlayServices !== 'undefined') PlayServices.submitScore('endless', dist);
   const rank = 1 + END_RIVALS.filter(r => r[0] * 1000 > dist).length;
   return { endless: true, dist, cr, prev, newBest: dist > prev, passed, rank, car: id, leg: E.lastName || '', crashed: !!E.crashed, cause: E.cause || 'crash', t: run.t, lv, countries: E.countriesVisited || 1 };
 }

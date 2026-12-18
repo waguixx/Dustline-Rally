@@ -55,6 +55,7 @@ const FX = {
   // rally, endless and fuga: knocks take a bite out of the car's health, and at zero the car is wrecked
   hurt(car, loss) {
     if (G.attract || !G.run || G.run.mode === 'free' || G.run.car !== car || G.run.state !== 'run' || !(loss > 0)) return;
+    if (car._invulnT > 0) return;
     car.hp = Math.max(0, (car.hp != null ? car.hp : 100) - loss);
     car.hpHitT = performance.now();
     if (car.hp <= 0) {
@@ -83,6 +84,7 @@ const FX = {
   split(run, i) { if (G.attract) return; Audio2.chime(); if (hasUI) UI.split(run, i); },
   finish(run) { if (G.attract) return; Audio2.finish(); if (hasUI) UI.finish(run); },
   endOver(run) { Audio2.finish(); if (hasUI) UI.endOver(run); },
+  endRevive(run) { if (hasUI && UI.endRevive) UI.endRevive(run); else if (typeof endFinalize === 'function') endFinalize(run, this); },
   msg(t) { if (hasUI && !G.attract) UI.toast(t); },
   perfect(run, bonus) { if (G.attract || !G.run || G.run !== run) return; Audio2.perfect(); backfire(run.car, true); if (typeof Save !== 'undefined' && Save.d && Save.d.stats) { Save.d.stats.perfects = (Save.d.stats.perfects || 0) + 1; if (typeof dailyHit === 'function') dailyHit('perfect'); if (Save.d.stats.perfects >= 10 && typeof achCheck === 'function') achCheck(false); } if (hasUI) { UI.perfect(run, bonus); UI.haptic(18); } },
   spin(car) { if (G.attract || !G.run || G.run.car !== car) return; Audio2.whoosh(); if (hasUI) UI.haptic(30); },

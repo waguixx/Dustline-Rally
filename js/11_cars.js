@@ -30,7 +30,7 @@ const CARS = [
       { body: 0x3f7d4a, acc: 0xf2f0ea },
       { body: 0xe9b82c, acc: 0xf2f0ea },
       { body: 0xf2f0ea, acc: 0xf2f0ea } ] },
-  { id: 'gaivota', name: 'Gaivota GTi', tag: 'The square hatch with a hot engine. Light and eager.', price: 3500, eng: 64, gti: 1,
+  { id: 'gaivota', name: 'Gaivota Turbo', tag: 'The square hatch with a hot engine. Light and eager.', price: 3500, eng: 64, gti: 1,
     L: 26, W: 13, hood: 4, roof: 8, cab0: 3, cab1: 16, rakeF: 1.2, rakeR: 1.0, nose: 1, tail: 0, wr: 3, wf: 18, spoiler: 'lip', bumper: 0x1d1d24, trim: 0x2b2b33,
     power: 0.92, top: 0.93, grip: 0.98, steer: 1.08, loose: 0.96, drive: 'fwd',
     paints: [
@@ -39,7 +39,7 @@ const CARS = [
       { body: 0x1d1d24, acc: 0xc7352e, style: 'side' },
       { body: 0xa9adb5, acc: 0x2f5fa8, style: 'side' },
       { body: 0xe9b82c, acc: 0x1d1d24, style: 'side' } ] },
-  { id: 'opalao', name: 'Opalão SS', tag: 'Long coupe, big six, rear drive. Sideways is the only way.', price: 6500, eng: 46, coupe: 1,
+  { id: 'opalao', name: 'Opalão 4.1', tag: 'Long coupe, big six, rear drive. Sideways is the only way.', price: 6500, eng: 46, coupe: 1,
     L: 31, W: 14, hood: 4, roof: 7, cab0: 7, cab1: 17, rakeF: 1.5, rakeR: 1.1, nose: 1, tail: 0, wr: 4, wf: 23, spoiler: 'none', bumper: 0xd9dee5,
     power: 1.02, top: 1.0, grip: 0.92, steer: 0.98, loose: 0.9, drive: 'rwd',
     paints: [
@@ -255,7 +255,7 @@ function buildCarVox(sp, pt, o) {
     for (let y = 1; y <= W - 2; y++) v.set(0, y, hood - 1, (y === Math.floor(cy) || y === Math.ceil(cy)) ? DK : TAIL, 2);
     v.set(0, 2, z0, 0xd9dee5); v.set(0, W - 3, z0, 0xd9dee5);
   } else if (sp.gti) {
-    // Gaivota GTi: sporty grille with accent stripe, wide wraparound tail lamps & wraparound dark bumpers
+    // Gaivota Turbo: sporty grille with accent stripe, wide wraparound tail lamps & wraparound dark bumpers
     for (const y of [1, 2, W - 3, W - 2]) v.set(fx, y, fz, HEAD, 2);
     for (let y = 3; y <= W - 4; y++) v.set(fx, y, fz, DK);
     for (let y = 2; y <= W - 3; y++) v.set(fx, y, z0 + 1, pt.acc === B ? 0xd9372e : pt.acc);

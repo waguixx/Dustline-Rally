@@ -10,6 +10,7 @@ function defaultSave() {
     v: 1, credits: 0, owned: { besouro: 1 }, car: 'besouro', up: {}, paint: {}, best: {}, paidMedal: {}, paidRally: {}, seen: {}, scoreV: 3, brRally: 1, open: 0,
     cust: {}, custOwn: {}, free: { flags: {} }, inf: { best: 0, byCar: {}, hist: [] }, fuga: { best: 0, bestEvaded: 0, byCar: {}, hist: [] },
     dailyRun: { lastDay: '', day: '', bestT: 0, medal: 0, paid: 0, streak: 0, bestStreak: 0, car: '', par: 0 },
+    noAds: 0, adBoost: { day: '', n: 0 },
     set: { lang: null, vol: 0.8, music: 1, notes: 1, cam: 'chase', camV: 3, auto: null, vib: 1, gfx: 1, mph: 0, ghost: 'medal', steer: 'buttons', assist: 1 },
     stats: { runs: 0, dist: 0, air: 0, hits: 0, time: 0 }, stamp: 0,
   };
@@ -285,6 +286,7 @@ function bankRun(run) {
   const sb = seasonBoard();
   out.champion = sb.complete && sb.pos === 1 && !(seasonBefore.complete && seasonBefore.pos === 1);
   out.seasonDone = sb.complete && !seasonBefore.complete;
+  if (typeof Ads !== 'undefined') { const sup = Ads.creditBonus(out.credits); if (sup > 0) add(LANG === 'pt' ? 'Apoio Sem Anúncios (+25%)' : 'No-Ads Supporter (+25%)', sup); }
   d.credits += out.credits;
   dailyHit('stage'); if (out.medal >= 3) dailyHit('medal');
   setTimeout(() => { if (typeof achCheck === 'function') achCheck(false); }, 2500);
@@ -401,11 +403,13 @@ function dailyBank(run) {
   }
   if (newBest) dr.bestT = t;
   if (medal > dr.medal) dr.medal = medal;
+  if (typeof Ads !== 'undefined') { const sup = Ads.creditBonus(credits); if (sup > 0) add(LANG === 'pt' ? 'Apoio Sem Anúncios (+25%)' : 'No-Ads Supporter (+25%)', sup); }
   d.credits += credits;
   d.stats.runs++; d.stats.dist += run.W.track.length / 7.5 / 1000; d.stats.air += run.airT; d.stats.hits += run.hits; d.stats.time += t;
   dailyHit('stage'); if (medal >= 3) dailyHit('medal');
   if (typeof achCheck === 'function') achCheck(false);
   Save.store();
+  if (typeof PlayServices !== 'undefined') PlayServices.submitScore('daily', Math.round(t * 1000));
   return {
     daily: true, dateLbl: st.dateLbl || dailyDateLabel(), t, prev, newBest, medal,
     car: st.dailyCar, countryId: st.country.id, streak: dr.streak, bestStreak: dr.bestStreak,

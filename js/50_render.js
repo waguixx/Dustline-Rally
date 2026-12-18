@@ -375,8 +375,11 @@ function renderFrame(G, dt) {
       drawBaked(ctx, m, _dx[i], _dy[i], world.orot[o] + cam.phi);
     } else if (o === -1) {
       if (car.sink > 0.2) continue;
+      const blink = car._invulnT > 0 && ((V.frame >> 2) & 1);
       if (typeof drawContactShadow === 'function') drawContactShadow(ctx, car.model, csx, csy, car.a + cam.phi, car.z);
+      if (blink) ctx.globalAlpha = 0.42;
       drawStackLive(ctx, car.model, csx, csy - car.z - carJig, car.a + cam.phi, { roll: car.roll, pitch: carPitch, spread: carSpread });
+      if (blink) ctx.globalAlpha = 1;
       carQ = q;
     } else if (o <= -1000) {
       const g = G.extra[-1000 - o];

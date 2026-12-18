@@ -21,7 +21,7 @@ const ACHS = [
 ];
 function achCheck(quiet) {
   if (typeof Save === 'undefined') return; const d = Save.d; d.ach = d.ach || {}; let got = [];
-  for (const a of ACHS) if (!d.ach[a[0]]) { let ok = false; try { ok = a[6](d); } catch (e) { ok = false; } if (ok) { d.ach[a[0]] = 1; d.credits += a[1]; got.push(a); } }
+  for (const a of ACHS) if (!d.ach[a[0]]) { let ok = false; try { ok = a[6](d); } catch (e) { ok = false; } if (ok) { d.ach[a[0]] = 1; d.credits += a[1]; got.push(a); if (typeof PlayServices !== 'undefined') PlayServices.unlockAchievement(a[0]); } }
   if (got.length) {
     Save.store();
     if (typeof document !== 'undefined') { const fmt = typeof crFmt === 'function' ? crFmt : (x) => String(Math.round(x)); document.querySelectorAll('.bar .credits').forEach(e => { e.innerHTML = fmt(d.credits) + '<small>CR</small>'; }); }
