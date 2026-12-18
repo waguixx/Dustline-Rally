@@ -11,44 +11,41 @@
 
   // 1. Sculptural 2x upscaler: turns 1x base silhouettes into 2x volumes and bevels sharp exterior corners
   function upscaleCar2x(v1, sp) {
-    const sx = v1.sx * 2, sy = v1.sy * 2, sz = v1.sz * 2;
+    const sx1 = v1.sx, sy1 = v1.sy, sz1 = v1.sz;
+    const sx = sx1 * 2, sy = sy1 * 2, sz = sz1 * 2;
     const v = new Vox(sx, sy, sz);
-    for (let z = 0; z < v1.sz; z++) {
-      for (let y = 0; y < v1.sy; y++) {
-        for (let x = 0; x < v1.sx; x++) {
-          const fl = v1.get(x, y, z);
+    const f1 = v1.f, c1 = v1.c, f2 = v.f, c2 = v.c;
+    const lay1 = sx1 * sy1, lay2 = sx * sy;
+    for (let z = 0; z < sz1; z++) {
+      const z1Off = z * lay1, bz0 = z * 2 * lay2, bz1 = bz0 + lay2;
+      for (let y = 0; y < sy1; y++) {
+        const y1Off = z1Off + y * sx1, by0 = y * 2 * sx, by1 = by0 + sx;
+        for (let x = 0; x < sx1; x++) {
+          const idx1 = y1Off + x, fl = f1[idx1];
           if (!fl) continue;
-          const col = v1.col(x, y, z);
-          const bx = x * 2, by = y * 2, bz = z * 2;
-          for (let dz = 0; dz < 2; dz++) {
-            for (let dy = 0; dy < 2; dy++) {
-              for (let dx = 0; dx < 2; dx++) {
-                v.set(bx + dx, by + dy, bz + dz, col, fl);
-              }
-            }
-          }
+          const col = c1[idx1], bx = x * 2;
+          let p = bz0 + by0 + bx; f2[p] = fl; c2[p] = col; f2[p + 1] = fl; c2[p + 1] = col;
+          p = bz0 + by1 + bx; f2[p] = fl; c2[p] = col; f2[p + 1] = fl; c2[p + 1] = col;
+          p = bz1 + by0 + bx; f2[p] = fl; c2[p] = col; f2[p + 1] = fl; c2[p + 1] = col;
+          p = bz1 + by1 + bx; f2[p] = fl; c2[p] = col; f2[p + 1] = fl; c2[p + 1] = col;
         }
       }
     }
-    const smoothBody = !!(sp.beetle || sp.onca || sp.bugre);
     const toCut = [];
-    for (let z = 3; z < sz - 1; z++) {
+    for (let z = 8; z < sz - 1; z++) {
+      const zOff = z * lay2;
       for (let y = 0; y < sy; y++) {
+        const yOff = zOff + y * sx;
         for (let x = 0; x < sx; x++) {
-          if (!v.get(x, y, z)) continue;
-          const upEmpty = !v.get(x, y, z + 1);
-          if (!upEmpty) continue;
-          const eL = !v.get(x, y - 1, z), eR = !v.get(x, y + 1, z);
-          const eF = !v.get(x + 1, y, z), eB = !v.get(x - 1, y, z);
-          const sides = (eL ? 1 : 0) + (eR ? 1 : 0) + (eF ? 1 : 0) + (eB ? 1 : 0);
-          if (sides >= 2 && z >= 8) toCut.push(x, y, z);
-          else if (smoothBody && sides >= 1 && z >= 6 && ((x & 1) === (eF ? 1 : 0) || (y & 1) === (eR ? 1 : 0)) && !v.get(x, y, z + 2)) {
-            if (sides >= 2) toCut.push(x, y, z);
-          }
+          const i = yOff + x;
+          if (!f2[i] || f2[i + lay2]) continue;
+          const sides = (y === 0 || !f2[i - sx] ? 1 : 0) + (y === sy - 1 || !f2[i + sx] ? 1 : 0) +
+                        (x === sx - 1 || !f2[i + 1] ? 1 : 0) + (x === 0 || !f2[i - 1] ? 1 : 0);
+          if (sides >= 2) toCut.push(i);
         }
       }
     }
-    for (let i = 0; i < toCut.length; i += 3) v.del(toCut[i], toCut[i + 1], toCut[i + 2]);
+    for (let i = 0; i < toCut.length; i++) f2[toCut[i]] = 0;
     return v;
   }
 
@@ -537,8 +534,22 @@
     return v;
   }
 
-  // 8. Override carModel & policeCarModel with HD 2x versions (RAM-capped cache: 16 models)
+  // 8. Override carModel & policeCarModel with HD 2x versions (RAM-capped cache: 24 models, never evicting active cars)
   const _origBuild = buildCarVox;
+  function activeCarModels() {
+    const used = new Set();
+    if (typeof G !== 'undefined' && G) {
+      if (G.run && G.run.car && G.run.car.model) used.add(G.run.car.model);
+      if (G.ghost && G.ghost.model) used.add(G.ghost.model);
+      if (G.ghostBot && G.ghostBot.run && G.ghostBot.run.car && G.ghostBot.run.car.model) used.add(G.ghostBot.run.car.model);
+      if (G.extra) for (let i = 0; i < G.extra.length; i++) if (G.extra[i] && G.extra[i].model) used.add(G.extra[i].model);
+    }
+    if (typeof FF !== 'undefined' && FF) {
+      if (FF.traffic) for (let i = 0; i < FF.traffic.length; i++) if (FF.traffic[i] && FF.traffic[i].r && FF.traffic[i].r.car && FF.traffic[i].r.car.model) used.add(FF.traffic[i].r.car.model);
+      if (FF.rc && FF.rc.run && FF.rc.run.car && FF.rc.run.car.model) used.add(FF.rc.run.car.model);
+    }
+    return used;
+  }
   window.carModel = function carModelHD(id, paintIdx, dmg, cu, up) {
     if (!CAR_BY_ID[id]) id = OLD_CAR[id] || 'besouro';
     const sp = CAR_BY_ID[id];
@@ -551,10 +562,14 @@
     const key = 'hd:' + id + ':' + paintIdx + (dmg ? ':d' + dmg : '') + (cuk && cuk !== 'auto.0.0.0' ? ':c' + cuk : '') + (upk ? ':u' + upk : '');
     if (!_carModelCache[key]) {
       const keys = Object.keys(_carModelCache);
-      while (keys.length >= 16) {
-        const old = keys.shift();
-        if (typeof disposeModel === 'function') disposeModel(_carModelCache[old]);
-        delete _carModelCache[old];
+      if (keys.length >= 24) {
+        const used = activeCarModels();
+        for (let i = 0; i < keys.length && Object.keys(_carModelCache).length >= 24; i++) {
+          const old = keys[i], mOld = _carModelCache[old];
+          if (used.has(mOld)) continue;
+          if (typeof disposeModel === 'function') disposeModel(mOld);
+          delete _carModelCache[old];
+        }
       }
       const pt = sp.paints[paintIdx];
       let vx = upscaleCar2x(_origBuild(sp, pt, { rim }), sp);

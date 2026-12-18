@@ -16,7 +16,7 @@ if (existsSync(uiPath) && /\bTEST_ALL_CARS\s*=\s*true\b/.test(readFileSync(uiPat
 rmSync(out, { recursive: true, force: true });
 mkdirSync(out);
 const EXCLUDE = new Set(['99_gallery.js', '95_cover.js', 'cover.jpg', 'promo']); // assets/promo: art for the store and social posts, not used by the game
-const filter = (src) => { const b = basename(src); return !b.startsWith('.') && !EXCLUDE.has(b); };
+const filter = (src) => { const b = basename(src); return !b.startsWith('.') && !b.endsWith('.md') && !EXCLUDE.has(b); };
 for (const item of ['index.html', 'css', 'js', 'fonts', 'assets']) {
   const src = join(root, item);
   if (!existsSync(src)) { console.warn(`Skipping missing path: ${item}`); continue; }

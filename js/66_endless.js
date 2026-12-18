@@ -670,6 +670,7 @@ function dustCloudSprite(surge) {
       [0xe08a48, 0xc86b34, 0x994a22],
     ].map(pal => {
       const sz = 32, cv = makeCanvas(sz, sz), c = cv.getContext('2d'), r = sz / 2;
+      const img = c.createImageData(sz, sz), data = img.data;
       for (let y = 0; y < sz; y++) {
         for (let x = 0; x < sz; x++) {
           const dx = (x + 0.5 - r) / r, dy = (y + 0.5 - r) / r;
@@ -677,10 +678,12 @@ function dustCloudSprite(surge) {
           const bayer = BAYER[(x & 3) | ((y & 3) << 2)] / 16;
           if (d > 0.96 - bayer * 0.22) continue;
           const sh = dx * 0.45 + dy * 0.65;
-          c.fillStyle = cssCol(sh < -0.18 ? pal[0] : sh > 0.28 ? pal[2] : pal[1]);
-          c.fillRect(x, y, 1, 1);
+          const col = sh < -0.18 ? pal[0] : sh > 0.28 ? pal[2] : pal[1];
+          const p = (y * sz + x) * 4;
+          data[p] = (col >> 16) & 255; data[p + 1] = (col >> 8) & 255; data[p + 2] = col & 255; data[p + 3] = 255;
         }
       }
+      c.putImageData(img, 0, 0);
       return cv;
     });
   }

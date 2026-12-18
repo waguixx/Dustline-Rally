@@ -747,6 +747,7 @@ const UI = (() => {
     $('l-bar').style.width = '0'; setLoadBg(fuga ? 'fuga' : 'sem-fim'); $('loading').hidden = false; Audio2.music(false); Audio2.silence();
     loadStage(st.id, Save.d.car, Save.d.paint[Save.d.car] || 0, {}).then(() => {
       G.run.end = E; G.run.mode = 'endless';
+      if (fuga && typeof policeCarModel === 'function') policeCarModel();
       if (fuga && typeof fugaInitLeg === 'function') fugaInitLeg(E, G.W.track, G.W);
       $('loading').hidden = true; $('hud').hidden = false;
       if (set().rmus) setTimeout(() => { if (G.state === 'race' && screen === '') Audio2.music(true, 'race'); }, 300);

@@ -94,35 +94,43 @@ class Vox {
     const img = ctx.createImageData(sw * n, sh);
     const d = img.data;
     const grain = o.grain || 0, lx = -0.55, ly = -0.83;
-    for (let z = 0; z < n; z++) for (let y = 0; y < sy; y++) for (let x = 0; x < sx; x++) {
-      const i = this.i(x, y, z), fl = this.f[i]; if (!fl) continue;
-      let c = this.c[i];
-      if (fl !== 2) {
-        const up = !this.get(x, y, z + 1);
-        let nx = 0, ny = 0;
-        if (!this.get(x - 1, y, z)) nx -= 1; if (!this.get(x + 1, y, z)) nx += 1;
-        if (!this.get(x, y - 1, z)) ny -= 1; if (!this.get(x, y + 1, z)) ny += 1;
-        let f;
-        if (up) {
-          f = 1.0;
-          // contact shadow where a taller neighbour stands next to this top face
-          let tall = 0;
-          if (this.get(x - 1, y, z + 1)) tall++; if (this.get(x + 1, y, z + 1)) tall++;
-          if (this.get(x, y - 1, z + 1)) tall++; if (this.get(x, y + 1, z + 1)) tall++;
-          if (tall) f = 0.86;
-          if (fl !== 3 && (nx || ny)) { const l = Math.hypot(nx, ny) || 1; f += 0.07 * (nx * lx + ny * ly) / l; }
-        } else if (fl === 3) {
-          f = 0.9;
-        } else {
-          const l = Math.hypot(nx, ny) || 1;
-          f = 0.74 + 0.15 * (nx * lx + ny * ly) / l;
+    const fArr = this.f, cArr = this.c, sx1 = sx - 1, sy1 = sy - 1, sz1 = sz - 1;
+    for (let z = 0; z < n; z++) {
+      const zOff = z * layer, hasUp = z < sz1;
+      for (let y = 0; y < sy; y++) {
+        const yOff = zOff + y * sx;
+        for (let x = 0; x < sx; x++) {
+          const i = yOff + x, fl = fArr[i]; if (!fl) continue;
+          let c = cArr[i];
+          if (fl !== 2) {
+            const up = !hasUp || !fArr[i + layer];
+            let nx = 0, ny = 0;
+            if (x === 0 || !fArr[i - 1]) nx -= 1;
+            if (x === sx1 || !fArr[i + 1]) nx += 1;
+            if (y === 0 || !fArr[i - sx]) ny -= 1;
+            if (y === sy1 || !fArr[i + sx]) ny += 1;
+            let f;
+            if (up) {
+              f = 1.0;
+              if (hasUp) {
+                const iu = i + layer;
+                if ((x > 0 && fArr[iu - 1]) || (x < sx1 && fArr[iu + 1]) || (y > 0 && fArr[iu - sx]) || (y < sy1 && fArr[iu + sx])) f = 0.86;
+              }
+              if (fl !== 3 && (nx || ny)) { const l = Math.hypot(nx, ny) || 1; f += 0.07 * (nx * lx + ny * ly) / l; }
+            } else if (fl === 3) {
+              f = 0.9;
+            } else {
+              const l = Math.hypot(nx, ny) || 1;
+              f = 0.74 + 0.15 * (nx * lx + ny * ly) / l;
+            }
+            if (!o.noGround && z < 2 && !up) f *= 0.9;
+            if (grain) f *= 1 + (hashf(x, y, z * 31 + 5) - 0.5) * grain;
+            c = shadeCol(c, f);
+          }
+          const p = ((y + 1) * sw * n + z * sw + x + 1) * 4;
+          d[p] = (c >> 16) & 255; d[p + 1] = (c >> 8) & 255; d[p + 2] = c & 255; d[p + 3] = 255;
         }
-        if (!o.noGround && z < 2 && !up) f *= 0.9;
-        if (grain) f *= 1 + (hashf(x, y, z * 31 + 5) - 0.5) * grain;
-        c = shadeCol(c, f);
       }
-      const p = ((y + 1) * sw * n + z * sw + x + 1) * 4;
-      d[p] = (c >> 16) & 255; d[p + 1] = (c >> 8) & 255; d[p + 2] = c & 255; d[p + 3] = 255;
     }
     ctx.putImageData(img, 0, 0);
     return { strip, sw, sh, n };

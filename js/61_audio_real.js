@@ -98,7 +98,7 @@
     try {
       const p = el.play();
       if (p && p.then) {
-        p.then(() => { if (mus.mode === mode) crossfadeTo(el, targetVol); })
+        p.then(() => { if (mus.mode === mode) crossfadeTo(el, targetVol); else { try { el.pause(); } catch (e) {} } })
          .catch(() => { stopRealMusic(); });
       } else {
         crossfadeTo(el, targetVol);

@@ -37,10 +37,16 @@ function bakeModel(m, N, scale) {
   const atlas = makeCanvas(cols * cw, rows * ch);
   const ctx = atlas.getContext('2d');
   ctx.imageSmoothingEnabled = false;
+  const mainStep = (sc <= 0.55 && n > 12) ? 2 : 1;
   for (let i = 0; i < N; i++) {
     const a = i / N * TAU, c = Math.cos(a), s = Math.sin(a);
     const ox = (i % cols) * cw + ax, oy = Math.floor(i / cols) * ch + ay;
-    for (let k = 0; k < n; k++) {
+    for (let k = 0; k < n; k += mainStep) {
+      ctx.setTransform(c * sc, s * SQ * sc, -s * sc, c * SQ * sc, ox, oy - k * sc);
+      ctx.drawImage(strip, k * sw, 0, sw, sh, -sw / 2, -sh / 2, sw, sh);
+    }
+    if (mainStep > 1 && ((n - 1) % mainStep) !== 0) {
+      const k = n - 1;
       ctx.setTransform(c * sc, s * SQ * sc, -s * sc, c * SQ * sc, ox, oy - k * sc);
       ctx.drawImage(strip, k * sw, 0, sw, sh, -sw / 2, -sh / 2, sw, sh);
     }
@@ -70,7 +76,7 @@ function bakeModel(m, N, scale) {
     const scols = Math.max(1, Math.min(N, Math.floor(1024 / scw))), srows = Math.ceil(N / scols);
     const sat = makeCanvas(scols * scw, srows * sch), c2 = sat.getContext('2d');
     c2.imageSmoothingEnabled = false;
-    const step = sc < 1 ? 2 : 1;
+    const step = sc < 1 ? 3 : 1;
     for (let i = 0; i < N; i++) {
       const a = i / N * TAU, c = Math.cos(a), s = Math.sin(a);
       const ox = (i % scols) * scw + sax, oy = Math.floor(i / scols) * sch + say;
@@ -108,30 +114,41 @@ function drawStackLive(ctx, m, sx, sy, ang, o) {
   const c = Math.cos(ang), s = Math.sin(ang);
   const roll = o.roll || 0, pitch = o.pitch || 0, sc = o.scale || 1, sp = o.spread || 1;
   const R = Math.ceil(Math.hypot(sw, sh) * sc / 2) + 4;
-  const need = Math.max(96, 2 * R + 8, Math.ceil(2 * R * SQ) + Math.ceil(n * sp) + 16);
+  const need = Math.max(56, 2 * R + 6, Math.ceil(2 * R * SQ) + Math.ceil(n * sp) + 12);
   if (need > _scr.width) { _scr.width = _scr.height = need; _sil.width = _sil.height = need; }
-  const sz = _scr.width, ax = sz >> 1, ay = sz - Math.max(32, Math.ceil(R * SQ) + 4);
+  const sz = need, ax = sz >> 1, ay = sz - Math.max(18, Math.ceil(R * SQ) + 4);
   _scrx.setTransform(1, 0, 0, 1, 0, 0); _scrx.clearRect(0, 0, sz, sz); _scrx.imageSmoothingEnabled = false;
-  for (let k = 0; k < n; k++) {
+  // HD 2x models drawn at 0.5x on track only advance 0.5 px per slice: stepping by 2 halves drawImage calls with identical crispness
+  const kStep = (sc <= 0.55 && n > 12) ? 2 : 1;
+  for (let k = 0; k < n; k += kStep) {
     // roll shifts upper slices across the car, pitch along it
     const lx = pitch * k, ly = roll * k;
     const ox = lx * c - ly * s, oy = (lx * s + ly * c) * SQ;
     _scrx.setTransform(c * sc, s * SQ * sc, -s * sc, c * SQ * sc, ax + ox, ay - k * sp + oy);
     _scrx.drawImage(strip, k * sw, 0, sw, sh, -sw / 2, -sh / 2, sw, sh);
   }
+  if (kStep > 1 && ((n - 1) % kStep) !== 0) {
+    const k = n - 1, lx = pitch * k, ly = roll * k;
+    const ox = lx * c - ly * s, oy = (lx * s + ly * c) * SQ;
+    _scrx.setTransform(c * sc, s * SQ * sc, -s * sc, c * SQ * sc, ax + ox, ay - k * sp + oy);
+    _scrx.drawImage(strip, k * sw, 0, sw, sh, -sw / 2, -sh / 2, sw, sh);
+  }
   const X = Math.round(sx) - ax, Y = Math.round(sy) - ay;
   if (o.silhouette) {
-    _silx.globalCompositeOperation = 'copy'; _silx.drawImage(_scr, 0, 0);
+    _silx.globalCompositeOperation = 'source-over'; _silx.clearRect(0, 0, sz, sz);
+    _silx.drawImage(_scr, 0, 0, sz, sz, 0, 0, sz, sz);
     _silx.globalCompositeOperation = 'source-in'; _silx.fillStyle = o.silhouette; _silx.fillRect(0, 0, sz, sz);
-    ctx.drawImage(_sil, X, Y);
+    ctx.drawImage(_sil, 0, 0, sz, sz, X, Y, sz, sz);
     return;
   }
   if (o.outline !== false) {
-    _silx.globalCompositeOperation = 'copy'; _silx.drawImage(_scr, 0, 0);
+    _silx.globalCompositeOperation = 'source-over'; _silx.clearRect(0, 0, sz, sz);
+    _silx.drawImage(_scr, 0, 0, sz, sz, 0, 0, sz, sz);
     _silx.globalCompositeOperation = 'source-in'; _silx.fillStyle = 'rgb(22,20,34)'; _silx.fillRect(0, 0, sz, sz);
-    ctx.drawImage(_sil, X - 1, Y); ctx.drawImage(_sil, X + 1, Y); ctx.drawImage(_sil, X, Y - 1); ctx.drawImage(_sil, X, Y + 1);
+    ctx.drawImage(_sil, 0, 0, sz, sz, X - 1, Y, sz, sz); ctx.drawImage(_sil, 0, 0, sz, sz, X + 1, Y, sz, sz);
+    ctx.drawImage(_sil, 0, 0, sz, sz, X, Y - 1, sz, sz); ctx.drawImage(_sil, 0, 0, sz, sz, X, Y + 1, sz, sz);
   }
-  ctx.drawImage(_scr, X, Y);
+  ctx.drawImage(_scr, 0, 0, sz, sz, X, Y, sz, sz);
 }
 function drawStackShadowLive(ctx, m, sx, sy, ang, lift, scale) {
   if (!m.strip && !m.sil) { if (m.bake) drawBakedShadow(ctx, m, sx, sy, ang); return; }
@@ -143,7 +160,7 @@ function drawStackShadowLive(ctx, m, sx, sy, ang, lift, scale) {
   }
   const c = Math.cos(ang), s = Math.sin(ang);
   lift = lift || 0;
-  const step = sc < 1 ? 3 : 2;
+  const step = m.hd ? (sc < 1 ? 4 : 3) : 2;
   ctx.save();
   for (let k = 0; k < n; k += step) {
     ctx.save();

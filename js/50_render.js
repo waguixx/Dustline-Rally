@@ -138,41 +138,45 @@ function fxExtImg(key) {
   return (im.complete && im.naturalWidth > 0) ? im : null;
 }
 
-const _puffs = {};
+const _puffs = {}, _puffKeys = [];
 function puffSprite(col, r, variant) {
   const v = (variant || 0) % 3;
   const key = col + ':' + r + ':' + v;
   let s = _puffs[key];
   if (!s) {
+    if (_puffKeys.length >= 96) {
+      const old = _puffKeys.shift();
+      if (_puffs[old]) { _puffs[old].width = 0; delete _puffs[old]; }
+    }
     const d = r * 2 + 3;
     s = makeCanvas(d, d);
     const x = s.getContext('2d');
+    const img = x.createImageData(d, d), data = img.data;
     const cNum = hex(col);
-    const cHi = cssCol(shadeCol(cNum, 1.18)), cMid = col, cLo = cssCol(shadeCol(cNum, 0.76));
-    const cx = d / 2, cy = d / 2;
+    const cHi = shadeCol(cNum, 1.18), cMid = cNum, cLo = shadeCol(cNum, 0.76);
+    const cx = d / 2, cy = d / 2, invR = 1 / Math.max(1, r);
     const lobes = v === 0
       ? [[0, 0, r], [-r * 0.45, r * 0.15, r * 0.68], [r * 0.42, -r * 0.18, r * 0.65]]
       : v === 1
       ? [[0, 0, r * 0.92], [r * 0.45, r * 0.2, r * 0.7], [-r * 0.35, -r * 0.32, r * 0.64]]
       : [[0, r * 0.08, r * 0.95], [-r * 0.42, -r * 0.2, r * 0.68], [r * 0.36, r * 0.25, r * 0.62]];
+    const l0x = cx + lobes[0][0], l0y = cy + lobes[0][1], l0r = lobes[0][2] * lobes[0][2] + 0.6;
+    const l1x = cx + lobes[1][0], l1y = cy + lobes[1][1], l1r = lobes[1][2] * lobes[1][2] + 0.6;
+    const l2x = cx + lobes[2][0], l2y = cy + lobes[2][1], l2r = lobes[2][2] * lobes[2][2] + 0.6;
     for (let yy = 0; yy < d; yy++) {
+      const ny = (yy - cy) * invR;
+      const d0y = (yy - l0y) * (yy - l0y), d1y = (yy - l1y) * (yy - l1y), d2y = (yy - l2y) * (yy - l2y);
       for (let xx = 0; xx < d; xx++) {
-        let inside = false;
-        for (let k = 0; k < lobes.length; k++) {
-          const dx = xx - (cx + lobes[k][0]), dy = yy - (cy + lobes[k][1]), lr = lobes[k][2];
-          if (dx * dx + dy * dy <= lr * lr + 0.6) { inside = true; break; }
-        }
-        if (!inside) continue;
-        const nx = (xx - cx) / Math.max(1, r), ny = (yy - cy) / Math.max(1, r);
-        const shade = nx * 0.6 + ny * 0.75;
-        const bayer = ((xx & 1) + ((yy & 1) << 1)) * 0.12 - 0.18;
-        if (shade + bayer < -0.32 && r >= 3) x.fillStyle = cHi;
-        else if (shade + bayer > 0.38 && r >= 2) x.fillStyle = cLo;
-        else x.fillStyle = cMid;
-        x.fillRect(xx, yy, 1, 1);
+        if ((xx - l0x) * (xx - l0x) + d0y > l0r && (xx - l1x) * (xx - l1x) + d1y > l1r && (xx - l2x) * (xx - l2x) + d2y > l2r) continue;
+        const shade = (xx - cx) * invR * 0.6 + ny * 0.75 + (((xx & 1) + ((yy & 1) << 1)) * 0.12 - 0.18);
+        const c = (shade < -0.32 && r >= 3) ? cHi : (shade > 0.38 && r >= 2) ? cLo : cMid;
+        const p = (yy * d + xx) * 4;
+        data[p] = (c >> 16) & 255; data[p + 1] = (c >> 8) & 255; data[p + 2] = c & 255; data[p + 3] = 255;
       }
     }
+    x.putImageData(img, 0, 0);
     _puffs[key] = s;
+    _puffKeys.push(key);
   }
   return s;
 }
@@ -447,14 +451,18 @@ function renderFrame(G, dt) {
   for (let i = 0; i < debris.length && n < 4096; i++) { const d = debris[i]; _item[n] = -3 - i; _dx[n] = scrX(d.x, d.y); _dy[n] = scrY(d.x, d.y); _key[n] = _dy[n]; _ord[n] = n; n++; }
   _ord.length = n;
   _ord.sort((p, q) => _key[p] - _key[q]);
-  // HD cars (2x voxels) are drawn at half scale on the track; slow phones switch the player's car to a 64-angle bake
+  // HD cars (2x voxels) are drawn at half scale on the track; slow phones switch the player's car to a 48-angle bake asynchronously
   const carSc = car.model && car.model.hd ? (car.model.trackScale || 0.5) : 1;
   if (G.state === 'race' && car.model && car.model.hd && !G.carBaked && V.quality > 0) {
     G.carSlowT = G.fps < 48 ? (G.carSlowT || 0) + dt : Math.max(0, (G.carSlowT || 0) - dt * 0.5);
     if (G.carSlowT > 2.5) { G.carBaked = true; G.carSlowT = 0; }
   }
-  const useBakedCar = !!(car.model && car.model.hd && (V.quality === 0 || G.carBaked));
-  if (useBakedCar && (!car.model.bake || car.model.bake.N !== 64 || car.model.bake.scale !== carSc)) bakeModel(car.model, 64, carSc);
+  const wantBakedCar = !!(car.model && car.model.hd && (V.quality === 0 || G.carBaked));
+  if (wantBakedCar && (!car.model.bake || car.model.bake.N !== 48 || car.model.bake.scale !== carSc) && !car.model._baking) {
+    const bm = car.model; bm._baking = true;
+    setTimeout(() => { bm._baking = false; if (bm.strip) bakeModel(bm, 48, carSc); }, 0);
+  }
+  const useBakedCar = !!(wantBakedCar && car.model.bake && car.model.bake.N === 48 && car.model.bake.scale === carSc);
   const modSc = (m) => m && m.hd ? (m.trackScale || 0.5) : 1;
   // --- shadows ---
   const dark = world.tod.dark || 0;
@@ -606,9 +614,9 @@ function drawAurora(ctx, t) {
   ctx.globalCompositeOperation = 'lighter';
   for (let b = 0; b < 3; b++) {
     ctx.fillStyle = ['rgba(60,220,150,0.07)', 'rgba(80,200,220,0.06)', 'rgba(140,120,240,0.05)'][b];
-    for (let x = 0; x < V.W; x += 4) {
+    for (let x = 0; x < V.W; x += 8) {
       const y = 14 + b * 16 + Math.sin(x * 0.02 + t * 0.4 + b * 2) * 12 + Math.sin(x * 0.007 - t * 0.2) * 16;
-      ctx.fillRect(x, y, 4, 30 + Math.sin(x * 0.05 + t + b) * 12);
+      ctx.fillRect(x, y, 8, 30 + Math.sin(x * 0.05 + t + b) * 12);
     }
   }
   ctx.globalCompositeOperation = 'source-over';
