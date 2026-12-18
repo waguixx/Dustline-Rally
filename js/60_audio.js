@@ -340,6 +340,10 @@ const Audio2 = (() => {
   }
   A.useOgg = false; // Flip to true once assets/audio/menu.ogg & race.ogg are bundled (avoids 404 console noise)
   function tryOgg(mode) {
+    // only songs listed in AUDIO_MANIFEST are tried (no 404s); js/61_audio_real.js plays them
+    const man = typeof window !== 'undefined' && window.AUDIO_MANIFEST && window.AUDIO_MANIFEST.music;
+    if (!man || !man[mode] || !man[mode].length) return false;
+    if (A._playMusicReal) return A._playMusicReal(mode);
     if (!A.useOgg || ogg.failed[mode] || typeof Audio === 'undefined') return false;
     let el = ogg.els[mode];
     if (!el) {
@@ -423,6 +427,7 @@ const Audio2 = (() => {
     const f = em >= 5 ? 980 : 780;
     tone(f, ac.currentTime, 0.045, 'triangle', 0.09, f * 1.12);
   };
+  A._ctx = () => ({ ac, master, comp, musGain, ready, vol: () => vol, musVol: () => musVol, musicOn: () => musicOn });
   return A;
 })();
 

@@ -10,6 +10,20 @@ function assetUrl(p) { return (window.ASSET_DATA && window.ASSET_DATA[p]) || p; 
 function setLoadBg(key) { const el = document.getElementById('loading'); if (el) el.style.backgroundImage = LOAD_SHADE + ",url('" + assetUrl('assets/bg/' + key + '.webp') + "')"; } // inline, so the path is relative to index.html
 const GARAGE_BG = new Image(); let garageBgOk = false;
 GARAGE_BG.onload = () => { garageBgOk = true; }; GARAGE_BG.src = assetUrl('assets/bg/garagem.webp');
+// optional 2D art listed in ART_MANIFEST (js/15_asset_manifest.js): nothing is requested when the list is empty
+const _artImgs = {};
+function artPath(group, key) {
+  const man = typeof window !== 'undefined' && window.ART_MANIFEST && window.ART_MANIFEST[group];
+  if (!man || !man[key]) return '';
+  const sub = group === 'cars' ? 'assets/art/cars/' : 'assets/art/';
+  return assetUrl(sub + man[key]);
+}
+function artImg(url) {
+  if (!url) return null;
+  if (!_artImgs[url]) { const im = new Image(); im.src = url; _artImgs[url] = im; }
+  const im = _artImgs[url];
+  return (im.complete && im.naturalWidth > 0) ? im : null;
+}
 const UI = (() => {
   const $ = (id) => document.getElementById(id);
   const U = {};
@@ -30,7 +44,12 @@ const UI = (() => {
   const ICON_BACK = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 4 6 12l9 8" fill="none" stroke="currentColor" stroke-width="3"/></svg>';
   const ICON_FWD = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 4l9 8-9 8" fill="none" stroke="currentColor" stroke-width="3"/></svg>';
   const flagBand = (id) => { const f = FLAGS[id]; let cols = f[0].slice(); if (f[2] != null && cols.length < 3) cols = cols.length === 1 ? [cols[0], f[2], cols[0]] : [cols[0], f[2], cols[1]]; return cols.map(c => '<i style="background:' + cssCol(c) + '"></i>').join(''); };
-  const medalDot = (m) => '<span class="medal m' + (m || 0) + '"></span>';
+  const medalDot = (m) => {
+    const p = m ? artPath('medals', m) : '';
+    if (p) return '<img class="medal-img" src="' + p + '" alt="" aria-hidden="true">';
+    return '<span class="medal m' + (m || 0) + '"></span>';
+  };
+  const artBgStyle = (key, grad) => { const p = artPath('bg', key); return p ? ' style="background-image:' + grad + ",url('" + p + "')" + ';background-size:cover;background-position:center"' : ''; };
   const SEV_COL = ['', '#ff5a5a', '#ff8a3c', '#ffd23f', '#b7e04a', '#5fd98a', '#8fe0e0'];
   const TOD_NAME = { day: 'Day', sunset: 'Sunset', dusk: 'Dusk', night: 'Night' }, WX_NAME = { clear: 'Clear', rain: 'Rain', snow: 'Snowfall', fog: 'Fog', sand: 'Sandstorm', petals: 'Blossom' };
   const kmOf = (len) => (len / 7.5 / 1000);
@@ -158,7 +177,7 @@ const UI = (() => {
     const dr = Save.d.dailyRun || {}, done = dr.lastDay === dk;
     const streak = (done || (typeof dailyPrevDayKey === 'function' && dr.lastDay === dailyPrevDayKey())) ? (dr.streak || 0) : 0;
     const badge = done ? (pt ? '✓ FEITO' : '✓ DONE') : (pt ? 'TEST-DRIVE →' : 'TEST-DRIVE →');
-    return '<button type="button" class="dban' + (done ? ' done' : '') + '" data-a="daily"><div><b>' + (pt ? '★ Desafio do Dia · ' : '★ Daily Challenge · ') + esc(c.name) + '</b><span>' + esc(car.name) + (streak ? ' · ' + streak + (pt ? 'd seguidos' : 'd streak') : '') + '</span></div><em>' + badge + '</em></button>';
+    return '<button type="button" class="dban' + (done ? ' done' : '') + '"' + artBgStyle('daily', 'linear-gradient(90deg,rgba(13,15,21,.82) 0%,rgba(13,15,21,.45) 100%)') + ' data-a="daily"><div><b>' + (pt ? '★ Desafio do Dia · ' : '★ Daily Challenge · ') + esc(c.name) + '</b><span>' + esc(car.name) + (streak ? ' · ' + streak + (pt ? 'd seguidos' : 'd streak') : '') + '</span></div><em>' + badge + '</em></button>';
   }
 
   const SCREENS = {
@@ -169,7 +188,7 @@ const UI = (() => {
       const infBest = Math.max((Save.d.inf && Save.d.inf.best) || 0, (Save.d.fuga && Save.d.fuga.best) || 0);
       const infSub = infBest ? (pt ? 'Estrada Sem Fim & Fuga · recorde ' : 'Endless & Chase · best ') + (infBest / 1000).toFixed(2).replace('.', pt ? ',' : '.') + ' km' : (pt ? 'Estrada Sem Fim e Modo Fuga' : 'Endless Road & Police Chase');
       const gDot = !firstRun && nextGarageNudge().hasNudge ? '<i class="gdot" aria-hidden="true"></i>' : '';
-      return '<section class="screen clear" id="s-title"><div class="logo"><h1>Dustline</h1><div class="dust"><i></i><i></i><i></i><i></i><span class="plate">RALLY</span></div>' +
+      return '<section class="screen clear" id="s-title"' + artBgStyle('title', 'linear-gradient(180deg,rgba(13,15,21,.28) 0%,rgba(13,15,21,.15) 38%,rgba(13,15,21,.88) 76%)') + '><div class="logo"><h1>Dustline</h1><div class="dust"><i></i><i></i><i></i><i></i><span class="plate">RALLY</span></div>' +
         '<p>Eight countries, twenty-four stages, nine Brazilian classics. Every tree, house and car is a stack of flat pixel slices.</p></div>' +
         '<div class="tmenu"><button type="button" class="btn go" data-a="drive" data-v="' + esc(ns.id) + '">' + (drove ? 'Continue' : 'Start rally') + '<small>' + (ns.bonus ? 'BONUS' : 'SS' + (ns.si + 1)) + ' ' + esc(ns.name) + ' · ' + esc(ns.country.name) + '</small></button>' +
         '<button type="button" class="btn endb" data-a="infpick">' + (pt ? 'Infinito' : 'Endless') + '<small>' + infSub + '</small></button>' +
@@ -219,7 +238,7 @@ const UI = (() => {
           '<div class="tg num">' + (bs && bs.medal >= 3 ? '<span>' + medalDot(4) + ' ' + fmtTime(mt[3]) + '</span>' : '') + '<span>' + medalDot(3) + ' ' + fmtTime(mt[2]) + '</span><span>' + medalDot(2) + ' ' + fmtTime(mt[1]) + '</span><span>' + medalDot(1) + ' ' + fmtTime(mt[0]) + '</span></div></div>' +
           (open ? '<button type="button" class="btn go sm" data-a="drive" data-v="' + esc(s.id) + '">Drive</button>' : '<button type="button" class="btn sm" data-a="lockedb">Locked</button>') + '</div>';
       });
-      h += '</div><div style="display:flex;flex-direction:column;gap:10px"><button type="button" class="panel carpick" data-a="garage" data-v="rally"><canvas width="64" height="48" id="pickcar"></canvas><div style="text-align:left;flex:1"><b>' + esc(car.name) + '</b><span>Change car or paint</span></div>' + ICON_FWD.replace('<svg', '<svg width="18" height="18"') + '</button>' +
+      h += '</div><div style="display:flex;flex-direction:column;gap:10px"><button type="button" class="panel carpick" data-a="garage" data-v="rally">' + (artPath('cars', car.id) ? '<img class="carpick-img" src="' + artPath('cars', car.id) + '" alt="">' : '<canvas width="64" height="48" id="pickcar"></canvas>') + '<div style="text-align:left;flex:1"><b>' + esc(car.name) + '</b><span>Change car or paint</span></div>' + ICON_FWD.replace('<svg', '<svg width="18" height="18"') + '</button>' +
         '<div class="panel side"><h3>Classification' + (rb ? (rb.complete ? '' : ' after ' + rb.done + ' of 3 stages') : '') + '</h3>' + (rb ? boardRows(rb.rows, timeCells) : '<p class="note">Seven rivals are waiting. Drive a stage to get on the board.</p>') +
         (rb && rb.complete ? '<p class="note">' + (rb.pos <= UNLOCK_POS ? (ci + 1 < COUNTRIES.length ? esc(COUNTRIES[ci + 1].name) + ' is open. ' : '') + 'Drive any stage again to improve your total.' : 'You need a top-' + UNLOCK_POS + ' finish to open ' + (COUNTRIES[ci + 1] ? esc(COUNTRIES[ci + 1].name) : 'the finale') + '. Improve any stage time.') + '</p>' : '') + '</div></div></div></div></div></section>';
       return h;
@@ -276,7 +295,7 @@ const UI = (() => {
         '<div class="panel opt"><div><b>Steering speed</b><span>How fast the car turns in while you hold</span></div>' + ((s.sw = s.sw || 1), seg('sw', [[0.7, 'Gentle'], [1, 'Normal'], [1.3, 'Quick']])) + '</div>') +
         '<div class="panel opt"><div><b>Music in races</b><span>Off by default: you hear the engine and the gravel</span></div>' + ((s.rmus = s.rmus ? 1 : 0), seg('rmus', [[1, 'On'], [0, 'Off']])) + '</div>' +
         '<div class="panel opt"><div><b>Pace notes</b><span>Arrows for the corners ahead: 1 is tightest, 6 is flat</span></div>' + seg('notes', [[1, 'On'], [0, 'Off']]) + '</div>' +
-        '<div class="panel opt"><div><b>Corner beeps</b><span>Beeps before hairpins and tight corners, and an arrow on the road, so you can keep your eyes on the car</span></div>' + ((s.cues = s.cues == null ? 1 : s.cues), seg('cues', [[1, 'On'], [0, 'Off']])) + '</div>' +
+        '<div class="panel opt"><div><b>' + (LANG === 'pt' ? 'Avisos do copiloto' : 'Co-driver cues') + '</b><span>' + (LANG === 'pt' ? 'Voz (com bipes quando não há gravação) ou bipes antes das curvas fechadas, e uma seta na estrada' : 'Voice callouts (beeps when no recording) or beeps before tight corners, and an arrow on the road') + '</span></div>' + ((s.cues = (s.cues === 1 || s.cues == null) ? 'voice' : s.cues), seg('cues', LANG === 'pt' ? [['voice', 'Voz'], ['beeps', 'Bipes'], [0, 'Desligado']] : [['voice', 'Voice'], ['beeps', 'Beeps'], [0, 'Off']])) + '</div>' +
         '<div class="panel opt"><div><b>Camera</b><span>Steady follows the road, so left and right always match the screen. Tight stays locked behind the car. Fixed keeps north up: when the road heads down the screen, left and right swap</span></div>' + seg('cam', [['chase', 'Steady'], ['tight', 'Tight'], ['fixed', 'Fixed']]) + '</div>' +
         '<div class="panel opt"><div><b>' + (LANG === 'pt' ? 'Carro fantasma' : 'Ghost car') + '</b><span>' + (LANG === 'pt' ? 'Corra contra a próxima medalha ou contra o seu melhor tempo' : 'Race the next medal pace car or your own best run') + '</span></div>' + ((s.ghost = (s.ghost === 1 || s.ghost === true) ? 'medal' : (s.ghost == null ? 'medal' : s.ghost)), seg('ghost', LANG === 'pt' ? [['medal', 'Próxima medalha'], ['best', 'Meu recorde'], [0, 'Desligado']] : [['medal', 'Next medal'], ['best', 'My best'], [0, 'Off']])) + '</div>' +
         '<div class="panel opt"><div><b>Speed in</b></div>' + seg('mph', [[0, 'km/h'], [1, 'mph']]) + '</div>' +
@@ -383,7 +402,7 @@ const UI = (() => {
     },
     champ() {
       const sb = seasonBoard(), win = sb.pos === 1;
-      return '<section class="screen">' + bar(win ? 'Champion' : 'Season complete', 'rallies', '<span></span>') + '<div class="scroll"><div class="wrap"><div class="gar"><div class="turn"><canvas id="turn" width="96" height="72"></canvas></div><div class="ginfo"><span class="pix" style="color:var(--hot)">Eight rallies · twenty-four stages</span><h3>' + (win ? 'You won the title' : 'P' + sb.pos + ' in the championship') + '</h3><p>' + (win ? 'Every country, every surface, quicker than all seven rivals. The gold medals are still out there if you want them.' : 'The season is run. Improve any rally result to climb the table and take the title.') + '</p><div class="acts"><button type="button" class="btn go" data-a="rallies">Championship</button></div></div></div><div class="panel side"><h3>Final standings</h3>' + boardRows(sb.rows, r => '<td class="t">' + r.pts + ' pts</td>') + '</div></div></div></section>';
+      return '<section class="screen"' + artBgStyle('champ', 'linear-gradient(180deg,rgba(13,15,21,.55) 0%,rgba(13,15,21,.9) 70%)') + '>' + bar(win ? 'Champion' : 'Season complete', 'rallies', '<span></span>') + '<div class="scroll"><div class="wrap"><div class="gar"><div class="turn"><canvas id="turn" width="96" height="72"></canvas></div><div class="ginfo"><span class="pix" style="color:var(--hot)">Eight rallies · twenty-four stages</span><h3>' + (win ? 'You won the title' : 'P' + sb.pos + ' in the championship') + '</h3><p>' + (win ? 'Every country, every surface, quicker than all seven rivals. The gold medals are still out there if you want them.' : 'The season is run. Improve any rally result to climb the table and take the title.') + '</p><div class="acts"><button type="button" class="btn go" data-a="rallies">Championship</button></div></div></div><div class="panel side"><h3>Final standings</h3>' + boardRows(sb.rows, r => '<td class="t">' + r.pts + ' pts</td>') + '</div></div></div></section>';
     },
   };
   const AFTER = {
@@ -404,7 +423,7 @@ const UI = (() => {
       cv.addEventListener('pointermove', (e) => { if (px == null) return; garAng += (e.clientX - px) * 0.022; px = e.clientX; garDrag = 1.5; });
       const up = () => { px = null; }; cv.addEventListener('pointerup', up); cv.addEventListener('pointercancel', up);
     },
-    rally(ci) { document.querySelectorAll('[data-mini]').forEach(cv => drawMini(cv, STAGE_BY_ID[cv.dataset.mini], 14, 4)); drawCar($('pickcar'), Save.d.car, Save.d.paint[Save.d.car] || 0, 0.5); },
+    rally(ci) { document.querySelectorAll('[data-mini]').forEach(cv => drawMini(cv, STAGE_BY_ID[cv.dataset.mini], 14, 4)); if ($('pickcar')) drawCar($('pickcar'), Save.d.car, Save.d.paint[Save.d.car] || 0, 0.5); },
     results(o) { const cv = $('telcv'); if (cv) drawTelemetry(cv, lastStage || (G.W && G.W.stage), o); },
     settings() {
       const v = $('vol');
@@ -912,6 +931,13 @@ const UI = (() => {
       const disp = '"Saira Extra Condensed", sans-serif', body = '"Barlow Semi Condensed", sans-serif', pix = '"Silkscreen", monospace';
       // background: dark rally gradient with a diagonal accent stripe
       const g = c.createLinearGradient(0, 0, Wc, Hc); g.addColorStop(0, '#15171c'); g.addColorStop(1, '#2a1a12'); c.fillStyle = g; c.fillRect(0, 0, Wc, Hc);
+      // the country's painted backdrop behind the card, once it has loaded
+      const bgIm = artImg(assetUrl('assets/bg/' + loadBgOf(st || { country: { id: o.countryId || 'br' } }) + '.webp'));
+      if (bgIm) {
+        c.save(); c.globalAlpha = 0.36; c.drawImage(bgIm, 0, 0, Wc, Hc); c.restore();
+        const ov = c.createLinearGradient(0, 0, Wc, 0); ov.addColorStop(0, 'rgba(17,19,26,0.88)'); ov.addColorStop(0.62, 'rgba(17,19,26,0.45)'); ov.addColorStop(1, 'rgba(17,19,26,0.18)');
+        c.fillStyle = ov; c.fillRect(0, 0, Wc, Hc);
+      }
       c.fillStyle = 'rgba(255,90,31,0.85)'; c.beginPath(); c.moveTo(Wc * 0.58, 0); c.lineTo(Wc * 0.70, 0); c.lineTo(Wc * 0.50, Hc); c.lineTo(Wc * 0.38, Hc); c.closePath(); c.fill();
       c.fillStyle = 'rgba(242,194,48,0.85)'; c.beginPath(); c.moveTo(Wc * 0.72, 0); c.lineTo(Wc * 0.75, 0); c.lineTo(Wc * 0.55, Hc); c.lineTo(Wc * 0.52, Hc); c.closePath(); c.fill();
       // country colour band from FLAGS

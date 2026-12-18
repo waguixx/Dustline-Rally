@@ -43,6 +43,7 @@ Os arquivos **não usam import/export**: são scripts comuns que dividem o mesmo
 | Arquivo | O que faz |
 |---|---|
 | `00_util.js` | Idioma (tabela `PT` e função `T()` que traduz do inglês), matemática, ruído, cores |
+| `15_asset_manifest.js` | Manifestos de arquivos opcionais (`AUDIO_MANIFEST`, `ART_MANIFEST`, `FX_MANIFEST`). Vazios = nenhum pedido de arquivo; o jogo usa o som sintetizado e o visual atual |
 | `10_vox.js` | Classe `Vox`: grade 3D de voxels que vira uma pilha de fatias (sprite stack) |
 | `11_cars.js` | Os carros brasileiros (`CARS`), modelos em voxel, danos, pintura, bônus de cada carro, desafios do dia |
 | `11_cars_hd.js` | Carros em voxel HD (2×): aumenta o modelo de `11_cars.js`, esculpe rodas, interior, faróis e adesivos 7 a 9, e troca `carModel`/`policeCarModel`. Na pista o carro HD é desenhado a 0,5× (`trackScale`); na Garagem (vitrine 192×124) a 1×. Carregado depois de `65_career.js` |
@@ -56,6 +57,7 @@ Os arquivos **não usam import/export**: são scripts comuns que dividem o mesmo
 | `40_sim.js` | Física do carro, regras da etapa, piloto robô (modo demonstração) |
 | `50_render.js` | Câmera e desenho de cada quadro, partículas (fumaça/poeira por ângulo × velocidade, faíscas, pipoco do escapamento), luzes, seta dos grampos |
 | `60_audio.js` | Motor, efeitos e música, tudo sintetizado com Web Audio |
+| `61_audio_real.js` | Áudio gravado opcional: músicas `.ogg` com transição suave, efeitos decodificados e fila de voz do copiloto (PT/EN). Sem arquivos no manifesto, cai no `60_audio.js` |
 | `65_career.js` | Save (`Save`, localStorage + Capacitor Preferences), campeonato, medalhas (incluindo Platina), Desafio do Dia, melhorias e personalização |
 | `67_ads.js` | Monetização gratuita offline-first (`Ads`: vídeos premiados opcionais, pacote Sem Anúncios, UMP) e ganchos do Google Play Games Services (`PlayServices`) |
 | `70_ui.js` | Menus, HUD, controles de toque, ajustes, Garagem (abas Carros, Melhorias e Visual; vitrine em pixel art com botão Acelerar) (`UI`) |
