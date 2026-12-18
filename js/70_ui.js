@@ -98,7 +98,7 @@ const UI = (() => {
     if (name !== '') clearDust();
     if (name === '') { ui.innerHTML = ''; return; }
     if (name === 'garage' && arg === 'res' && results) savedResults = results;
-    if (G.W && !G.attract && G.state !== 'loading' && name !== 'pause' && name !== 'results' && name !== 'endres' && !(name === 'settings' && (arg === 'pause' || (!arg && settingsFrom === 'pause')))) toAttract(name === 'garage' && (arg === 'res' || (!arg && garageFrom === 'res')));
+    if (G.W && !G.attract && G.state !== 'loading' && name !== 'pause' && name !== 'revive' && name !== 'results' && name !== 'endres' && !(name === 'settings' && (arg === 'pause' || (!arg && settingsFrom === 'pause')))) toAttract(name === 'garage' && (arg === 'res' || (!arg && garageFrom === 'res')));
     if (toastT > 0.05 && name !== prevScreen && name !== 'pause') toastT = 0.05;
     ui.innerHTML = SCREENS[name](arg);
     translateDom(ui);
@@ -165,12 +165,13 @@ const UI = (() => {
         '<div class="tstat"><span><b>' + drove + '</b>/' + coreAll.length + ' stages</span><span><b>' + mc.n + '</b> medals</span><span><b>' + fmtCr(Save.d.credits) + '</b> credits</span>' + (Save.ok ? '' : '<span style="color:var(--bad)">' + (window.Capacitor ? 'Saves are blocked on this device' : 'This browser is blocking saves') + '</span>') + '<button type="button" class="langbtn" data-a="lang">' + (pt ? 'Idioma: Português' : 'Language: English') + '</button></div></div></section>';
     },
     infpick() {
-      const pt = LANG === 'pt';
+      const pt = LANG === 'pt', hasRank = typeof PlayServices !== 'undefined' && PlayServices.isAvailable();
       const eBest = (Save.d.inf && Save.d.inf.best) ? (pt ? 'Seu recorde: ' : 'Your record: ') + (Save.d.inf.best / 1000).toFixed(2).replace('.', pt ? ',' : '.') + ' km' : (pt ? 'Começa fácil no Brasil e passa pelos 8 países, fugindo da poeira.' : 'Starts easy in Brazil and tours all 8 countries ahead of the dust.');
       const fBest = (Save.d.fuga && Save.d.fuga.best) ? (pt ? 'Seu recorde: ' : 'Your record: ') + (Save.d.fuga.best / 1000).toFixed(2).replace('.', pt ? ',' : '.') + ' km · ' + ((Save.d.fuga.bestEvaded || 0)) + (pt ? ' despistadas' : ' evaded') : (pt ? 'Escape das viaturas, bloqueios 4★ e helicóptero 5★ usando atalhos de terra.' : 'Outrun cruisers, 4★ roadblocks and the 5★ chopper using dirt shortcuts.');
       return '<section class="screen">' + bar(pt ? 'Modo Infinito' : 'Endless Modes', 'title') + '<div class="scroll"><div class="wrap"><div class="fpick">' +
         '<button type="button" class="panel fp" data-a="endless"><b>' + (pt ? 'Estrada Sem Fim · Volta ao Mundo' : 'Endless Road · World Tour') + '</b><span>' + eBest + '</span></button>' +
         '<button type="button" class="panel fp" data-a="fuga"><b>' + (pt ? 'Modo Fuga · Perseguição Policial' : 'Chase Mode · Police Pursuit') + '</b><span>' + fBest + '</span></button>' +
+        (hasRank ? '<div class="acts" style="margin-top:4px"><button type="button" class="btn sm" data-a="rank" data-v="endless">' + (pt ? 'Ranking · Sem Fim' : 'Leaderboard · Endless') + '</button><button type="button" class="btn sm" data-a="rank" data-v="fuga">' + (pt ? 'Ranking · Fuga' : 'Leaderboard · Chase') + '</button></div>' : '') +
         '</div></div></div></section>';
     },
     profile() { achCheck(true); return '<section class="screen">' + bar(LANG === 'pt' ? 'Perfil' : 'Profile', 'title') + '<div class="scroll"><div class="wrap">' + profileHtml() + '</div></div></section>'; },
@@ -224,12 +225,20 @@ const UI = (() => {
       };
       const tabs = [['car', pt ? 'Carros' : 'Cars'], ['up', pt ? 'Melhorias' : 'Upgrades'], ['vis', 'Visual']];
       const buyFirst = '<p class="note gnote">' + (pt ? 'Compre este carro na aba Carros para melhorar e personalizar.' : 'Buy this car in the Cars tab to upgrade and customise it.') + '</p>';
+      const shortCar = !owned && Save.d.credits < c.price;
+      const shortUp = owned && UP_KINDS.some(k => (u[k[0]] || 0) < 3 && Save.d.credits < UP_COST[u[k[0]] || 0]);
+      const adBoostBtn = ((garTab === 'car' && shortCar) || (garTab === 'up' && shortUp)) && typeof Ads !== 'undefined' && Ads.canGarageBoost()
+        ? '<button type="button" class="btn sm adbtn" data-a="adboost">' + (pt ? 'Ganhar +' + Ads.GARAGE_BOOST_CR + ' CR (Vídeo)' : 'Get +' + Ads.GARAGE_BOOST_CR + ' CR (Video)') + '<small>' + Ads.garageBoostLeft() + '/' + Ads.GARAGE_BOOST_MAX + (pt ? ' hoje' : ' today') + '</small></button>'
+        : '';
+      const noAdsBar = typeof Ads !== 'undefined' && Ads.canBuyNoAds()
+        ? '<button type="button" class="nudge sm" data-a="buynoads" style="margin-top:8px"><b>' + (pt ? 'Apoiar o Dev · Sem Anúncios' : 'Support the Dev · No Ads') + '</b><span>' + (pt ? '+25% CR permanentes + 1 Segunda Chance grátis →' : '+25% permanent CR + 1 free Second Chance →') + '</span></button>'
+        : (typeof Ads !== 'undefined' && Ads.noAds() ? '<p class="note" style="margin-top:6px;color:var(--good)">★ ' + (pt ? 'Apoiador Sem Anúncios ativo (+25% CR + 1 Segunda Chance grátis)' : 'No-Ads Supporter active (+25% CR + 1 free Second Chance)') + '</p>' : '');
       let body;
-      if (garTab === 'up') body = owned ? '<div class="shop panel">' + UP_KINDS.map(k => '<div class="uprow"><div><b>' + esc(T(k[1])) + '</b><span>' + esc(T(k[2])) + '</span>' + upBar(c.id, k[0], u[k[0]]) + '</div><div class="lv">' + [0, 1, 2].map(i => '<i class="' + (i < u[k[0]] ? 'on' : '') + '"></i>').join('') + '</div>' + (u[k[0]] >= 3 ? '<span class="chip">Max</span>' : '<button type="button" class="btn sm" data-a="upg" data-v="' + k[0] + '"' + (Save.d.credits >= UP_COST[u[k[0]]] ? '' : ' disabled') + '>' + (pt ? 'Melhorar' : 'Upgrade') + '<small>' + fmtCr(UP_COST[u[k[0]]]) + ' CR</small></button>') + '</div>').join('') + '</div>' : buyFirst;
-      else if (garTab === 'vis') body = owned ? (c.id === 'quadrado' ? '<p class="note gnote">' + (pt ? 'A escada no teto vem de fábrica no Quadrado.' : 'The Quadrado comes with its roof ladder.') + '</p>' : '') + custPanel(c.id, true) : buyFirst;
+      if (garTab === 'up') body = owned ? '<div class="shop panel">' + UP_KINDS.map(k => '<div class="uprow"><div><b>' + esc(T(k[1])) + '</b><span>' + esc(T(k[2])) + '</span>' + upBar(c.id, k[0], u[k[0]]) + '</div><div class="lv">' + [0, 1, 2].map(i => '<i class="' + (i < u[k[0]] ? 'on' : '') + '"></i>').join('') + '</div>' + (u[k[0]] >= 3 ? '<span class="chip">Max</span>' : '<button type="button" class="btn sm" data-a="upg" data-v="' + k[0] + '"' + (Save.d.credits >= UP_COST[u[k[0]]] ? '' : ' disabled') + '>' + (pt ? 'Melhorar' : 'Upgrade') + '<small>' + fmtCr(UP_COST[u[k[0]]]) + ' CR</small></button>') + '</div>').join('') + '</div>' + adBoostBtn + noAdsBar : buyFirst;
+      else if (garTab === 'vis') body = owned ? (c.id === 'quadrado' ? '<p class="note gnote">' + (pt ? 'A escada no teto vem de fábrica no Quadrado.' : 'The Quadrado comes with its roof ladder.') + '</p>' : '') + custPanel(c.id, true) + noAdsBar : buyFirst;
       else body = '<div class="ginfo"><span class="pix" style="color:var(--hot)">' + (garageIdx + 1) + ' / ' + CARS.length + ' · ' + ({ fwd: 'Front-wheel drive', rwd: 'Rear-wheel drive', awd: 'All-wheel drive' })[c.drive] + '</span><p>' + esc(c.tag) + '</p>' +
         st('Power', (c.power - 0.7) / 0.55, (eq.power - 0.7) / 0.55) + st('Top speed', (c.top - 0.75) / 0.38, (eq.top - 0.75) / 0.38) + st('Grip', (c.grip - 0.85) / 0.25, (eq.grip - 0.85) / 0.25) + st('Steering', (c.steer - 0.85) / 0.3, (eq.steer - 0.85) / 0.3) + st('Loose ground', (c.loose - 0.85) / 0.47, (eq.loose - 0.85) / 0.47) +
-        '<div class="acts">' + (owned ? '<button type="button" class="btn go" data-a="gselect"' + (cur ? ' disabled' : '') + '>' + (cur ? 'Your car' : 'Drive this car') + '</button>' : '<button type="button" class="btn go" data-a="gbuy"' + (Save.d.credits >= c.price ? '' : ' disabled') + '>Buy<small>' + fmtCr(c.price) + ' credits' + (Save.d.credits >= c.price ? '' : ' · ' + fmtCr(c.price - Save.d.credits) + ' short') + '</small></button>') + '</div></div>';
+        '<div class="acts">' + (owned ? '<button type="button" class="btn go" data-a="gselect"' + (cur ? ' disabled' : '') + '>' + (cur ? 'Your car' : 'Drive this car') + '</button>' : '<button type="button" class="btn go" data-a="gbuy"' + (Save.d.credits >= c.price ? '' : ' disabled') + '>Buy<small>' + fmtCr(c.price) + ' credits' + (Save.d.credits >= c.price ? '' : ' · ' + fmtCr(c.price - Save.d.credits) + ' short') + '</small></button>') + adBoostBtn + '</div>' + noAdsBar + '</div>';
       return '<section class="screen">' + bar('Garage', garageFrom === 'rally' ? 'rally' : garageFrom === 'res' ? 'resback' : 'title') + '<div class="scroll"><div class="wrap garu">' +
         '<div class="gbox"><div class="gview"><canvas id="turn" width="96" height="62" aria-label="' + esc(c.name) + '"></canvas>' +
         '<button type="button" class="arr al" data-a="gprev" aria-label="Previous car">' + ICON_BACK + '</button><button type="button" class="arr ar" data-a="gnext" aria-label="Next car">' + ICON_FWD + '</button>' + (owned ? '' : '<span class="glock">' + (pt ? 'À venda' : 'For sale') + '</span>') + '</div>' +
@@ -260,6 +269,8 @@ const UI = (() => {
         '<div class="panel opt"><div><b>Vibration</b><span>On phones that support it</span></div>' + seg('vib', [[1, 'On'], [0, 'Off']]) + '</div>' +
         '<div class="panel opt"><div><b>Graphics quality</b><span>Light turns off shadows and the glow of lamps at night, and uses fewer particles. Use it if the game runs slowly</span></div>' + seg('gfx', [[1, 'High'], [0, 'Light']]) + '</div>' +
         '<div class="panel opt"><div><b>' + (LANG === 'pt' ? 'Como pilotar' : 'How to drive') + '</b><span>' + (LANG === 'pt' ? 'Veja o guia rápido de controles e derrapagem' : 'View the quick controls and drifting guide') + '</span></div><button type="button" class="btn sm" data-a="openhelp">' + (LANG === 'pt' ? 'Abrir' : 'Open') + '</button></div>' +
+        (typeof Ads !== 'undefined' && Ads.canBuyNoAds() ? '<div class="panel opt"><div><b>' + (LANG === 'pt' ? 'Apoiar o Dev · Sem Anúncios' : 'Support the Dev · No Ads') + '</b><span>' + (LANG === 'pt' ? 'Sem intersticiais + 25% CR permanentes + 1 Segunda Chance grátis por corrida' : 'No interstitials + 25% permanent CR + 1 free Second Chance per run') + '</span></div><button type="button" class="btn go sm" data-a="buynoads">' + (LANG === 'pt' ? 'Apoiar' : 'Support') + '</button></div>' : (typeof Ads !== 'undefined' && Ads.noAds() ? '<div class="panel opt"><div><b>' + (LANG === 'pt' ? 'Apoiador Sem Anúncios' : 'No-Ads Supporter') + '</b><span>' + (LANG === 'pt' ? 'Ativo: +25% CR permanentes e 1 Segunda Chance grátis' : 'Active: +25% permanent CR and 1 free Second Chance') + '</span></div><span class="chip good">★</span></div>' : '')) +
+        (typeof Ads !== 'undefined' && Ads.needsPrivacyBtn() ? '<div class="panel opt"><div><b>' + (LANG === 'pt' ? 'Preferências de anúncios' : 'Ad preferences') + '</b><span>' + (LANG === 'pt' ? 'Gerenciar consentimento de privacidade' : 'Manage privacy consent') + '</span></div><button type="button" class="btn sm" data-a="adprivacy">' + (LANG === 'pt' ? 'Abrir' : 'Open') + '</button></div>' : '') +
         (window.Capacitor ? '' : '<div class="panel opt"><div><b>Full screen</b></div><button type="button" class="btn sm" data-a="full">Toggle</button></div>') +
         (settingsFrom === 'pause' ? '' : '<div class="panel opt"><div><b>Erase progress</b><span>' + (confirmReset ? 'This deletes every time, medal, car and credit.' : 'Start the championship again from nothing') + '</span></div>' + (confirmReset ? '<button type="button" class="btn sm" data-a="noerase">Keep</button><button type="button" class="btn sm" style="background:var(--bad);border-color:var(--bad);color:#2a0606" data-a="erase">Erase</button>' : '<button type="button" class="btn sm" data-a="askerase">Erase</button>') + '</div>') +
         '<p class="note" style="padding:6px 14px">' + (window.Capacitor ? 'Progress saves on this device after every stage.' : 'Progress saves in this browser after every stage.') + '</p></div></div></section>';
@@ -282,8 +293,22 @@ const UI = (() => {
       const st = G.W.stage, pct = Math.round(clamp(o.pct || 0, 0, 100));
       return '<section class="screen"><div class="panel dlg" role="dialog" aria-modal="true" aria-labelledby="dlg-t"><span class="pix" style="color:var(--bad)">' + esc(st.name) + ' · ' + pct + '%</span><h2 id="dlg-t">Car wrecked!</h2><p>Too much damage to continue the stage.</p><div class="acts"><button type="button" class="btn go" data-a="' + (st.daily ? 'daily' : 'drive') + '" data-v="' + esc(st.id) + '">Retry</button><button type="button" class="btn" data-a="' + (st.daily ? 'title' : 'rally') + '" data-v="' + st.ci + '">' + (st.daily ? 'Title' : 'Rally board') + '</button></div></div></section>';
     },
+    revive(run) {
+      const pt = LANG === 'pt', E = run && run.end ? run.end : {}, free = typeof Ads !== 'undefined' && Ads.noAds();
+      const km = ((E.dist || 0) / 1000).toFixed(2).replace('.', pt ? ',' : '.') + ' km';
+      const sub = E.fuga
+        ? (pt ? 'Restaura 60% de integridade, afasta as viaturas por 3 s e dá 2,5 s de proteção.' : 'Restores 60% integrity, stuns nearby cruisers for 3 s and gives 2.5 s shield.')
+        : (pt ? 'Restaura 60% de integridade, empurra a poeira −140 m e dá 2,5 s de proteção.' : 'Restores 60% integrity, pushes the dust −140 m and gives 2.5 s shield.');
+      return '<section class="screen"><div class="panel dlg" role="dialog" aria-modal="true" aria-labelledby="dlg-t">' +
+        '<span class="pix" style="color:var(--hot)">' + esc(endCause(E.cause)) + ' · ' + km + '</span>' +
+        '<h2 id="dlg-t">' + (pt ? 'Segunda Chance' : 'Second Chance') + '</h2>' +
+        '<p>' + sub + '</p>' +
+        '<button type="button" class="btn go" data-a="revivego">' + (free ? (pt ? 'Continuar grátis (Sem Anúncios)' : 'Continue free (No Ads)') : (pt ? 'Continuar (Assistir vídeo)' : 'Continue (Watch video)')) + '</button>' +
+        '<button type="button" class="btn" data-a="reviveno">' + (pt ? 'Encerrar corrida' : 'End run') + '</button></div></section>';
+    },
     endres(o) {
       const pt = LANG === 'pt', km = (m) => (m / 1000).toFixed(2).replace('.', pt ? ',' : '.') + ' km', car = CAR_BY_ID[o.car] || CARS[0];
+      const dblBtn = typeof Ads !== 'undefined' && Ads.canDouble(o) ? '<button type="button" class="btn sm adbtn" data-a="addouble">' + (pt ? 'Dobrar prêmio (+' + fmtCr(o.cr) + ' CR · Vídeo)' : 'Double prize (+' + fmtCr(o.cr) + ' CR · Video)') + '</button>' : '';
       if (o.fuga) {
         const stars = '★'.repeat(o.wanted || 1) + '☆'.repeat(5 - (o.wanted || 1));
         const ev = o.evaded || 0, bestEv = (Save.d.fuga && Save.d.fuga.bestEvaded) || ev;
@@ -292,14 +317,14 @@ const UI = (() => {
           '<span class="pix" style="color:var(--hot)">' + (o.newBest ? (pt ? 'NOVO RECORDE!' : 'NEW RECORD!') : (pt ? 'Recorde: ' : 'Record: ') + km(Math.max(o.prev, o.dist))) + '</span>' +
           '<p style="margin:8px 0 4px"><b>' + (pt ? 'Procurado: ' : 'Wanted: ') + '</b><span style="color:#ffd23f;letter-spacing:2px">' + stars + '</span></p>' +
           '<p style="margin:4px 0"><b>' + (pt ? 'Viaturas despistadas: ' : 'Cruisers evaded: ') + ev + '</b>' + (bestEv > ev ? ' · ' + (pt ? 'Recorde: ' : 'Best: ') + bestEv : '') + '</p>' +
-          '<p>' + esc(car.name) + ' · ' + (o.t ? fmtTime(o.t) + ' · ' : '') + '<b>+' + fmtCr(o.cr) + ' CR</b></p>' + nudgeCardHtml() +
+          '<p>' + esc(car.name) + ' · ' + (o.t ? fmtTime(o.t) + ' · ' : '') + '<b>+' + fmtCr(o.cr) + ' CR</b></p>' + dblBtn + nudgeCardHtml() +
           '<div class="acts"><button type="button" class="btn go" data-a="fuga">' + (pt ? 'Fugir de novo' : 'Escape again') + '</button><button type="button" class="btn" data-a="sharecard">' + (pt ? 'Cartão' : 'Card') + '</button><button type="button" class="btn" data-a="endcopy">' + (pt ? 'Copiar' : 'Copy') + '</button></div></div></div></div></section>';
       }
       const rows = END_RIVALS.map(r => ({ n: r[1], m: r[0] * 1000 })).concat([{ n: pt ? 'Você' : 'You', m: o.dist, you: true }]).sort((a, b) => b.m - a.m);
       return '<section class="screen endres">' + bar(pt ? 'Estrada Sem Fim' : 'Endless Road', 'title') + '<div class="scroll"><div class="wrap"><div class="panel dlg" style="max-width:520px;width:auto;margin:0 auto;box-sizing:border-box">' +
         (o.crashed ? '<h2 style="margin:0 0 4px">' + esc(endCause(o.cause)) + '</h2><p style="margin:0">' + (pt ? 'Você percorreu' : 'You drove') + '</p><div class="big">' + km(o.dist) + '</div>' : '') +
         '<span class="pix" style="color:var(--hot)">' + (o.newBest ? (pt ? 'NOVO RECORDE!' : 'NEW RECORD!') : (pt ? 'Recorde: ' : 'Record: ') + km(Math.max(o.prev, o.dist))) + '</span>' + (o.crashed ? '' : '<div class="big">' + km(o.dist) + '</div>') +
-        '<p>' + esc(car.name) + ' · ' + (o.t ? fmtTime(o.t) + ' · ' : '') + esc(o.leg) + '</p><p><b>+' + fmtCr(o.cr) + ' CR</b> · ' + (pt ? o.rank + 'º lugar' : ordEn(o.rank) + ' place') + '</p>' + nudgeCardHtml() +
+        '<p>' + esc(car.name) + ' · ' + (o.t ? fmtTime(o.t) + ' · ' : '') + esc(o.leg) + '</p><p><b>+' + fmtCr(o.cr) + ' CR</b> · ' + (pt ? o.rank + 'º lugar' : ordEn(o.rank) + ' place') + '</p>' + dblBtn + nudgeCardHtml() +
         '<table class="board">' + rows.map((r, i) => '<tr' + (r.you ? ' class="you"' : '') + '><td>' + (i + 1) + '</td><td>' + esc(r.n) + '</td><td class="t">' + km(r.m) + '</td></tr>').join('') + '</table>' +
         '<div class="acts"><button type="button" class="btn go" data-a="endless">' + (pt ? 'Correr de novo' : 'Go again') + '</button><button type="button" class="btn" data-a="sharecard">' + (pt ? 'Cartão' : 'Card') + '</button><button type="button" class="btn" data-a="endcopy">' + (pt ? 'Copiar' : 'Copy') + '</button></div></div></div></div></section>';
     },
@@ -309,11 +334,13 @@ const UI = (() => {
       const delta = o.prev == null ? '<span class="chip good">First time set</span>' : o.newBest ? '<span class="chip good">New best ' + fmtDelta(o.t - o.prev) + '</span>' : '<span class="chip bad">' + fmtDelta(o.t - o.prev) + ' off your best</span>';
       const nextM = o.medal < 4 ? 'Next: ' + MEDAL_NAMES[o.medal + 1].toLowerCase() + ' at ' + fmtTime(mt[o.medal]) : 'Every medal on this stage is yours';
       const telBox = (o.rec && o.tel && o.tel.length > 1) ? '<div class="rt-tel"><canvas id="telcv" width="128" height="128" aria-label="Telemetry"></canvas><div class="rt-leg"><span><i style="background:#34c77b"></i>' + (pt ? 'Rápido' : 'Fast') + '</span><span><i style="background:#ff9a2e"></i>Drift</span><span><i style="background:#ff4a3a"></i>' + (pt ? 'Batida' : 'Hit') + '</span></div></div>' : '';
+      const dblBtn = typeof Ads !== 'undefined' && Ads.canDouble(o) ? '<button type="button" class="btn sm adbtn" data-a="addouble">' + (pt ? 'Dobrar prêmio (+' + fmtCr(o.credits) + ' CR · Vídeo)' : 'Double prize (+' + fmtCr(o.credits) + ' CR · Video)') + '</button>' : '';
+      const dailyRank = typeof PlayServices !== 'undefined' && PlayServices.isAvailable() ? '<button type="button" class="btn" data-a="rank" data-v="daily">' + (pt ? 'Ranking' : 'Leaderboard') + '</button>' : '';
       if (o.daily) {
         const car = CAR_BY_ID[o.car] || CARS[0];
         return '<section class="screen">' + bar(pt ? 'Desafio do Dia' : 'Daily Challenge', 'title') + '<div class="scroll"><div class="wrap"><div class="plate rtime"><div class="rt-row"><div class="rt-main"><span class="pix">' + (pt ? 'DESAFIO DO DIA · ' : 'DAILY · ') + esc(o.dateLbl || '') + ' · ' + esc(c.name) + ' · ' + esc(car.name) + '</span><div class="big">' + fmtTime(o.t) + '</div><div class="sub">' + medalChip + delta + '<span class="chip">' + (pt ? 'Sequência: ' : 'Streak: ') + (o.streak || 1) + 'd</span></div></div>' + telBox + '</div></div>' +
-          '<div style="max-width:520px;margin:10px auto 0;display:flex;flex-direction:column;gap:10px"><div class="panel pay"><h3 class="pix" style="color:var(--mute);margin:0 0 4px;font-weight:400">' + (pt ? 'Recompensas de hoje' : 'Today\'s rewards') + '</h3>' + (o.pay.length ? o.pay.map(p => '<div><span>' + esc(p[0]) + '</span><span class="num">+' + fmtCr(p[1]) + '</span></div>').join('') : '<div><span>' + (pt ? 'Prêmio de hoje já recebido' : 'Today\'s reward already claimed') + '</span><span class="num">+0</span></div>') + '<div><span>Total</span><span class="num">+' + fmtCr(o.credits) + ' CR</span></div></div>' + nudgeCardHtml() + '<p class="note" style="margin:0">' + nextM + '</p>' +
-          '<div class="acts"><button type="button" class="btn go" data-a="daily">' + (pt ? 'Correr de novo' : 'Retry') + '</button><button type="button" class="btn" data-a="sharecard">' + (pt ? 'Cartão' : 'Card') + '</button><button type="button" class="btn" data-a="title">' + (pt ? 'Início' : 'Home') + '</button></div></div></div></div></section>';
+          '<div style="max-width:520px;margin:10px auto 0;display:flex;flex-direction:column;gap:10px"><div class="panel pay"><h3 class="pix" style="color:var(--mute);margin:0 0 4px;font-weight:400">' + (pt ? 'Recompensas de hoje' : 'Today\'s rewards') + '</h3>' + (o.pay.length ? o.pay.map(p => '<div><span>' + esc(p[0]) + '</span><span class="num">+' + fmtCr(p[1]) + '</span></div>').join('') : '<div><span>' + (pt ? 'Prêmio de hoje já recebido' : 'Today\'s reward already claimed') + '</span><span class="num">+0</span></div>') + '<div><span>Total</span><span class="num">+' + fmtCr(o.credits) + ' CR</span></div></div>' + dblBtn + nudgeCardHtml() + '<p class="note" style="margin:0">' + nextM + '</p>' +
+          '<div class="acts"><button type="button" class="btn go" data-a="daily">' + (pt ? 'Correr de novo' : 'Retry') + '</button><button type="button" class="btn" data-a="sharecard">' + (pt ? 'Cartão' : 'Card') + '</button>' + dailyRank + '<button type="button" class="btn" data-a="title">' + (pt ? 'Início' : 'Home') + '</button></div></div></div></div></section>';
       }
       let news = '';
       if (o.rallyJust) news += '<div class="news">' + esc(c.rally) + ' classified: P' + o.rallyPos + ' of 8.' + (o.unlockedNext ? ' ' + esc(COUNTRIES[st.ci + 1].name) + ' is now open.' : (o.rallyPos > UNLOCK_POS && st.ci + 1 < COUNTRIES.length ? ' You need top ' + UNLOCK_POS + ' to open ' + esc(COUNTRIES[st.ci + 1].name) + '.' : '')) + '</div>';
@@ -323,7 +350,7 @@ const UI = (() => {
       const nxt = nextAfter(st);
       const stag = st.bonus ? 'BONUS' : 'SS' + (st.si + 1);
       return '<section class="screen">' + bar('Stage complete', 'rally') + '<div class="scroll"><div class="wrap"><div class="plate rtime"><div class="rt-row"><div class="rt-main"><span class="pix">' + stag + ' · ' + esc(st.name) + ' · ' + esc(c.name) + '</span><div class="big">' + fmtTime(o.t) + '</div><div class="sub">' + medalChip + delta + '<span class="chip">P' + o.stagePos + ' of 8</span></div></div>' + telBox + '</div></div>' + news +
-        '<div class="res"><div class="panel side"><h3>Stage times</h3>' + boardRows(o.board, timeCells) + '</div><div style="display:flex;flex-direction:column;gap:10px"><div class="panel pay"><h3 class="pix" style="color:var(--mute);margin:0 0 4px;font-weight:400">Prize money</h3>' + o.pay.map(p => '<div><span>' + esc(p[0]) + '</span><span class="num">+' + fmtCr(p[1]) + '</span></div>').join('') + '<div><span>Total</span><span class="num">+' + fmtCr(o.credits) + ' CR</span></div></div>' + nudgeCardHtml() + '<p class="note" style="margin:0">' + nextM + (G.run && G.run.penalty ? ' · includes ' + G.run.penalty + 's of penalties' : '') + '</p>' +
+        '<div class="res"><div class="panel side"><h3>Stage times</h3>' + boardRows(o.board, timeCells) + '</div><div style="display:flex;flex-direction:column;gap:10px"><div class="panel pay"><h3 class="pix" style="color:var(--mute);margin:0 0 4px;font-weight:400">Prize money</h3>' + o.pay.map(p => '<div><span>' + esc(p[0]) + '</span><span class="num">+' + fmtCr(p[1]) + '</span></div>').join('') + '<div><span>Total</span><span class="num">+' + fmtCr(o.credits) + ' CR</span></div></div>' + dblBtn + nudgeCardHtml() + '<p class="note" style="margin:0">' + nextM + (G.run && G.run.penalty ? ' · includes ' + G.run.penalty + 's of penalties' : '') + '</p>' +
         '<div class="acts">' + (o.champion || o.seasonDone ? '<button type="button" class="btn go" data-a="champ">Season finale</button>' : nxt ? '<button type="button" class="btn go" data-a="drive" data-v="' + esc(nxt.id) + '">Next stage<small>' + esc(nxt.name) + '</small></button>' : '<button type="button" class="btn go" data-a="rally" data-v="' + st.ci + '">Rally board</button>') + '<button type="button" class="btn" data-a="drive" data-v="' + esc(st.id) + '">Retry</button><button type="button" class="btn" data-a="sharecard">' + (LANG === 'pt' ? 'Cartão' : 'Card') + '</button></div></div></div></div></div></section>';
     },
     champ() {
@@ -421,9 +448,9 @@ const UI = (() => {
   function act(a, v, el) {
     Audio2.init();
     switch (a) {
-      case 'title': Audio2.back(); show('title'); break;
-      case 'rallies': Audio2.click(); show('rallies'); break;
-      case 'rally': Audio2.click(); show('rally', v != null && v !== '' && !isNaN(+v) ? +v : curCountry); break;
+      case 'title': { const fromRes = screen === 'results' || screen === 'endres'; Audio2.back(); show('title'); if (fromRes && typeof Ads !== 'undefined') Ads.maybeInterstitial(); } break;
+      case 'rallies': { const fromRes = screen === 'results' || screen === 'endres'; Audio2.click(); show('rallies'); if (fromRes && typeof Ads !== 'undefined') Ads.maybeInterstitial(); } break;
+      case 'rally': { const fromRes = screen === 'results'; Audio2.click(); show('rally', v != null && v !== '' && !isNaN(+v) ? +v : curCountry); if (fromRes && typeof Ads !== 'undefined') Ads.maybeInterstitial(); } break;
       case 'locked': Audio2.deny(); toast('Finish top ' + UNLOCK_POS + ' in ' + COUNTRIES[+v - 1].name); break;
       case 'lockedb': Audio2.deny(); toast('Finish Rali Brasil to unlock'); break;
       case 'garage': Audio2.click(); show('garage', v || 'title'); break;
@@ -476,6 +503,44 @@ const UI = (() => {
       case 'free': Audio2.click(); show('freepick'); break;
       case 'freego': Audio2.click(); v = v || 'br0'; if (!Save.d.seen.help4) { Save.d.seen.help4 = 1; Save.store(); } startStage(v); break;
       case 'champ': Audio2.medal(3); show('champ'); break;
+      case 'revivego': {
+        const run = G.run;
+        if (!run || !run.end || typeof Ads === 'undefined') break;
+        Audio2.click();
+        Ads.revive(run).then((ok) => {
+          if (ok) { show(''); $('hud').hidden = false; wake(true); toast(LANG === 'pt' ? 'Segunda Chance! +60% integridade' : 'Second Chance! +60% integrity'); }
+          else if (typeof endFinalize === 'function') { show(''); endFinalize(run, FX); }
+        });
+      } break;
+      case 'reviveno': {
+        const run = G.run;
+        Audio2.back(); show('');
+        if (run && run.end && typeof endFinalize === 'function') endFinalize(run, FX);
+      } break;
+      case 'addouble': {
+        const o = results || savedResults;
+        if (!o || typeof Ads === 'undefined') break;
+        Audio2.click();
+        Ads.doubleCredits(o).then((added) => {
+          if (added > 0) { Audio2.buy(); show(o.endless ? 'endres' : 'results', o); toast((LANG === 'pt' ? 'Prêmio dobrado! +' : 'Prize doubled! +') + fmtCr(added) + ' CR'); }
+        });
+      } break;
+      case 'adboost': {
+        if (typeof Ads === 'undefined') break;
+        Audio2.click();
+        Ads.garageBoost().then((added) => {
+          if (added > 0) { Audio2.buy(); show('garage'); toast('+' + fmtCr(added) + ' CR'); }
+        });
+      } break;
+      case 'buynoads': {
+        if (typeof Ads === 'undefined') break;
+        Audio2.click();
+        Ads.buyNoAds().then((ok) => {
+          if (ok) { Audio2.medal(3); show(screen); toast(LANG === 'pt' ? 'Obrigado pelo apoio! Sem Anúncios ativo.' : 'Thank you! No-Ads Supporter active.'); }
+        });
+      } break;
+      case 'adprivacy': if (typeof Ads !== 'undefined') Ads.showPrivacyOptions(); break;
+      case 'rank': if (typeof PlayServices !== 'undefined') PlayServices.showLeaderboard(v || 'endless'); break;
     }
   }
   function applySettings() {
@@ -624,6 +689,7 @@ const UI = (() => {
     E.lastLook = st.sub;
   };
   U.endOver = (run) => { wake(false); results = endBank(run); $('h-notes').innerHTML = ''; noteKey = ''; toast(endCause(run.end && run.end.cause)); };
+  U.endRevive = (run) => { wake(false); Audio2.silence(); show('revive', run); };
   function endCause(c) { const pt = LANG === 'pt'; return c === 'busted' ? (pt ? 'PRESO!' : 'BUSTED!') : c === 'dust' ? (pt ? 'A poeira te pegou!' : 'The dust caught you!') : c === 'lost' ? (pt ? 'Perdeu a estrada!' : 'Lost the road!') : c === 'water' ? (pt ? 'Atolou no rio!' : 'Stuck in the river!') : (pt ? 'Bateu!' : 'Crashed!'); }
   function endHud(run) {
     const E = run.end, dist = endDist(run), pt = LANG === 'pt', kmVal = dist / 1000, km = kmVal.toFixed(2).replace('.', pt ? ',' : '.');
@@ -1118,6 +1184,9 @@ const UI = (() => {
     bindInput();
     applySettings();
     show('title');
+    if (typeof Ads !== 'undefined' && Ads.init) Ads.init();
+    if (typeof PlayServices !== 'undefined' && PlayServices.init) PlayServices.init();
+    try { const SB = window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.StatusBar; if (SB && SB.hide) SB.hide().catch(() => {}); } catch (e) {}
     Save.initMirror(() => { unlockAll(); applySettings(); if (screen === 'title') show('title'); });
     const ns = nextStage();
     loadStage(ns.id, 'onca', 0, { attract: true, quiet: true }).then(() => { G.W.bakedAll = true; });

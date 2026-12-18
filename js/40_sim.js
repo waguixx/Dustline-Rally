@@ -83,6 +83,7 @@ function stepCar(run, car, inp, dt, fx) {
   car.puddle = !!(car.on && !car.air && W.stage.weather === 'rain' && S.surf !== SURF.wood && S.surf !== SURF.water && typeof puddleAt === 'function' && puddleAt(W, car.x, car.y) > 0);
   if (car.puddle) { car._wetT = 1.6; lat *= 0.88; drag += 0.22; }
   else if (car._wetT > 0) car._wetT = Math.max(0, car._wetT - dt);
+  if (car._invulnT > 0) car._invulnT = Math.max(0, car._invulnT - dt);
   { const pk = sp.id; // the cars' strong points
     if (pk === 'gaivota' && (S.surf === SURF.tarmac || S.surf === SURF.cobble)) { lat *= 1.07; trac *= 1.05; }
     else if (pk === 'sertanejo' && (S.surf === SURF.mud || S.surf === SURF.rough || S.water)) drag *= 0.5;
