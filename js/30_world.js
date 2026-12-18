@@ -123,7 +123,18 @@ function surfaceAt(W, x, y, hintFi, out) {
 }
 
 // ----- ground chunks -----
-function renderChunk(W, cx, cy) {
+// A chunk is painted by a generator that stops every few rows, so the game can spread the work of one piece of
+// ground over several frames instead of freezing for it (pumpChunk); renderChunk still paints one in a single go.
+function renderChunk(W, cx, cy) { const g = chunkJob(W, cx, cy); let r = g.next(); while (!r.done) r = g.next(); return r.value; }
+function trackMaxSeg(tr) {
+  if (tr._maxSeg) return tr._maxSeg;
+  let m = 0, mw = 0;
+  for (let i = 0; i + 1 < tr.n; i++) { const d = Math.hypot(tr.x[i + 1] - tr.x[i], tr.y[i + 1] - tr.y[i]); if (d > m) m = d; }
+  for (let i = 0; i < tr.n; i++) if (tr.w[i] > mw) mw = tr.w[i];
+  tr._maxW = mw;
+  return (tr._maxSeg = m || STEP);
+}
+function* chunkJob(W, cx, cy) {
   const S = CS + 2, x0 = cx * CS - 1, y0 = cy * CS - 1;
   const cv = makeCanvas(S, S), ctx = cv.getContext('2d');
   const img = ctx.createImageData(S, S), data = img.data;
@@ -138,6 +149,30 @@ function renderChunk(W, cx, cy) {
     lk[k] = th.lake < 1 ? fbm(wx / th.lakeScale, wy / th.lakeScale, seed + 3, 3) : 0;
     fr[k] = fbm(wx / 260, wy / 260, seed + 4, 2);
     ni[k] = tr.index.nearest(wx, wy); if (ni[k] >= 0) anyTrack = true;
+  }
+  // cells of the grid whose every pixel is surely far from the road: the road, its edges, the fields and the lake
+  // shores only look at the distance up to FAR, so those pixels skip the per-pixel road search and come out the same
+  const far = new Uint8Array(gn * gn);
+  if (anyTrack && !W.cliffOut) {
+    const segH = trackMaxSeg(tr) / 2, FAR = Math.max(120, tr._maxW + 26) + 2, FAR2 = tr._maxW + 28, pad = (G - 1) / 2 * Math.SQRT2 + segH, n1 = tr.n - 1;
+    const tx = tr.x, ty = tr.y;
+    for (let gy = 0; gy < gn - 1; gy++) for (let gx = 0; gx < gn - 1; gx++) {
+      const k = gy * gn + gx, c4 = [ni[k], ni[k + 1], ni[k + gn], ni[k + gn + 1]];
+      let disc = false;
+      for (let a = 0; a < 4 && !disc; a++) for (let b = a + 1; b < 4; b++) if (c4[a] >= 0 && c4[b] >= 0 && Math.abs(c4[a] - c4[b]) > 8) { disc = true; break; }
+      if (disc) continue;
+      const mx = x0 + gx * G + (G - 1) / 2, my = y0 + gy * G + (G - 1) / 2;
+      let best = 1e18;
+      for (let a = 0; a < 4; a++) {
+        const c = c4[a]; if (c < 0) continue;
+        const i0 = c - 5 < 0 ? 0 : c - 5, i1 = c + 5 > n1 ? n1 : c + 5;
+        for (let i = i0; i <= i1; i++) { const dx = tx[i] - mx, dy = ty[i] - my, d = dx * dx + dy * dy; if (d < best) best = d; }
+      }
+      // away from any lake shore (the lake value is below the shore line even before the road pulls it down) only the
+      // road, its edges and the fields care about the distance
+      const lakeNear = th.lake < 1 && Math.max(lk[k], lk[k + 1], lk[k + gn], lk[k + gn + 1]) - th.lake > -0.0145;
+      if (Math.sqrt(best) - pad > (lakeNear ? FAR : FAR2)) far[k] = 1;
+    }
   }
   let anyRiver = false;
   for (const rv of W.rivers) {
@@ -164,7 +199,7 @@ function renderChunk(W, cx, cy) {
       const dth = BAYER[(wx & 3) | ((wy & 3) << 2)] / 16 - 0.47;
       // --- track ---
       let ad = 1e9, half = 0, ti = -1;
-      if (anyTrack) {
+      if (anyTrack && !far[k]) {
         const na = ni[k], nb = ni[k + 1], nc = ni[k2], nd = ni[k2 + 1];
         let n0 = ni[(fy > 0.5 ? k2 : k) + (fx > 0.5 ? 1 : 0)];
         if ((na >= 0 && nb >= 0 && Math.abs(na - nb) > 8) || (na >= 0 && nc >= 0 && Math.abs(na - nc) > 8) || (na >= 0 && nd >= 0 && Math.abs(na - nd) > 8) || (nb >= 0 && nc >= 0 && Math.abs(nb - nc) > 8) || (nb >= 0 && nd >= 0 && Math.abs(nb - nd) > 8) || (nc >= 0 && nd >= 0 && Math.abs(nc - nd) > 8)) {
@@ -375,6 +410,7 @@ function renderChunk(W, cx, cy) {
       const p = (py * S + px) * 4;
       data[p] = col >> 16; data[p + 1] = (col >> 8) & 255; data[p + 2] = col & 255; data[p + 3] = 255;
     }
+    if ((py & 3) === 3) yield 0;
   }
   ctx.putImageData(img, 0, 0);
   const ch = { cv, ctx, x0, y0, cx, cy, used: 0 };
@@ -387,8 +423,27 @@ const chunkKey = (cx, cy) => (cx + 4096) * 8192 + (cy + 4096);
 function getChunk(W, cx, cy, make) {
   const k = chunkKey(cx, cy);
   let ch = W.chunks.get(k);
-  if (!ch && make) { ch = renderChunk(W, cx, cy); W.chunks.set(k, ch); }
+  if (!ch && make) {
+    const j = W._jobs && W._jobs.get(k);
+    if (j) { let r = j.g.next(); while (!r.done) r = j.g.next(); ch = r.value; W._jobs.delete(k); }
+    else ch = renderChunk(W, cx, cy);
+    W.chunks.set(k, ch);
+  }
   return ch;
+}
+// paint a piece of ground a few rows at a time until the clock passes 'until'; returns the chunk once it is done
+function pumpChunk(W, cx, cy, until) {
+  const k = chunkKey(cx, cy);
+  let ch = W.chunks.get(k); if (ch) return ch;
+  if (!W._jobs) W._jobs = new Map();
+  let j = W._jobs.get(k);
+  if (!j) { j = { g: chunkJob(W, cx, cy), t: 0 }; W._jobs.set(k, j); }
+  j.t = V.frame;
+  do {
+    const r = j.g.next();
+    if (r.done) { W._jobs.delete(k); W.chunks.set(k, r.value); return r.value; }
+  } while (performance.now() < until);
+  return null;
 }
 // paint a mark on the ground (skid marks, ruts)
 function stampGround(W, x, y, size, css) {
@@ -419,6 +474,7 @@ function markLine(W, x0, y0, x1, y1, size, css) {
   }
 }
 function trimChunks(W, frame, max) {
+  if (W._jobs) for (const [k, j] of W._jobs) if (frame - j.t > 240) W._jobs.delete(k); // half-painted ground the car drove away from
   if (W.chunks.size <= max) return;
   const arr = [...W.chunks.entries()].sort((a, b) => a[1].used - b[1].used);
   for (let i = 0; i < arr.length - max; i++) { arr[i][1].cv.width = 0; W.chunks.delete(arr[i][0]); }
