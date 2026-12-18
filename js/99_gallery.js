@@ -15,7 +15,7 @@ function runGallery() {
   const cell = 76, cols = 12;
   const items = [];
   if (!filters.length || filters.some(p => p === 'car' || p.startsWith('car'))) {
-    CARS.forEach((c) => c.paints.forEach((p, pi) => items.push({ car: carModel(c.id, pi), name: c.id + pi })));
+    CARS.forEach((c) => c.paints.forEach((p, pi) => items.push({ car: [c.id, pi], name: c.id + pi })));
   }
   list.forEach(n => { const m = getModel(n, night); bakeModel(m, m.Nang); items.push({ m, name: n }); });
   if (!items.length) {
@@ -39,9 +39,10 @@ function runGallery() {
       const x = (i % cols) * cell + cell / 2, y = (Math.floor(i / cols) * 2 + pass) * (cell + 8) + cell - 8;
       const ang = pass ? 2.2 : 0.5;
       ctx.globalAlpha = 0.3;
-      if (it.car) drawStackShadowLive(ctx, it.car, x, y, ang); else drawBakedShadow(ctx, it.m, x, y, ang);
+      const car = it.car ? carModel(it.car[0], it.car[1]) : null, sc = car && car.hd ? 0.5 : 1; // fetched per draw: the car cache keeps only 16 models
+      if (car) drawStackShadowLive(ctx, car, x, y, ang, 0, sc); else drawBakedShadow(ctx, it.m, x, y, ang);
       ctx.globalAlpha = 1;
-      if (it.car) drawStackLive(ctx, it.car, x, y, ang); else drawBaked(ctx, it.m, x, y, ang);
+      if (car) drawStackLive(ctx, car, x, y, ang, { scale: sc, spread: sc }); else drawBaked(ctx, it.m, x, y, ang);
       ctx.fillStyle = '#000'; if (!pass) ctx.fillText(it.name, x - cell / 2 + 2, y + 14, cell - 4);
     }
   });

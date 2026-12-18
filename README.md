@@ -42,6 +42,7 @@ Os arquivos **não usam import/export**: são scripts comuns que dividem o mesmo
 | `00_util.js` | Idioma (tabela `PT` e função `T()` que traduz do inglês), matemática, ruído, cores |
 | `10_vox.js` | Classe `Vox`: grade 3D de voxels que vira uma pilha de fatias (sprite stack) |
 | `11_cars.js` | Os carros brasileiros (`CARS`), modelos em voxel, danos, pintura, bônus de cada carro, desafios do dia |
+| `11_cars_hd.js` | Carros em voxel HD (2×): aumenta o modelo de `11_cars.js`, esculpe rodas, interior, faróis e adesivos 7 a 9, e troca `carModel`/`policeCarModel`. Na pista o carro HD é desenhado a 0,5× (`trackScale`); na Garagem (vitrine 192×124) a 1×. Carregado depois de `65_career.js` |
 | `12_stack.js` | Desenho em sprite stacking: gira e empilha as fatias, sombras, cache por ângulo |
 | `13_models.js` | Modelos do cenário (`def(...)`): árvores, casas, igreja, placas, pessoas, animais |
 | `20_tracks.js` | Superfícies (asfalto, cascalho, terra, lama, neve...), construção da pista e das notas do copiloto |

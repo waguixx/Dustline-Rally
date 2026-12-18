@@ -18,8 +18,9 @@ function disposeModel(m) {
   }
 }
 
-function bakeModel(m, N) {
-  if (m.bake && m.bake.N === N) return m.bake;
+function bakeModel(m, N, scale) {
+  const sc = scale || 1;
+  if (m.bake && m.bake.N === N && (m.bake.scale || 1) === sc) return m.bake;
   if (!m.strip) return m.bake;
   if (m.bake) {
     if (m.bake.atlas) m.bake.atlas.width = 0;
@@ -27,8 +28,9 @@ function bakeModel(m, N) {
     m.bake = null;
   }
   const { sw, sh, n, strip } = m;
-  const R = Math.ceil(Math.hypot(sw, sh) / 2) + 1;
-  const cw = 2 * R + 2, ch = Math.ceil(2 * R * SQ) + n + 3;
+  const swS = sw * sc, shS = sh * sc, nS = Math.ceil(n * sc);
+  const R = Math.ceil(Math.hypot(swS, shS) / 2) + 1;
+  const cw = 2 * R + 2, ch = Math.ceil(2 * R * SQ) + nS + 3;
   const ax = R + 1, ay = ch - 2 - Math.ceil(R * SQ);
   const cols = Math.max(1, Math.min(N, Math.floor(1024 / cw)));
   const rows = Math.ceil(N / cols);
@@ -39,12 +41,11 @@ function bakeModel(m, N) {
     const a = i / N * TAU, c = Math.cos(a), s = Math.sin(a);
     const ox = (i % cols) * cw + ax, oy = Math.floor(i / cols) * ch + ay;
     for (let k = 0; k < n; k++) {
-      ctx.setTransform(c, s * SQ, -s, c * SQ, ox, oy - k);
+      ctx.setTransform(c * sc, s * SQ * sc, -s * sc, c * SQ * sc, ox, oy - k * sc);
       ctx.drawImage(strip, k * sw, 0, sw, sh, -sw / 2, -sh / 2, sw, sh);
     }
   }
   ctx.setTransform(1, 0, 0, 1, 0, 0);
-  // harden alpha and outline the finished stack once
   const W = atlas.width, H = atlas.height;
   const img = ctx.getImageData(0, 0, W, H), d = img.data;
   const solid = new Uint8Array(W * H);
@@ -59,29 +60,29 @@ function bakeModel(m, N) {
     }
   }
   ctx.putImageData(img, 0, 0);
-  // shadow atlas: the silhouettes pushed sideways as they rise
   let shadow = null;
   if (m.shadow !== false) {
     const sil = makeCanvas(strip.width, strip.height), sx = sil.getContext('2d');
     sx.drawImage(strip, 0, 0); sx.globalCompositeOperation = 'source-in'; sx.fillStyle = '#000'; sx.fillRect(0, 0, sil.width, sil.height);
-    const ext = Math.ceil(n * SH_DX) + 1, exty = Math.ceil(n * SH_DY) + 1;
+    const ext = Math.ceil(nS * SH_DX) + 1, exty = Math.ceil(nS * SH_DY) + 1;
     const scw = 2 * R + 2 + ext, sch = Math.ceil(2 * R * SQ) + 2 + exty;
     const sax = R + 1, say = Math.ceil(R * SQ) + 1;
     const scols = Math.max(1, Math.min(N, Math.floor(1024 / scw))), srows = Math.ceil(N / scols);
     const sat = makeCanvas(scols * scw, srows * sch), c2 = sat.getContext('2d');
     c2.imageSmoothingEnabled = false;
+    const step = sc < 1 ? 2 : 1;
     for (let i = 0; i < N; i++) {
       const a = i / N * TAU, c = Math.cos(a), s = Math.sin(a);
       const ox = (i % scols) * scw + sax, oy = Math.floor(i / scols) * sch + say;
-      for (let k = 0; k < n; k++) {
-        c2.setTransform(c, s * SQ, -s, c * SQ, ox + Math.round(k * SH_DX), oy + Math.round(k * SH_DY));
+      for (let k = 0; k < n; k += step) {
+        c2.setTransform(c * sc, s * SQ * sc, -s * sc, c * SQ * sc, ox + Math.round(k * sc * SH_DX), oy + Math.round(k * sc * SH_DY));
         c2.drawImage(sil, k * sw, 0, sw, sh, -sw / 2, -sh / 2, sw, sh);
       }
     }
     sil.width = 0;
     shadow = { atlas: sat, cw: scw, ch: sch, ax: sax, ay: say, cols: scols };
   }
-  m.bake = { atlas, cw, ch, ax, ay, cols, N, shadow };
+  m.bake = { atlas, cw, ch, ax, ay, cols, N, scale: sc, shadow };
   if (!m.keepStrip && !m.live && m.strip) { m.strip.width = 0; m.strip = null; }
   return m.bake;
 }
@@ -132,31 +133,34 @@ function drawStackLive(ctx, m, sx, sy, ang, o) {
   }
   ctx.drawImage(_scr, X, Y);
 }
-function drawStackShadowLive(ctx, m, sx, sy, ang, lift) {
+function drawStackShadowLive(ctx, m, sx, sy, ang, lift, scale) {
   if (!m.strip && !m.sil) { if (m.bake) drawBakedShadow(ctx, m, sx, sy, ang); return; }
   const { sw, sh, n } = m;
+  const sc = scale || 1;
   if (!m.sil) {
     m.sil = makeCanvas(m.strip.width, m.strip.height); const x = m.sil.getContext('2d');
     x.drawImage(m.strip, 0, 0); x.globalCompositeOperation = 'source-in'; x.fillStyle = '#000'; x.fillRect(0, 0, m.sil.width, m.sil.height);
   }
   const c = Math.cos(ang), s = Math.sin(ang);
   lift = lift || 0;
+  const step = sc < 1 ? 3 : 2;
   ctx.save();
-  for (let k = 0; k < n; k += 2) {
+  for (let k = 0; k < n; k += step) {
     ctx.save();
-    ctx.transform(c, s * SQ, -s, c * SQ, Math.round(sx + (k + lift) * SH_DX), Math.round(sy + (k + lift) * SH_DY));
+    ctx.transform(c * sc, s * SQ * sc, -s * sc, c * SQ * sc, Math.round(sx + (k * sc + lift) * SH_DX), Math.round(sy + (k * sc + lift) * SH_DY));
     ctx.drawImage(m.sil, k * sw, 0, sw, sh, -sw / 2, -sh / 2, sw, sh);
     ctx.restore();
   }
   ctx.restore();
 }
 // firm dark contact shadow right under the chassis so cars sit grounded on road and garage floor
-function drawContactShadow(ctx, m, sx, sy, ang, z) {
+function drawContactShadow(ctx, m, sx, sy, ang, z, scale) {
   if (!m) return;
   const h = z || 0;
   if (h > 4) return;
+  const sc = scale || 1;
   const a = 0.42 * (1 - h / 4);
-  const rx = ((m.sw || 24) * 0.44), ry = ((m.sh || 12) * 0.44);
+  const rx = (m.sw || 24) * 0.44 * sc, ry = (m.sh || 12) * 0.44 * sc;
   const c = Math.cos(ang), s = Math.sin(ang);
   ctx.save();
   ctx.globalAlpha = a;
@@ -167,4 +171,3 @@ function drawContactShadow(ctx, m, sx, sy, ang, z) {
   ctx.fill();
   ctx.restore();
 }
-

@@ -80,9 +80,11 @@ const UI = (() => {
   function drawCar(cv, id, paint, a) {
     const c = cv.getContext('2d'); c.imageSmoothingEnabled = false; c.clearRect(0, 0, cv.width, cv.height);
     const m = carModel(id, paint, 0, custOf(id)), x = cv.width / 2, y = cv.height * 0.66;
-    if (typeof drawContactShadow === 'function') drawContactShadow(c, m, x, y, a, 0);
-    c.globalAlpha = 0.3; drawStackShadowLive(c, m, x, y, a, 0); c.globalAlpha = 1;
-    drawStackLive(c, m, x, y, a);
+    // HD cars (2x voxels) show at full size on big canvases and at half size on small ones
+    const sc = m.hd ? (cv.width >= 140 ? 1 : 0.5) : 1;
+    if (typeof drawContactShadow === 'function') drawContactShadow(c, m, x, y, a, 0, sc);
+    c.globalAlpha = 0.3; drawStackShadowLive(c, m, x, y, a, 0, sc); c.globalAlpha = 1;
+    drawStackLive(c, m, x, y, a, { scale: sc, spread: sc });
   }
 
   // ----- screens -----
@@ -242,7 +244,7 @@ const UI = (() => {
         st('Power', (c.power - 0.7) / 0.55, (eq.power - 0.7) / 0.55) + st('Top speed', (c.top - 0.75) / 0.38, (eq.top - 0.75) / 0.38) + st('Grip', (c.grip - 0.85) / 0.25, (eq.grip - 0.85) / 0.25) + st('Steering', (c.steer - 0.85) / 0.3, (eq.steer - 0.85) / 0.3) + st('Loose ground', (c.loose - 0.85) / 0.47, (eq.loose - 0.85) / 0.47) +
         '<div class="acts">' + (owned ? '<button type="button" class="btn go" data-a="gselect"' + (cur ? ' disabled' : '') + '>' + (cur ? 'Your car' : 'Drive this car') + '</button>' : '<button type="button" class="btn go" data-a="gbuy"' + (Save.d.credits >= c.price ? '' : ' disabled') + '>Buy<small>' + fmtCr(c.price) + ' credits' + (Save.d.credits >= c.price ? '' : ' · ' + fmtCr(c.price - Save.d.credits) + ' short') + '</small></button>') + adBoostBtn + '</div>' + noAdsBar + '</div>';
       return '<section class="screen">' + bar('Garage', garageFrom === 'rally' ? 'rally' : garageFrom === 'res' ? 'resback' : 'title') + '<div class="scroll"><div class="wrap garu">' +
-        '<div class="gbox"><div class="gview"><canvas id="turn" width="96" height="62" aria-label="' + esc(c.name) + '"></canvas>' +
+        '<div class="gbox"><div class="gview"><canvas id="turn" width="192" height="124" aria-label="' + esc(c.name) + '"></canvas>' +
         '<button type="button" class="arr al" data-a="gprev" aria-label="Previous car">' + ICON_BACK + '</button><button type="button" class="arr ar" data-a="gnext" aria-label="Next car">' + ICON_FWD + '</button>' + (owned ? '' : '<span class="glock">' + (pt ? 'À venda' : 'For sale') + '</span>') + '</div>' +
         '<div class="gfoot"><div class="gplate"><b>' + esc(c.name) + '</b><span>★ ' + esc(perkOf(c.id)) + '</span></div>' +
         '<button type="button" class="grev" data-a="grev">' + (pt ? 'Acelerar' : 'Rev') + '</button></div></div>' +
@@ -434,33 +436,35 @@ const UI = (() => {
   }
   // a quick burst when something is bought: sparks for parts, a mist in the new colour for paint
   function garBurst(kind, col) {
-    const cv = $('turn'), W = cv ? cv.width : 96, H = cv ? cv.height : 62, cx = W / 2, cy = H * 0.64;
+    const cv = $('turn'), W = cv ? cv.width : 192, H = cv ? cv.height : 124, S = W / 96, cx = W / 2, cy = H * 0.64;
     garFx.pulse = 0.5; garFx.pulseCol = col || (kind === 'up' ? '#ffd23f' : '#ffffff');
-    for (let k = 0; k < (kind === 'up' ? 26 : 18); k++) {
-      const a = Math.random() * TAU, sp = 20 + Math.random() * 50;
-      garFx.p.push(kind === 'up' ? { x: cx + Math.cos(a) * 8, y: cy - 4, vx: Math.cos(a) * sp, vy: -20 - Math.random() * 40, g: 90, l: 0.5 + Math.random() * 0.3, c: k % 3 ? '#ffd23f' : '#ff8a3c', s: 1 }
-        : { x: cx + (Math.random() - 0.5) * 30, y: cy - 4 + (Math.random() - 0.5) * 10, vx: Math.cos(a) * sp * 0.4, vy: -8 - Math.random() * 10, g: 0, l: 0.6 + Math.random() * 0.4, c: col || '#ffffff', s: 2 });
+    for (let k = 0; k < (kind === 'up' ? 28 : 20); k++) {
+      const a = Math.random() * TAU, sp = (20 + Math.random() * 50) * S;
+      garFx.p.push(kind === 'up' ? { x: cx + Math.cos(a) * 8 * S, y: cy - 4 * S, vx: Math.cos(a) * sp, vy: (-20 - Math.random() * 40) * S, g: 90 * S, l: 0.5 + Math.random() * 0.3, c: k % 3 ? '#ffd23f' : '#ff8a3c', s: Math.round(S) }
+        : { x: cx + (Math.random() - 0.5) * 30 * S, y: cy - 4 * S + (Math.random() - 0.5) * 10 * S, vx: Math.cos(a) * sp * 0.4, vy: (-8 - Math.random() * 10) * S, g: 0, l: 0.6 + Math.random() * 0.4, c: col || '#ffffff', s: Math.round(2 * S) });
     }
   }
   function drawGarage(cv, dt) {
-    const c = cv.getContext('2d'), W = cv.width, H = cv.height, id = CARS[garageIdx].id; c.imageSmoothingEnabled = false;
-    c.drawImage(garBg(W, H), 0, 0);
+    const c = cv.getContext('2d'), W = cv.width, H = cv.height, S = W / 96, id = CARS[garageIdx].id; c.imageSmoothingEnabled = false;
+    // the backdrop keeps its 96-pixel art and is scaled up crisp to the HD showcase
+    c.drawImage(garBg(96, Math.round(H / S)), 0, 0, W, H);
     if (garDrag > 0) garDrag -= dt; else garAng += dt * 0.7;
     garFx.pulse = Math.max(0, garFx.pulse - dt);
     const rv0 = garFx.rev; garFx.rev = Math.max(0, rv0 - dt);
     const m = carModel(id, Save.d.paint[id] || 0, 0, custOf(id)), x = W / 2, y = Math.round(H * 0.64);
+    const sc = m.hd ? (S >= 1.5 ? 1 : 0.5) : S;
     // revving: the body rocks on its springs with the torque, hardest at the top of the blip
     const rv = garFx.rev, kick = rv > 0 ? Math.sin(Math.min(1, (1.6 - rv) / 0.45) * Math.PI / 2) * Math.min(1, rv / 0.4) : 0;
-    const jig = rv > 0 && Math.random() < kick ? (Math.random() < 0.5 ? -1 : 1) : 0;
-    if (garFx.pulse > 0) { c.globalAlpha = garFx.pulse * 2 > 1 ? 1 : garFx.pulse * 2; c.strokeStyle = garFx.pulseCol; c.lineWidth = 1; const r = 10 + (0.5 - garFx.pulse) * 60; c.beginPath(); c.ellipse(x, y, r, r * 0.42, 0, 0, TAU); c.stroke(); c.globalAlpha = 1; }
-    if (typeof drawContactShadow === 'function') drawContactShadow(c, m, x, y, garAng, 0);
-    c.globalAlpha = 0.45; drawStackShadowLive(c, m, x, y, garAng, 0); c.globalAlpha = 1;
-    drawStackLive(c, m, x + jig, y - (kick > 0.3 ? 1 : 0), garAng, { roll: kick * 0.05 * Math.sin(rv * 40), pitch: -kick * 0.06 });
+    const jig = rv > 0 && Math.random() < kick ? (Math.random() < 0.5 ? -S : S) : 0;
+    if (garFx.pulse > 0) { c.globalAlpha = garFx.pulse * 2 > 1 ? 1 : garFx.pulse * 2; c.strokeStyle = garFx.pulseCol; c.lineWidth = Math.max(1, S); const r = (10 + (0.5 - garFx.pulse) * 60) * S; c.beginPath(); c.ellipse(x, y, r, r * 0.42, 0, 0, TAU); c.stroke(); c.globalAlpha = 1; }
+    if (typeof drawContactShadow === 'function') drawContactShadow(c, m, x, y, garAng, 0, sc);
+    c.globalAlpha = 0.45; drawStackShadowLive(c, m, x, y, garAng, 0, sc); c.globalAlpha = 1;
+    drawStackLive(c, m, x + jig, y - (kick > 0.3 ? Math.round(S) : 0), garAng, { roll: kick * 0.05 * Math.sin(rv * 40), pitch: -kick * 0.06, scale: sc, spread: sc });
     // exhaust: smoke while revving, a pop of flame as the revs drop
-    const hl = (m.sw || 30) / 2 - 1, ex = x - Math.cos(garAng) * hl, ey = y - Math.sin(garAng) * hl * SQ - 2;
-    if (rv > 0 && Math.random() < 0.5) garFx.p.push({ x: ex, y: ey, vx: -Math.cos(garAng) * 14 + (Math.random() - 0.5) * 6, vy: -6 - Math.random() * 6, g: 0, l: 0.7, c: '#6a6c74', s: 2 });
-    if (rv0 > 0.55 && rv <= 0.55) for (let k = 0; k < 9; k++) garFx.p.push({ x: ex, y: ey, vx: -Math.cos(garAng) * (20 + Math.random() * 30) + (Math.random() - 0.5) * 16, vy: -Math.sin(garAng) * 12 - Math.random() * 10, g: 30, l: 0.16 + Math.random() * 0.12, c: k % 3 ? '#ffb030' : '#fff4b0', s: 1 });
-    for (const p of garFx.p) { p.l -= dt; p.x += p.vx * dt; p.y += p.vy * dt; p.vy += p.g * dt; if (p.l > 0) { c.globalAlpha = p.s > 1 ? Math.min(0.6, p.l) : 1; c.fillStyle = p.c; c.fillRect(Math.round(p.x), Math.round(p.y), p.s, p.s); } }
+    const hl = ((m.sw || 30) * sc) / 2 - S, ex = x - Math.cos(garAng) * hl, ey = y - Math.sin(garAng) * hl * SQ - 2 * S;
+    if (rv > 0 && Math.random() < 0.5) garFx.p.push({ x: ex, y: ey, vx: (-Math.cos(garAng) * 14 + (Math.random() - 0.5) * 6) * S, vy: (-6 - Math.random() * 6) * S, g: 0, l: 0.7, c: '#6a6c74', s: Math.round(2 * S) });
+    if (rv0 > 0.55 && rv <= 0.55) for (let k = 0; k < 9; k++) garFx.p.push({ x: ex, y: ey, vx: (-Math.cos(garAng) * (20 + Math.random() * 30) + (Math.random() - 0.5) * 16) * S, vy: (-Math.sin(garAng) * 12 - Math.random() * 10) * S, g: 30 * S, l: 0.16 + Math.random() * 0.12, c: k % 3 ? '#ffb030' : '#fff4b0', s: Math.round(S) });
+    for (const p of garFx.p) { p.l -= dt; p.x += p.vx * dt; p.y += p.vy * dt; p.vy += p.g * dt; if (p.l > 0) { c.globalAlpha = p.s > S ? Math.min(0.6, p.l) : 1; c.fillStyle = p.c; c.fillRect(Math.round(p.x), Math.round(p.y), p.s, p.s); } }
     c.globalAlpha = 1; garFx.p = garFx.p.filter(p => p.l > 0);
   }
   function nextAfter(st) {
@@ -497,7 +501,7 @@ const UI = (() => {
       case 'gbuy': { const c = CARS[garageIdx]; if (Save.d.credits >= c.price) { Save.d.credits -= c.price; Save.d.owned[c.id] = 1; Save.d.car = c.id; Save.store(); if (typeof achCheck === 'function') achCheck(false); Audio2.buy(); show('garage'); } else Audio2.deny(); } break;
       case 'settings': Audio2.click(); confirmReset = false; show('settings', v || 'title'); break;
       case 'set': {
-        const k = el.dataset.k; set()[k] = isNaN(+v) ? v : +v; if (k === 'stab') set().cassist = ({ 3: 2, 2: 1, 0: 0 })[+v]; if (k === 'gfx' && +v) G.autoLow = false; Save.store(); applySettings(); Audio2.click(); show('settings'); if (k === 'ctl' && v === 'tilt') startTilt(true);
+        const k = el.dataset.k; set()[k] = isNaN(+v) ? v : +v; if (k === 'stab') set().cassist = ({ 3: 2, 2: 1, 0: 0 })[+v]; if (k === 'gfx' && +v) { G.autoLow = false; G.carBaked = false; G.carSlowT = 0; } Save.store(); applySettings(); Audio2.click(); show('settings'); if (k === 'ctl' && v === 'tilt') startTilt(true);
       } break;
       case 'lang': Audio2.click(); set().lang = LANG === 'pt' ? 'en' : 'pt'; Save.store(); applySettings(); show('title'); break;
       case 'askerase': confirmReset = true; show('settings'); break;
@@ -895,8 +899,8 @@ const UI = (() => {
       const fc = flagColors(cid);
       for (let i = 0; i < fc.length; i++) { c.fillStyle = fc[i]; c.fillRect(0, i * 6, Wc, 6); }
       // pixel-art car, drawn small and scaled up crisp
-      const sc = makeCanvas(96, 62); drawCar(sc, carId, Save.d.paint[carId] || 0, -0.5);
-      c.imageSmoothingEnabled = false; c.drawImage(sc, Wc - 96 * 3.2 - 10, Hc - 62 * 3.2 - 30, 96 * 3.2, 62 * 3.2);
+      const sc = makeCanvas(192, 124); drawCar(sc, carId, Save.d.paint[carId] || 0, -0.5);
+      c.imageSmoothingEnabled = false; c.drawImage(sc, Wc - 192 * 1.6 - 10, Hc - 124 * 1.6 - 30, 192 * 1.6, 124 * 1.6);
       // texts
       c.textBaseline = 'alphabetic'; c.fillStyle = '#f3f0e6';
       const title = o.daily ? ((pt ? 'DESAFIO DO DIA · ' : 'DAILY CHALLENGE · ') + (o.dateLbl || '')) : o.endless ? (o.fuga ? (pt ? 'MODO FUGA' : 'CHASE MODE') : (pt ? 'ESTRADA SEM FIM' : 'ENDLESS ROAD')) : ((st ? (st.bonus ? 'BONUS · ' : 'SS' + (st.si + 1) + ' · ') + st.name : '').toUpperCase());

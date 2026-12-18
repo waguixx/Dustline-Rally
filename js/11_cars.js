@@ -585,7 +585,7 @@ const CUST_ROWS = () => {
   const rows = [
     ['rim', pt ? 'Rodas' : 'Wheels', [[0, 'Original'], [1, pt ? 'Esportivas' : 'Sport'], [2, pt ? 'Douradas' : 'Gold'], [3, 'Off-road'], [4, pt ? '★ Ouro Fosco' : '★ Matte Gold'], [5, pt ? '★ Platina' : '★ Platinum']]],
     ['stripe', pt ? 'Faixas' : 'Stripes', [['auto', 'Original'], ['none', pt ? 'Sem' : 'None'], ['center', pt ? 'Central' : 'Centre'], ['twin', pt ? 'Dupla' : 'Twin'], ['side', pt ? 'Lateral' : 'Side'], ['champ', pt ? '★ Platina' : '★ Platinum']]],
-    ['sticker', pt ? 'Adesivo' : 'Sticker', [[0, pt ? 'Nenhum' : 'None'], [1, pt ? 'Número' : 'Number'], [2, pt ? 'Bandeira' : 'Flag'], [3, pt ? 'Chamas' : 'Flames'], [6, pt ? 'Raio' : 'Bolt'], [4, pt ? '★ Brasil Campeão' : '★ Brazil Champion'], [5, pt ? '★ Estrela Fuga' : '★ Outlaw Star']]],
+    ['sticker', pt ? 'Adesivo' : 'Sticker', [[0, pt ? 'Nenhum' : 'None'], [1, pt ? 'Número' : 'Number'], [2, pt ? 'Bandeira' : 'Flag'], [3, pt ? 'Chamas' : 'Flames'], [6, pt ? 'Raio' : 'Bolt'], [7, pt ? 'Caveira de Boi' : 'Bull Skull'], [8, pt ? 'Ipê Amarelo' : 'Golden Ipê'], [9, pt ? 'Onça' : 'Jaguar'], [4, pt ? '★ Brasil Campeão' : '★ Brazil Champion'], [5, pt ? '★ Estrela Fuga' : '★ Outlaw Star']]],
   ];
   return rows;
 };
@@ -668,7 +668,7 @@ function perkHere(id, st) { // true when this stage's ground suits the car's per
   return true;
 }
 function perkLine(id, st) { const pt = LANG === 'pt', c = CAR_BY_ID[id]; return '★ ' + (c ? c.name + ': ' : '') + perkOf(id) + (st && perkHere(id, st) ? (pt ? ' · bônus ativo nesta etapa' : ' · perk active on this stage') : ''); }
-const CUST_PRICE = { paint: 1500, rim: [0, 400, 700, 600, 0, 0], stripe: { auto: 0, none: 300, center: 800, twin: 800, side: 800, champ: 0 }, sticker: [0, 900, 1200, 1500, 0, 0, 1100], food: [0, 3000] };
+const CUST_PRICE = { paint: 1500, rim: [0, 400, 700, 600, 0, 0], stripe: { auto: 0, none: 300, center: 800, twin: 800, side: 800, champ: 0 }, sticker: [0, 900, 1200, 1500, 0, 0, 1100, 1600, 1600, 1800], food: [0, 3000] };
 const crFmt = (n) => Math.round(n).toLocaleString(LANG === 'pt' ? 'pt-BR' : 'en-GB');
 // prestige cosmetics: free, but only unlocked by achievements. Returns the requirement while locked, '' once earned (or for normal options)
 function custLock(k, v) {

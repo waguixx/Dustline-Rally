@@ -665,11 +665,22 @@ function endNext(run) {
 let _endFont = null, _dustSprites = null, _heliSprite = null;
 function dustCloudSprite(surge) {
   if (!_dustSprites) {
-    _dustSprites = ['176,128,80', '205,112,56'].map(rgb => {
-      const sz = 96, cv = makeCanvas(sz, sz), c = cv.getContext('2d'), r = sz / 2;
-      const g = c.createRadialGradient(r, r, 0, r, r, r);
-      g.addColorStop(0, 'rgba(' + rgb + ',1)'); g.addColorStop(1, 'rgba(' + rgb + ',0)');
-      c.fillStyle = g; c.fillRect(0, 0, sz, sz);
+    _dustSprites = [
+      [0xc99c68, 0xb08050, 0x8e6238],
+      [0xe08a48, 0xc86b34, 0x994a22],
+    ].map(pal => {
+      const sz = 32, cv = makeCanvas(sz, sz), c = cv.getContext('2d'), r = sz / 2;
+      for (let y = 0; y < sz; y++) {
+        for (let x = 0; x < sz; x++) {
+          const dx = (x + 0.5 - r) / r, dy = (y + 0.5 - r) / r;
+          const d = Math.hypot(dx, dy) + 0.14 * Math.sin(Math.atan2(dy, dx) * 5);
+          const bayer = BAYER[(x & 3) | ((y & 3) << 2)] / 16;
+          if (d > 0.96 - bayer * 0.22) continue;
+          const sh = dx * 0.45 + dy * 0.65;
+          c.fillStyle = cssCol(sh < -0.18 ? pal[0] : sh > 0.28 ? pal[2] : pal[1]);
+          c.fillRect(x, y, 1, 1);
+        }
+      }
       return cv;
     });
   }
